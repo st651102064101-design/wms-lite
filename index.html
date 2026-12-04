@@ -2029,52 +2029,94 @@ toastEl.onclick = () => Feedback.hide();
    9) SCANNER: รับค่าจากเครื่องยิง (Keyboard Wedge / DataWedge + Enter)
    ===================================================================== */
 const Scanner = {
-  /** ช่องพิมพ์ซ่อนไว้ กดไกยิงเข้าช่องนี้ได้เลย กดปุ่มถึงจะเปิดให้แก้เอง มีค่าค้างอยู่แล้วจึงโชว์ช่อง */
+  /** ตอนยิงไม่มีช่องพิมพ์ในหน้า กดปุ่มถึงจะสร้างช่องขึ้นมา */
+  field(ph, o = {}) {
+    return `<label class="scanbox">${ic(o.icon || 'scan')}<input class="scan" ${o.id ? `id="${esc(o.id)}"` : ''} value="${esc(o.value || '')}" inputmode="text" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${esc(ph)}" aria-label="${esc(ph)}"></label>`;
+  },
   box: (ph, o = {}) => {
     const open = !!o.value;
-    return `<form class="scanwrap${open ? ' open' : ''}" data-scanform><p class="scan-hint">${ic(o.icon || 'scan')}<span>กดไก · ${esc(ph)}</span></p><label class="scanbox">${ic(o.icon || 'scan')}<input class="scan" ${o.id ? `id="${o.id}"` : ''} value="${esc(o.value || '')}" inputmode="${open ? 'text' : 'none'}" enterkeyhint="go" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="${esc(ph)}" aria-label="${esc(ph)}"></label><button type="button" class="btn sq" data-act="kbd" aria-label="${open ? 'ตกลง' : 'พิมพ์เอง'}">${open ? ic('check') : ic('keyboard') + '<span>พิมพ์เอง</span>'}</button></form>`;
+    return `<form class="scanwrap${open ? ' open' : ''}" data-scanform data-ph="${esc(ph)}" data-icon="${esc(o.icon || 'scan')}" data-fid="${esc(o.id || '')}" ${o.keep ? 'data-keep="1"' : ''}><p class="scan-hint">${ic(o.icon || 'scan')}<span>กดไก · ${esc(ph)}</span></p>${open ? Scanner.field(ph, o) : ''}<button type="button" class="btn sq" data-act="kbd" aria-label="${open ? 'ตกลง' : 'พิมพ์เอง'}">${open ? ic('check') : ic('keyboard') + '<span>พิมพ์เอง</span>'}</button></form>`;
   },
   show(form, open) {
-    const i = form.querySelector('.scan'), b = form.querySelector('[data-act=kbd]');
     form.classList.toggle('open', open);
-    i.inputMode = open ? 'text' : 'none';
+    const b = form.querySelector('[data-act=kbd]');
+    let i = form.querySelector('.scan');
+    if (open && !i) {
+      b.insertAdjacentHTML('beforebegin', this.field(form.dataset.ph || '', { icon: form.dataset.icon, id: form.dataset.fid }));
+      i = form.querySelector('.scan');
+    }
+    if (!open && i) i.closest('.scanbox').remove();
     if (b) { b.innerHTML = open ? ic('check') : ic('keyboard') + '<span>พิมพ์เอง</span>'; b.setAttribute('aria-label', open ? 'ตกลง' : 'พิมพ์เอง'); }
-    if (open) { i.readOnly = false; i.blur(); i.focus(); } else this.soft(i);
+    if (open && i) { i.readOnly = false; i.focus(); } else this.focus();
   },
-  input: () => (sheetEl.classList.contains('show') ? sheetEl : mainEl).querySelector('.scan'),
-  /** Chrome บน Android เปิดคีย์บอร์ดเมื่อโฟกัสช่องระหว่างกดคีย์/แตะ แม้ตั้ง inputmode="none" (พบบน TC52)
-      จึงโฟกัสตอนช่องเป็น readonly แล้วปลดภายหลัง ระหว่างนั้น key() รับตัวอักษรที่ยิงเข้ามาแทน */
-  soft(i) { if (i.inputMode !== 'none') return i.focus({ preventScroll: true }); i.readOnly = true; i.focus({ preventScroll: true }); clearTimeout(i._ro); i._ro = setTimeout(() => { i.readOnly = false; }, 120); },
-  focus() { const i = this.input(); if (i) this.soft(i); else if (!sheetEl.classList.contains('show') && document.activeElement === document.body) mainEl.focus({ preventScroll: true }); },
-  busy: false, buf: '', last: 0, ime: false,
+  input: () => (sheetEl.classList.contains('show') ? sheetEl : mainEl).querySelector('.scanwrap.open .scan'),
+  /** นอกจอ หน้าไม่แสดงช่องนี้ DataWedge บน TC52 ยัดรหัสเข้าช่องที่โฟกัสเท่านั้น */
+  sink() {
+    let w = document.getElementById('wedge');
+    if (w) return w;
+    w = document.createElement('input');
+    w.id = 'wedge'; w.tabIndex = -1; w.setAttribute('aria-hidden', 'true'); w.setAttribute('inputmode', 'none'); w.setAttribute('autocomplete', 'off');
+    w.style.cssText = 'position:fixed;left:-100px;top:0;width:1px;height:1px;opacity:0;border:0;padding:0';
+    document.body.appendChild(w);
+    return w;
+  },
+  arm() {
+    const w = this.sink(); if (document.activeElement === w && !w.readOnly) return;
+    w.readOnly = true; w.focus({ preventScroll: true }); clearTimeout(w._ro); w._ro = setTimeout(() => { w.readOnly = false; }, 80);
+  },
+  focus() {
+    if (this.sdkOn) return;
+    const live = this.input();
+    if (live) { live.readOnly = false; live.focus({ preventScroll: true }); return; }
+    const a = document.activeElement;
+    if (a && a.id !== 'wedge' && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.isConnected) return;
+    this.arm();
+  },
+  /** Enterprise Browser ใส่ EB.Barcode ให้หน้าเว็บ ยิงแล้วได้สตริงตรง ๆ ไม่ต้องมีช่องโฟกัส เครื่องที่ไม่มีอ็อบเจกต์นี้ใช้ DataWedge แทน */
+  useSdk() {
+    if (this.sdkOn) return;
+    let B = null;
+    try { B = (typeof EB !== 'undefined' && EB.Barcode) || (typeof Rho !== 'undefined' && Rho.Barcode); } catch (e) { B = null; }
+    if (!B || typeof B.enable !== 'function') return;
+    try {
+      B.enable({ allDecoders: true }, p => { const code = p && (p.data || p.barcode || ''); if (code) this.fire(String(code)); });
+      this.sdkOn = true;
+    } catch (e) { this.sdkOn = false; }
+  },
+  busy: false, buf: '', last: 0, ime: false, sdkOn: false, lastCode: '', lastAt: 0,
   async fire(code) {
-    code = code.trim(); if (!code || this.busy) return; Feedback.blip();
+    code = String(code || '').trim(); if (!code || this.busy) return;
+    if (code === this.lastCode && Date.now() - this.lastAt < 400) return;
+    this.lastCode = code; this.lastAt = Date.now(); Feedback.blip();
     const owner = sheetEl.classList.contains('show') ? Sheet : App.screen; if (!owner || !owner.scan) return;
-    this.busy = true; try { await owner.scan(code); } catch (e) { await App.error(e); } finally { this.busy = false; const i = this.input(); if (i && document.activeElement !== i) this.focus(); }
+    this.busy = true; try { await owner.scan(code); } catch (e) { await App.error(e); } finally { this.busy = false; this.focus(); }
   },
-  /** ผู้ใช้แตะปุ่มแล้วโฟกัสหลุดจากช่องสแกน: ดึงตัวอักษรที่ยิงกลับเข้าช่อง และกัน Enter ไปกดปุ่มโดยไม่ตั้งใจ */
+  /** หน้าไม่โชว์ช่องตอนยิง DataWedge ยัดรหัสเข้าช่องนอกจอ แล้วตามด้วย Enter */
   key(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const a = document.activeElement, typing = a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
-    if (a && a.readOnly && a.classList.contains('scan')) {                       // ช่องยิงยังล็อกอยู่ (ดู soft): รับค่าเอง ไม่ให้ตัวอักษรหาย
-      if (e.key === 'Enter') { e.preventDefault(); a.form.requestSubmit(); } else if (e.key.length === 1) { e.preventDefault(); a.value += e.key; }
-      return;
-    }
+    const a = document.activeElement, wedge = !!(a && a.id === 'wedge');
+    const scanOpen = !!(a && a.classList && a.classList.contains('scan') && a.closest && a.closest('.scanwrap.open'));
+    const typing = !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && !scanOpen && !wedge);
     const t = performance.now(); if (t - this.last > 250) { this.buf = ''; this.ime = false; } this.last = t;
-    // DataWedge บน TC52 ส่งทั้งรหัสผ่าน IME (keydown เป็น Unidentified/229) แล้วตามด้วย Enter ไม่ใช่คีย์ทีละตัว
-    if (e.key === 'Unidentified' || e.keyCode === 229) { if (!typing) this.ime = true; return; }
+    if (e.key === 'Unidentified' || e.keyCode === 229) { if (!scanOpen && !typing) this.ime = true; return; }
     if (e.key === 'Enter') {
-      if ((this.buf.length >= 4 || this.ime) && (!typing || a.closest('.stepper'))) {
-        e.preventDefault(); e.stopPropagation();
-        if (typing) { a.value = a.dataset.prev || a.value; a.dispatchEvent(new Event('input', { bubbles: true })); }
-        const lost = !typing && this.input(); Feedback.bad(lost ? 'ยิงไม่เข้า ยิงอีกครั้ง' : 'ขั้นตอนนี้ไม่ต้องยิง'); if (lost) this.focus();
-      } else if (typing && a.closest('.stepper')) { e.preventDefault(); a.blur(); }
-      this.buf = ''; this.ime = false; return;
+      if (typing) {
+        if (a.closest && a.closest('.stepper') && (this.buf.length >= 4 || this.ime)) {
+          e.preventDefault(); a.value = a.dataset.prev || a.value; a.dispatchEvent(new Event('input', { bubbles: true })); Feedback.bad('ขั้นตอนนี้ไม่ต้องยิง');
+        }
+        this.buf = ''; this.ime = false; return;
+      }
+      const code = ((scanOpen ? a.value : '') || (wedge ? a.value : '') || this.buf).trim();
+      this.buf = ''; this.ime = false; if (!code) return;
+      e.preventDefault(); e.stopPropagation();
+      if (scanOpen) { const f = a.closest('form'); a.value = ''; if (f && !a.dataset.keep && !f.dataset.keep) this.show(f, false); }
+      if (wedge) a.value = '';
+      this.fire(code); return;
     }
-    if (e.key.length !== 1) return;
-    if (typing) { if (a.closest('.stepper')) { if (!this.buf) a.dataset.prev = a.value; this.buf += e.key; } return; }
-    const i = this.input(); if (i) { if (e.key !== ' ') { e.preventDefault(); i.value += e.key; this.soft(i); } return; }
-    if (e.key !== ' ') this.buf += e.key;
+    if (e.key.length !== 1 || e.key === ' ') return;
+    if (scanOpen || wedge) return;
+    if (typing) { if (a.closest && a.closest('.stepper')) { if (!this.buf) a.dataset.prev = a.value; this.buf += e.key; } return; }
+    this.buf += e.key;
   }
 };
 document.addEventListener('keydown', e => Scanner.key(e), true);
@@ -2082,13 +2124,13 @@ document.addEventListener('keydown', e => Scanner.key(e), true);
 document.addEventListener('beforeinput', e => {
   if (e.inputType === 'insertText' && e.data && e.data.length > 1 && e.target.closest && e.target.closest('.stepper')) { e.preventDefault(); Scanner.ime = true; Feedback.bad('ขั้นตอนนี้ไม่ต้องยิง'); }
 }, true);
-/* แตะที่ว่างแล้วโฟกัสหลุด = ค่าที่ยิงต่อจากนั้นหายเงียบ (พบบน TC52) จึงคืนโฟกัสให้ช่องยิงทุกครั้งที่แตะนอกช่องกรอก */
-document.addEventListener('click', e => {   // ใช้ click: บนจอสัมผัส เบราว์เซอร์ย้ายโฟกัสหลัง pointerup
-  if (e.target.closest && e.target.closest('input,select,textarea,label,[data-step]')) return;
-  setTimeout(() => { const a = document.activeElement; if (a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName) && a.isConnected) return; Scanner.focus(); }, 0);
+document.addEventListener('input', e => { if (e.target && e.target.id === 'wedge') Scanner.ime = true; }, true);
+document.addEventListener('click', e => {
+  if (e.target.closest && e.target.closest('input,select,textarea,label,[data-step],[data-act=kbd]')) return;
+  setTimeout(() => Scanner.focus(), 0);
 });
 window.addEventListener('focus', () => Scanner.focus());
-document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.closest('[data-scanform]'); if (f) { const i = f.querySelector('.scan'), v = i.value; if (!i.dataset.keep) { i.value = ''; Scanner.show(f, false); } Scanner.fire(v); } });
+document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.closest('[data-scanform]'); if (!f) return; const i = f.querySelector('.scan'); if (!i) return; const v = i.value; if (!i.dataset.keep && !f.dataset.keep) Scanner.show(f, false); Scanner.fire(v); });
 
 /* =====================================================================
    วิทยุ UHF บน MC3390R: Enterprise Browser 3.7+ ใส่ object `rfid` ให้หน้าเว็บ
@@ -2266,7 +2308,7 @@ const App = {
   },
   async start() {
     $('#btnSet').innerHTML = ic('gear');
-    this.nav(); Rfid.boot();
+    this.nav(); Rfid.boot(); Scanner.useSdk();
     window.addEventListener('hashchange', () => this.route()); window.addEventListener('popstate', () => this.pop()); await this.enter();
   },
   /** อ่านผู้ใช้/คลัง แล้วเข้าหน้าปัจจุบัน ถ้ายังไม่มีให้ไปหน้าตั้งค่าเริ่มต้นก่อน */
@@ -2319,7 +2361,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') Sheet.close(
 
 const GLOBAL = {
   back: () => App.back(), closeSheet: () => Sheet.close(), go: d => App.go(d.to),
-  kbd(d, el) { const f = el.closest('form'), i = f.querySelector('.scan'); if (!f.classList.contains('open')) Scanner.show(f, true); else if (i.value.trim()) f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); else Scanner.show(f, false); },
+  kbd(d, el) { const f = el.closest('form'); if (!f.classList.contains('open')) Scanner.show(f, true); else { const i = f.querySelector('.scan'); if (i && i.value.trim()) f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); else Scanner.show(f, false); } },
   async pickWh() { const s = await Repo.session(), v = await Sheet.choose('เลือกคลัง', s.warehouses.map(w => ({ label: w.wh_name, sub: w.wh_code, icon: 'warehouse', on: w.wh_id === App.wh.wh_id, value: w }))); if (v) { App.wh = v; await switched(); } },
   async pickUser() { if (!await Sheet.confirm(App.user.full_name, `<p>${esc(App.user.username)} · ${esc(App.user.role)}</p>`, 'ออกจากระบบ / เปลี่ยนผู้ใช้', 'user')) return; await Repo.logout(); await App.enter(); }
 };
@@ -2726,7 +2768,7 @@ async function stockScreen([k, id]) {
   S.scan = async code => {
     clearTimeout(timer); const r = await Repo.resolve(code, App.ctx);
     if (r && !(r.type === 'serial' && r.count > 1)) { Feedback.tick(); lastQuery = ''; return App.go(r.type === 'product' ? '#/stock/p/' + r.product.product_id : r.type === 'location' ? '#/stock/l/' + r.location.location_id : r.type === 'pallet' ? '#/stock/t/' + r.pallet.pallet_id : '#/stock/s/' + r.serial.serial_id); }
-    await find(code); const t = S.r; if (!t.products.length && !t.locations.length && !t.pallets.length && !t.serials.length) { $('#q').select(); fail('NOT_FOUND', `ไม่พบ ${code}`); } if (t.products.length === 1 && !t.locations.length && !t.pallets.length && !t.serials.length) App.go('#/stock/p/' + t.products[0].product.product_id);
+    await find(code); const t = S.r; if (!t.products.length && !t.locations.length && !t.pallets.length && !t.serials.length) { const q = $('#q'); if (q) q.select(); fail('NOT_FOUND', `ไม่พบ ${code}`); } if (t.products.length === 1 && !t.locations.length && !t.pallets.length && !t.serials.length) App.go('#/stock/p/' + t.products[0].product.product_id);
   };
   S.act = {
     tab: d => { S.tab = d.t; App.render(); }, sel: d => { S.sel = +d.id === S.sel ? null : +d.id; const p = [mainEl, mainEl.querySelector('.detail')], y = p.map(x => x.scrollTop); App.render(false); [mainEl, mainEl.querySelector('.detail')].forEach((x, i) => { x.scrollTop = y[i]; }); },
@@ -2943,7 +2985,7 @@ async function masterScreen([ent]) {
   const shown = () => S.rows.filter(x => !S.q || norm(E.name(x) + ' ' + E.sub(x)).includes(norm(S.q)));
   const tools = () => `${ent === 'location' ? `<div class="btns two"><button class="btn thin" data-act="rack">${ic('rack')}สร้างแร็ค</button><a class="btn thin" href="#/labels">${ic('printer')}พิมพ์ป้าย</a></div>` : ''}${S.rows.length > 12 ? Scanner.box('ค้นหา', { icon: 'search', value: S.q || '', id: 'mq' }) : ''}`;
   const listOf = () => { const l = shown(); return (l.slice(0, 200).map(card).join('') || empty(E.icon, S.q ? 'ไม่พบ' : 'ยังไม่มีข้อมูล')) + (l.length > 200 ? `<p class="mute">แสดง 200 จาก ${fmt(l.length)} พิมพ์ค้นหาเพื่อกรอง</p>` : ''); };
-  S.after = () => { const i = $('#mq'); if (i) i.dataset.keep = 1; }; S.live = e => { if (e && e.target.id === 'mq') { S.q = e.target.value; $('#mlist').innerHTML = listOf(); } }; S.scan = async c => { S.q = c; $('#mlist').innerHTML = listOf(); $('#mq').select(); };
+  S.after = () => { const i = $('#mq'); if (i) i.dataset.keep = 1; }; S.live = e => { if (e && e.target.id === 'mq') { S.q = e.target.value; $('#mlist').innerHTML = listOf(); } }; S.scan = async c => { S.q = c; $('#mlist').innerHTML = listOf(); const i = $('#mq'); if (i) i.select(); };
   const card = r => `<button class="card ${E.active && !r.is_active ? 'off' : ''}" data-act="edit" data-id="${r[E.pk]}"><div class="row"><div class="grow"><b class="wrap ${E.doc || ent === 'location' ? 'mono' : ''}">${esc(E.name(r))}</b><div class="mute small cut">${esc(E.sub(r))}</div></div>${E.doc ? `<span class="pill ${DOC_ST[r[E.doc]][1]}">${r[E.doc]}</span>` : E.active && !r.is_active ? '<span class="pill">ปิดอยู่</span>' : ''}${ic(E.doc && r[E.doc] !== 'OPEN' ? 'next' : 'edit')}</div></button>`;
   S.html = () => split(menu(), E ? `${top_(E.title, E.wh ? App.wh.wh_name : `${S.rows.length} รายการ`, 'back1')}${tools()}<div class="cards" id="mlist">${listOf()}</div><button class="fab" data-act="edit" aria-label="เพิ่ม${E.title}">${ic('plus')}</button>` : empty('gear', 'เลือกหมวด'), !!E);
   S.act = {
@@ -3031,7 +3073,7 @@ async function reportScreen([name, pid]) {
   S.html = () => split(`<h1>รายงาน</h1>${!name ? kpiHtml(S.d) : ''}<div class="grid">${Object.entries(REPORTS).map(([k, [l, i]]) => `<a class="card tile ${k === name ? 'on' : ''}" href="#/report/${k}">${ic(i)}${l}</a>`).join('')}</div>`, R ? detail() : empty('chart', 'เลือกรายงาน'), !!R);
   S.after = () => { const i = $('#rq'); if (i) i.dataset.keep = 1; };
   S.live = async e => { if (!e) return; if (e.target.id === 'rq') { S.q = e.target.value; $('#rt').innerHTML = table(); } if (e.target.id === 'rp') { S.pid = Number(e.target.value) || null; await S.reload(); App.render(false); } };
-  S.scan = async code => { if (name === 'card') { const x = await Repo.resolve(code, App.ctx, 'product'); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่รู้จักสินค้า ${code}`); S.pid = x.product.product_id; Feedback.tick(); await S.reload(); return App.render(false); } if ($('#rq')) { S.q = code; $('#rt').innerHTML = table(); $('#rq').select(); } };
+  S.scan = async code => { if (name === 'card') { const x = await Repo.resolve(code, App.ctx, 'product'); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่รู้จักสินค้า ${code}`); S.pid = x.product.product_id; Feedback.tick(); await S.reload(); return App.render(false); } S.q = code; const rt = $('#rt'); if (rt) rt.innerHTML = table(); const i = $('#rq'); if (i) i.select(); };
   S.act = { async days(d) { S.days = +d.n; await S.reload(); App.render(false); }, csv() { saveFile(`${name}_${App.wh.wh_code}_${stamp()}.csv`, toCsv(S.d.cols, name === 'rack' ? S.d.rows : rows()), 'text/csv;charset=utf-8'); Feedback.ok('ส่งออกแล้ว'); } };
   return S;
 }
@@ -3375,6 +3417,17 @@ async function runSelfTest() {
     is((await t.R.tagScan('E2801160600002040000A1B2', OP)).kind, 'unknown', 'ยังไม่ผูก');
     const made = await t.R.newLpns(1, OP, 'D'), plain = await t.R.tagScan(made.lpns[0], OP);
     is([plain.kind, (await t.R.tagPlan({ pallet_id: plain.pallet_id }, OP)).loc], ['plain', ''], 'กล่องว่าง');
+  });
+  await T('Scan', 'ยิงบาร์โค้ดได้โดยไม่มีช่องพิมพ์', async () => {
+    const got = []; const prev = App.screen;
+    App.screen = { scan: async c => { got.push(c); } };
+    Scanner.buf = ''; Scanner.busy = false; Scanner.lastCode = ''; Scanner.lastAt = 0;
+    const press = key => Scanner.key({ key, keyCode: key === 'Enter' ? 13 : key.charCodeAt(0), preventDefault() {}, stopPropagation() {} });
+    try {
+      for (const ch of 'PO-1') press(ch);
+      press('Enter'); await Promise.resolve();
+      is(got, ['PO-1'], 'คีย์จากไก');
+    } finally { App.screen = prev; Scanner.buf = ''; }
   });
   const live = await Repo.check(); out.push({ rule: 'ข้อมูลจริง', name: 'ข้อมูลในเครื่องนี้สอดคล้องกัน', ok: !live.length, msg: live[0] });
   return out;
