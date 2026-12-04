@@ -25,6 +25,8 @@ svg.i{width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-widt
 
 #rest:empty,#msg:empty{display:none}
 #app{display:grid;height:var(--vvh,100vh);height:var(--vvh,100dvh);grid-template:var(--head) minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"head" "main" "nav"}
+/* ยังไม่เข้าสู่ระบบ: แถบหัวกับเมนูถูกซ่อน แต่แถวกริดยังสูง 68px ทำให้เหนือแป้นมีแถบว่าง และแป้นเลื่อนได้ */
+body.gate #app{grid-template:minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"main"}
 header{grid-area:head;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 8px}
 header button{min-height:56px;min-width:56px;border:0;background:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--r);min-width:0;font-weight:700;font-size:18px}
 header button:hover{background:var(--soft)}header #btnSet{display:grid;place-items:center;width:56px;height:56px;flex:none;color:inherit;border-radius:var(--r);margin-left:auto}header #btnUser{flex:none;min-width:56px;justify-content:center;font-weight:600;font-size:16px}
@@ -97,6 +99,16 @@ button.card,a.card{min-height:72px;color:inherit;text-decoration:none}
 .tl{list-style:none;margin:0;padding:0}.tl li{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;padding:0 0 18px;position:relative}
 .tl li:not(:last-child)::before{content:"";position:absolute;left:23px;top:48px;bottom:0;width:2px;background:var(--line)}
 .tl .dot{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;background:var(--c-bg);color:var(--c)}
+.pin{width:100%;max-width:360px;margin:0 auto;min-height:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+body.gate main>.pin{flex:1 1 auto;max-height:100%;overflow:hidden}
+.pin-top{flex:none;display:flex;align-items:center;gap:4px;min-height:52px}
+.pin-top b{display:block;font-size:22px;line-height:1.2}
+.pin-dots{display:flex;gap:10px;align-items:center;height:22px;margin-top:4px}
+.pin-dots i{width:16px;height:16px;border-radius:50%;border:2px solid var(--ink);display:block}
+.pin-dots i.on{background:var(--ink)}
+.pad{flex:0 1 292px;min-height:0;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(4,minmax(0,1fr));gap:10px}
+.pad .btn{min-height:0;height:100%;font-size:24px;padding:0}
+.pad .btn svg.i{width:28px;height:28px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{min-height:100px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;font-weight:700;font-size:18px}.tile svg.i{width:32px;height:32px;color:var(--c)}.tile.on svg.i{color:inherit}
 .fab{position:sticky;bottom:16px;margin:auto 0 16px auto;width:72px;height:72px;border-radius:50%;border:0;background:var(--c);color:#fff;display:grid;place-items:center;box-shadow:0 4px 14px rgba(17,24,32,.35);z-index:3}.fab svg.i{width:34px;height:34px;stroke-width:3}
 
@@ -929,7 +941,7 @@ function createRepo(store) {
     /** เข้าระบบด้วย PIN (ต้นแบบ: ตรวจในเครื่อง; ระบบจริงตรวจที่ server แล้วออก token) */
     async login(user_id, pin) {
       const db = read(), u = db.app_user.find(x => x.user_id === user_id && x.is_active) || fail('NOT_FOUND', 'ไม่พบผู้ใช้');
-      if (u.pin_hash !== pinHash(String(pin))) fail('BAD_PIN', 'PIN ไม่ถูกต้อง');
+      if (!(u.role === 'ADMIN' && String(pin || '') === '') && u.pin_hash !== pinHash(String(pin))) fail('BAD_PIN', 'PIN ไม่ถูกต้อง');
       const wh = db.warehouse.find(w => w.wh_id === u.default_wh_id && w.is_active) || db.warehouse.find(w => w.wh_id === db._session.wh_id && w.is_active) || db.warehouse.find(w => w.is_active);
       db._session = { user_id: u.user_id, wh_id: wh.wh_id, logged: 1 }; store.save(db); return { user_id: u.user_id };
     },
@@ -2312,7 +2324,7 @@ const App = {
     window.addEventListener('hashchange', () => this.route()); window.addEventListener('popstate', () => this.pop()); await this.enter();
   },
   /** อ่านผู้ใช้/คลัง แล้วเข้าหน้าปัจจุบัน ถ้ายังไม่มีให้ไปหน้าตั้งค่าเริ่มต้นก่อน */
-  async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; $('#nav').style.display = $('header').style.display = this.ready && this.logged ? '' : 'none'; if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
+  async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
   get ready() { return !!(this.user && this.wh); },
   can(k) { return !!this.perms[k]; },
   header() { $('#btnWh').innerHTML = `${ic('warehouse')}<span class="cut">${esc(this.wh.wh_name)}</span>${ic('down')}`; $('#btnUser').innerHTML = `<span>${esc(this.user.full_name)}</span>${ic('user')}`; },
@@ -3290,7 +3302,7 @@ async function runSelfTest() {
   await T('GR', 'ยกเลิกใบรับ: ของยังอยู่ = ตัดออกและคืนยอด PO / ของถูกจองแล้ว = ยกเลิกไม่ได้', async t => { const { post } = await t.recv([{ ...LBL, qty: 10 }]); await post(); const g = t.db().goods_receipt.slice(-1)[0].gr_id;
     await t.no('FORBIDDEN', () => t.R.reverseGR(g, OP, 'A')); await t.R.reverseGR(g, SUP, 'B'); is([t.db().inventory.find(i => i.location_id === 102).on_hand_qty, t.db().po_line.find(l => l.po_id === 4 && l.line_no === 2).received_qty, t.db().purchase_order[3].po_status], [0, 0, 'OPEN'], 'คืนยอด');
     await t.no('MOVED', () => t.R.reverseGR(1, SUP, 'C')); });
-  await T('Auth', 'PIN ถูก/ผิด, สิทธิ์ตั้งได้, ADMIN ทำได้เสมอ', async t => { await t.no('BAD_PIN', () => t.R.login(12, '0000')); await t.R.login(12, '1234'); is((await t.R.session()).logged, true, 'เข้าแล้ว');
+  await T('Auth', 'PIN ถูก/ผิด, สิทธิ์ตั้งได้, ADMIN ทำได้เสมอ', async t => { await t.R.login(1, ''); is((await t.R.session()).user.role, 'ADMIN', 'แอดมินไม่ใส่ PIN'); await t.R.logout(); await t.no('BAD_PIN', () => t.R.login(12, '')); await t.no('BAD_PIN', () => t.R.login(12, '0000')); await t.R.login(12, '1234'); is((await t.R.session()).logged, true, 'เข้าแล้ว');
     await t.no('FORBIDDEN', () => t.R.adjust({ stock_id: 3, counted_qty: 39, reason_code: 'COUNT', versions: t.ver() }, OP, 'A')); await t.no('FORBIDDEN', () => t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', perms: {} }, SUP, 'B'));
     await t.R.saveSettings({ over_receive_pct: 5, loc_pattern: 'ZRLS', require_login: 1, perms: { adjust: ['OPERATOR', 'SUPERVISOR'] } }, ADM, 'C'); await t.R.adjust({ stock_id: 3, counted_qty: 39, reason_code: 'COUNT', versions: t.ver() }, OP, 'D');
     await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, perms: { adjust: [] } }, ADM, 'E'); await t.no('FORBIDDEN', () => t.R.adjust({ stock_id: 3, counted_qty: 38, reason_code: 'COUNT', versions: t.ver() }, SUP, 'F')); await t.R.adjust({ stock_id: 3, counted_qty: 38, reason_code: 'COUNT', versions: t.ver() }, ADM, 'G');
@@ -3461,9 +3473,9 @@ async function setupScreen() {
    ===================================================================== */
 async function loginScreen() {
   const s = await Repo.session(), S = { u: null, pin: '' };
-  const pad = () => `<div class="ask">${esc(S.u.full_name)}</div><div class="plate" style="justify-content:center"><b>${'●'.repeat(S.pin.length) || '&nbsp;'}</b></div><div class="grid" style="grid-template-columns:repeat(3,1fr)">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn" data-act="n" data-n="${n}">${n}</button>`).join('')}<button class="btn" data-act="del" aria-label="ลบ">${ic('back')}</button><button class="btn" data-act="n" data-n="0">0</button><button class="btn main" data-act="go" aria-label="เข้าระบบ">${ic('check')}</button></div>`;
-  S.html = () => `<div class="pane" style="max-width:480px"><h1>เข้าระบบ</h1>${S.u ? `<button class="btn thin" data-act="who">${ic('users')}เปลี่ยนคน</button>${pad()}` : `<div class="cards">${s.users.map(u => `<button class="card" data-act="u" data-id="${u.user_id}"><div class="row">${ic('user')}<div class="grow"><b>${esc(u.full_name)}</b><div class="mute small">${esc(u.role)}</div></div>${ic('next')}</div></button>`).join('')}</div>`}</div>`;
-  S.act = { u: d => { S.u = s.users.find(x => x.user_id === +d.id); S.pin = ''; App.render(); }, who: () => { S.u = null; App.render(); },
+  const pad = () => `<div class="pin"><div class="pin-top"><button class="ico" data-act="who" aria-label="เปลี่ยนคน">${ic('back')}</button><div class="grow"><b class="cut">${esc(S.u.full_name)}</b><div class="pin-dots" aria-label="PIN ${S.pin.length} หลัก">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < S.pin.length ? 'on' : ''}"></i>`).join('')}</div></div></div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn" data-act="n" data-n="${n}">${n}</button>`).join('')}<button class="btn" data-act="del" aria-label="ลบ">${ic('back')}</button><button class="btn" data-act="n" data-n="0">0</button><button class="btn main" data-act="go" aria-label="เข้าระบบ">${ic('check')}</button></div></div>`;
+  S.html = () => S.u ? pad() : `<div class="pane" style="max-width:480px"><h1>เข้าระบบ</h1><div class="cards">${s.users.map(u => `<button class="card" data-act="u" data-id="${u.user_id}"><div class="row">${ic('user')}<div class="grow"><b>${esc(u.full_name)}</b><div class="mute small">${esc(u.role)}${u.role === 'ADMIN' ? ' · ไม่ต้องใส่ PIN' : ''}</div></div>${ic('next')}</div></button>`).join('')}</div></div>`;
+  S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); if (u.role === 'ADMIN') { await Repo.login(u.user_id, ''); Feedback.ok('สวัสดี ' + u.full_name); return App.enter(location.hash.startsWith('#/') ? location.hash : '#/receive'); } S.u = u; S.pin = ''; App.render(); }, who: () => { S.u = null; App.render(); },
     n: d => { if (S.pin.length < 6) S.pin += d.n; App.render(false); }, del: () => { S.pin = S.pin.slice(0, -1); App.render(false); },
     async go() { try { await Repo.login(S.u.user_id, S.pin); } catch (e) { S.pin = ''; App.render(false); throw e; } Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(location.hash.startsWith('#/') ? location.hash : '#/receive'); } };
   return S;
