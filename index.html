@@ -3390,6 +3390,16 @@ async function runSelfTest() {
     const r = (await t.R.report('reorder', {}, OP)).rows; is([r.length, r[0].sku, r[0].need > 0], [1, d.product.find(p => p.product_id === 1002).sku, true], 'ต้องสั่ง'); });
   await T('Report', 'ใกล้หมดอายุและค้างสต็อกเปิดได้', async t => { const d = t.db(); const lot = d.lot.find(l => l.lot_no !== 'NO-LOT'); const td = new Date(); td.setHours(0, 0, 0, 0); lot.expiry_date = dt(td).slice(0, 10); t.store.save(d);
     const e = await t.R.report('expiry', { days: 90 }, OP); is(e.rows.some(x => x.lot === lot.lot_no && x.d === 0), true, 'เจอ lot'); const z = await t.R.report('dead', { days: 30 }, OP); is(Array.isArray(z.rows), true, 'dead'); });
+  await T('RFID', 'แท็กที่ยิงซ้ำมากกว่าอยู่บนสุด และมีใบเดียวที่ได้คำว่าใกล้สุด', async () => {
+    const put = (epc, n) => Rfid.tags.set(epc, { epc, n });
+    Rfid.tags.clear(); put('AA', 3); put('CC', 9); put('BB', 9);
+    let rows = sortByReads([{ epc: 'AA' }, { epc: 'BB' }, { epc: 'CC' }]);
+    is([rows.map(x => x.epc).join(','), nearestRead(rows), readMark('BB', rows).includes('ใกล้สุด')], ['BB,CC,AA', '', false], 'เสมอกันไม่ชี้');
+    Rfid.tags.get('CC').n = 4;
+    rows = sortByReads(rows);
+    is([rows[0].epc, nearestRead(rows), readMark('BB', rows).includes('ใกล้สุด'), readMark('AA', rows).includes('3 ครั้ง')], ['BB', 'BB', true, true], 'ใบที่โดนมากกว่า');
+    Rfid.tags.clear();
+  });
   await T('RFID', 'ผูก EPC กับกล่อง แล้วยิงแท็กเจอ LPN เดิม', async t => {
     const plan = await t.R.tagPlan({ pallet_id: 5001 }, OP);
     is([plan.lpn, plan.epc.length, /^[0-9A-F]{24}$/.test(plan.epc), plan.rewrite], ['LPN0000001', 24, true, false], 'เลขใหม่');
@@ -3501,6 +3511,10 @@ async function verifyScreen(oid) {
 
 const nearWord = n => n == null || Number.isNaN(+n) ? 'ยังไม่เจอสัญญาณ' : n >= 86 ? 'อยู่ตรงนี้' : n >= 61 ? 'ใกล้แล้ว' : n >= 26 ? 'อยู่แถวนี้' : 'ยังไกล';
 const radarBar = n => `<div class="radar" aria-hidden="true"><i style="width:${Math.max(0, Math.min(100, Math.round(+n || 0)))}%"></i></div>`;
+const readsOf = epc => { const t = Rfid.tags.get(epc); return t && t.n || 0; };
+const sortByReads = rows => [...rows].sort((a, b) => (readsOf(b.epc) - readsOf(a.epc)) || String(a.epc).localeCompare(String(b.epc)));
+const nearestRead = rows => { if (!rows || rows.length < 2) return ''; const a = readsOf(rows[0].epc), b = readsOf(rows[1].epc); return a > b && a > 0 ? rows[0].epc : ''; };
+const readMark = (epc, rows) => { const near = nearestRead(rows) === epc; return `<span class="pill ${near ? 'ok' : ''}">${fmt(readsOf(epc))} ครั้ง${near ? ' · ใกล้สุด' : ''}</span>`; };
 /** RFID อยู่ในงานนั้น ๆ รวมสต็อก (ดูของในกล่องที่ยิงเจอ) เครื่องไม่มีหัวอ่านเข้าหน้านี้ไม่ได้ */
 const RFID_JOB = { receive: 'รับเข้า', move: 'ย้าย/เก็บ', issue: 'เบิก/ขาย', count: 'นับสต็อก', stock: 'สต็อก' };
 async function receiveRfid(poId) {
@@ -3514,9 +3528,9 @@ async function receiveRfid(poId) {
       <p class="mute">เหนี่ยวไกอ่านแท็กของที่มาส่ง แล้วเลือกสินค้าในใบนี้ กล่องที่รับไว้แล้วจะไม่ถูกรับซ้ำ</p>
       <div class="cards">${r.lines.map(l => `<div class="card"><div class="row"><div class="grow"><b class="wrap">${esc(l.name)}</b><div class="mute small mono">${esc(l.sku)}</div></div><div style="text-align:right"><div class="mid">${fmt(l.remain_base)}</div><div class="unit">ค้างรับ ${esc(l.uom)}</div></div></div></div>`).join('') || `<div class="notice ok">${ic('check')}รับครบทุกรายการแล้ว</div>`}</div>
       <h2>แท็กที่ยิงเจอ</h2>
-      <div class="cards">${r.tags.map(t => t.kind === 'stock'
-        ? `<div class="card off"><div class="row"><b class="grow">รับไว้แล้ว · ${esc(t.lpn)}</b></div><div class="epc">${esc(t.epc)}</div><div class="mute small">${esc(t.loc || 'ยังไม่มีช่อง')}${t.skus && t.skus.length ? ' · ' + esc(t.skus.join(', ')) : ''}</div></div>`
-        : `<div class="card"><b>แท็กใหม่</b><div class="epc">${esc(t.epc)}</div><div class="ask">เป็นสินค้าไหนในใบนี้?</div><div class="cards">${r.lines.map(l => `<button class="card" data-act="take" data-epc="${esc(t.epc)}" data-p="${l.product_id}"><span class="row"><span class="grow"><b>${esc(l.sku)}</b><br><span class="mute small">${esc(l.name)} · ค้าง ${fmt(l.remain_base)} ${esc(l.uom)}</span></span></span></button>`).join('')}</div></div>`).join('') || empty('radio', Rfid.phase === 'inv' ? 'ยังไม่เห็นแท็ก จ่อหัวอ่านที่ของที่มาส่ง' : 'เหนี่ยวไกที่ของที่มาส่ง')}</div></div>`;
+      <div class="cards">${(() => { const tags = sortByReads(r.tags); return tags.map(t => t.kind === 'stock'
+        ? `<div class="card off"><div class="row"><b class="grow">รับไว้แล้ว · ${esc(t.lpn)}</b>${readMark(t.epc, tags)}</div><div class="epc">${esc(t.epc)}</div><div class="mute small">${esc(t.loc || 'ยังไม่มีช่อง')}${t.skus && t.skus.length ? ' · ' + esc(t.skus.join(', ')) : ''}</div></div>`
+        : `<div class="card"><div class="row"><b class="grow">แท็กใหม่</b>${readMark(t.epc, tags)}</div><div class="epc">${esc(t.epc)}</div><div class="ask">เป็นสินค้าไหนในใบนี้?</div><div class="cards">${r.lines.map(l => `<button class="card" data-act="take" data-epc="${esc(t.epc)}" data-p="${l.product_id}"><span class="row"><span class="grow"><b>${esc(l.sku)}</b><br><span class="mute small">${esc(l.name)} · ค้าง ${fmt(l.remain_base)} ${esc(l.uom)}</span></span></span></button>`).join('')}</div></div>`).join('') || empty('radio', Rfid.phase === 'inv' ? 'ยังไม่เห็นแท็ก จ่อหัวอ่านที่ของที่มาส่ง' : 'เหนี่ยวไกที่ของที่มาส่ง'); })()}</div></div>`;
   };
   S.after = () => { Rfid.onPaint = () => { if (App.screen === S && !App.routing) pull().then(() => { if (App.screen === S && !App.routing) App.render(false); }); }; Rfid.boot(); };
   S.act = { take(d) { const line = (S.read.lines || []).find(l => l.product_id === +d.p); if (!line) return; pendingReceive = { po_id: poId, product_id: line.product_id, epc: d.epc }; Rfid.halt(true); App.go('#/receive/' + poId); } };
@@ -3532,10 +3546,10 @@ async function issueRfid(issueId) {
     return `<div class="pane"><div>${top_(r.issue_no, (r.customer || '') + (Rfid.phase === 'inv' ? ' · กำลังอ่านแท็ก' : ''), 'back1')}${methodSeg('issue', true, issueId)}</div>
       ${r.need_reserve ? `<div class="notice">${ic('mark')}<span>ใบนี้ยังไม่จอง ของจะยังไม่ถูกหยิบ กลับไปกดจองก่อน แล้วค่อยยิงกล่องที่จองไว้</span></div>` : `<p class="mute">เหนี่ยวไกที่กล่องที่จองในใบนี้ กล่องใบอื่นหยิบจากหน้านี้ไม่ได้</p>`}
       <div class="cards">${(r.tasks || []).map(t => `<div class="card"><div class="row"><div class="grow"><b>${esc(t.sku)}</b><div class="mute small">${esc(t.name)}</div></div><div style="text-align:right"><div class="mid">${fmt(t.remain)}</div><div class="unit">${esc(t.uom)}</div></div></div><div class="mute small mono">${esc(t.loc)}${t.lpn ? ' · ' + esc(t.lpn) : ' · ไม่มี LPN'}</div></div>`).join('') || (r.need_reserve ? '' : `<div class="notice ok">${ic('check')}หยิบครบตามที่จองแล้ว</div>`)}</div>
-      ${r.need_reserve ? '' : `<h2>แท็กที่ยิงเจอ</h2><div class="cards">${(r.tags || []).map(t => t.kind === 'pick'
-        ? `<div class="card"><div class="row"><b class="grow">กล่องของใบนี้ · ${esc(t.lpn)}</b></div><div class="epc">${esc(t.epc)}</div><div class="mute small">${esc(t.loc || '')} · ${esc(t.sku)} · ${fmt(t.remain)} ${esc(t.uom)}</div>${t.serial ? `<button class="btn thin" data-act="sn" data-epc="${esc(t.epc)}">${ic('tag')}ไปยิง S/N</button>` : `<button class="btn" data-act="take" data-epc="${esc(t.epc)}">${ic('hand')}<span>หยิบ ${fmt(t.remain)} ${esc(t.uom)}</span></button>`}</div>`
-        : t.kind === 'other' ? `<div class="card off"><b>ไม่ใช่ของใบนี้ · ${esc(t.lpn)}</b><div class="epc">${esc(t.epc)}</div><div class="mute small">${esc(t.loc || 'ยังไม่มีช่อง')}</div></div>`
-        : `<div class="card off"><b>ยังไม่ผูกกล่อง</b><div class="epc">${esc(t.epc)}</div><div class="mute small">แท็กนี้ยังไม่ใช่กล่องที่จองไว้</div></div>`).join('') || empty('radio', Rfid.phase === 'inv' ? 'ยังไม่เห็นแท็ก จ่อหัวอ่านที่กล่องที่จองไว้' : 'เหนี่ยวไกที่กล่องที่จองไว้')}</div>`}</div>`;
+      ${r.need_reserve ? '' : `<h2>แท็กที่ยิงเจอ</h2><div class="cards">${(() => { const tags = sortByReads(r.tags || []); return tags.map(t => t.kind === 'pick'
+        ? `<div class="card"><div class="row"><b class="grow">กล่องของใบนี้ · ${esc(t.lpn)}</b>${readMark(t.epc, tags)}</div><div class="epc">${esc(t.epc)}</div><div class="mute small">${esc(t.loc || '')} · ${esc(t.sku)} · ${fmt(t.remain)} ${esc(t.uom)}</div>${t.serial ? `<button class="btn thin" data-act="sn" data-epc="${esc(t.epc)}">${ic('tag')}ไปยิง S/N</button>` : `<button class="btn" data-act="take" data-epc="${esc(t.epc)}">${ic('hand')}<span>หยิบ ${fmt(t.remain)} ${esc(t.uom)}</span></button>`}</div>`
+        : t.kind === 'other' ? `<div class="card off"><div class="row"><b class="grow">ไม่ใช่ของใบนี้ · ${esc(t.lpn)}</b>${readMark(t.epc, tags)}</div><div class="epc">${esc(t.epc)}</div><div class="mute small">${esc(t.loc || 'ยังไม่มีช่อง')}</div></div>`
+        : `<div class="card off"><div class="row"><b class="grow">ยังไม่ผูกกล่อง</b>${readMark(t.epc, tags)}</div><div class="epc">${esc(t.epc)}</div><div class="mute small">แท็กนี้ยังไม่ใช่กล่องที่จองไว้</div></div>`).join('') || empty('radio', Rfid.phase === 'inv' ? 'ยังไม่เห็นแท็ก จ่อหัวอ่านที่กล่องที่จองไว้' : 'เหนี่ยวไกที่กล่องที่จองไว้'); })()}</div>`}</div>`;
   };
   S.after = () => { Rfid.onPaint = () => { if (App.screen === S && !App.routing) pull().then(() => { if (App.screen === S && !App.routing) App.render(false); }); }; Rfid.boot(); };
   S.act = {
@@ -3564,7 +3578,7 @@ async function rfidScreen([mode, from, doc]) {
   S.load = async () => { S.list = await Repo.tags(App.ctx); };
   await S.load();
   const known = epc => S.list.find(t => t.epc === epc);
-  const seen = () => [...Rfid.tags.values()].sort((a, b) => (b.n || 0) - (a.n || 0));
+  const seen = () => sortByReads([...Rfid.tags.values()]);
   const radioLine = () => Rfid.connected ? 'หัวอ่านพร้อม' : (Rfid.err || 'กำลังต่อหัวอ่าน');
   const watch = () => { Rfid.onPaint = () => { if (App.screen === S && !App.routing) App.render(false); }; };
   S.html = () => {
@@ -3572,17 +3586,17 @@ async function rfidScreen([mode, from, doc]) {
       const rows = seen();
       return `<div class="pane"><div>${top_(RFID_JOB[from] || 'สต็อก', Rfid.phase === 'inv' ? 'กำลังอ่านแท็ก' : radioLine())}${methodSeg(from, true)}${S.pending ? Scanner.box('ยิง LPN ของกล่อง') : ''}</div>
         ${S.pending ? `<div class="notice">${ic('alert')}<span>ยิงบาร์โค้ด LPN เพื่อผูกกับแท็กนี้ แล้วเหนี่ยวไกอ่าน RFID ต่อ</span></div>` : `<p class="mute">เหนี่ยวไกค้างไว้เพื่ออ่าน ปล่อยเพื่อหยุด</p>`}
-        <div class="cards">${rows.map(t => { const k = known(t.epc); return `<button class="card ${S.focus === t.epc ? 'on' : ''}" data-act="open" data-epc="${esc(t.epc)}"><div class="row"><b class="grow">${k ? esc(k.lpn) : 'ยังไม่ผูก'}</b><span class="mute small">${t.rssi != null ? esc(t.rssi) + ' dBm' : t.n + ' ครั้ง'}</span></div><div class="epc">${esc(t.epc)}</div>${k ? `<div class="mute small">${esc(k.loc || 'ยังไม่มีช่อง')}${k.skus.length ? ' · ' + esc(k.skus.join(', ')) : ''} · ${fmt(k.qty)}</div>` : '<div class="mute small">แตะ แล้วยิง LPN ของกล่อง</div>'}${radarBar(t.dist)}</button>`; }).join('') || empty('radio', Rfid.phase === 'inv' ? 'ยังไม่เห็นแท็ก เดินเข้าใกล้กล่อง' : 'เหนี่ยวไก แล้วจ่อหัวอ่านไปที่กล่อง')}</div>
+        <div class="cards">${rows.map(t => { const k = known(t.epc); return `<button class="card ${S.focus === t.epc ? 'on' : ''}" data-act="open" data-epc="${esc(t.epc)}"><div class="row"><b class="grow">${k ? esc(k.lpn) : 'ยังไม่ผูก'}</b>${readMark(t.epc, rows)}</div><div class="epc">${esc(t.epc)}</div>${k ? `<div class="mute small">${esc(k.loc || 'ยังไม่มีช่อง')}${k.skus.length ? ' · ' + esc(k.skus.join(', ')) : ''} · ${fmt(k.qty)}</div>` : '<div class="mute small">แตะ แล้วยิง LPN ของกล่อง</div>'}${t.dist != null ? radarBar(t.dist) : ''}</button>`; }).join('') || empty('radio', Rfid.phase === 'inv' ? 'ยังไม่เห็นแท็ก เดินเข้าใกล้กล่อง' : 'เหนี่ยวไก แล้วจ่อหัวอ่านไปที่กล่อง')}</div>
         ${S.focus && known(S.focus) ? `<div class="card">${kv([['กล่อง', esc(known(S.focus).lpn)], ['ช่อง', esc(known(S.focus).loc || '—')], ['ของ', esc(known(S.focus).skus.join(', ') || 'ว่าง')], ['จำนวน', fmt(known(S.focus).qty)]])}</div>` : ''}</div>`;
     }
     if (mode === 'write') {
-      const p = S.plan, n = Rfid.tags.size;
+      const p = S.plan, rows = seen();
       return `<div class="pane"><div>${top_('เขียนแท็ก', p ? p.lpn : 'ยิง LPN ของกล่อง')}${Scanner.box('ยิง LPN')}</div>
-        ${p ? `<div class="card"><div class="mute small">${p.rewrite ? 'กล่องนี้มีเลขอยู่แล้ว จะเขียนเลขเดิม' : 'เลขใหม่ของกล่องนี้'}</div><div class="epc">${esc(p.epc)}</div>${p.loc ? `<div class="mute small">อยู่ ${esc(p.loc)}</div>` : '<div class="mute small">กล่องนี้ยังไม่มีช่อง</div>'}</div><p class="mute">เหนี่ยวไกเพื่อเขียน ต้องเห็นแท็กใบเดียวในระยะ ตอนนี้เห็น ${n} ใบ</p>` : `<div class="notice">${ic('alert')}<span>ยิงบาร์โค้ด LPN ของกล่องก่อน แล้วถือแท็กเปล่าใบเดียวใกล้หัวอ่าน แล้วเหนี่ยวไก</span></div>`}</div>`;
+        ${p ? `<div class="card"><div class="mute small">${p.rewrite ? 'กล่องนี้มีเลขอยู่แล้ว จะเขียนเลขเดิม' : 'เลขใหม่ของกล่องนี้'}</div><div class="epc">${esc(p.epc)}</div>${p.loc ? `<div class="mute small">อยู่ ${esc(p.loc)}</div>` : '<div class="mute small">กล่องนี้ยังไม่มีช่อง</div>'}</div><p class="mute">เหนี่ยวไกเพื่อเขียน ต้องเห็นแท็กใบเดียวในระยะ ตอนนี้เห็น ${rows.length} ใบ</p><div class="cards">${rows.map(t => `<div class="card"><div class="row"><b class="epc grow">${esc(t.epc)}</b>${readMark(t.epc, rows)}</div></div>`).join('')}</div>` : `<div class="notice">${ic('alert')}<span>ยิงบาร์โค้ด LPN ของกล่องก่อน แล้วถือแท็กเปล่าใบเดียวใกล้หัวอ่าน แล้วเหนี่ยวไก</span></div>`}</div>`;
     }
     const hit = S.focus ? known(S.focus) : null, live = hit ? Rfid.tags.get(hit.epc) : null, dist = live && live.dist != null ? live.dist : null;
     return `<div class="pane"><div>${top_('เรดาร์', hit ? hit.lpn : 'เลือกกล่อง')}${Scanner.box('ยิง LPN หรือแท็ก')}</div>
-      ${hit ? `<div class="meter"><div class="ask">${esc(nearWord(Rfid.phase === 'locate' ? dist : null))}</div><b>${dist == null || Rfid.phase !== 'locate' ? '–' : Math.round(dist)}</b>${radarBar(Rfid.phase === 'locate' ? dist : 0)}<div class="epc">${esc(hit.epc)}</div><div class="mute small">${esc(hit.loc || 'ยังไม่มีช่อง')}${hit.skus.length ? ' · ' + esc(hit.skus.join(', ')) : ''}</div><p class="mute">เหนี่ยวไกค้างไว้เพื่อหา ปล่อยเพื่อหยุด</p></div>` : (S.list.length ? `<div class="cards">${S.list.map(t => `<button class="card" data-act="pick" data-epc="${esc(t.epc)}"><b>${esc(t.lpn)}</b><div class="mute small">${esc(t.loc || 'ยังไม่มีช่อง')} · ${esc(t.epc)}</div></button>`).join('')}</div><p class="mute">เลือกกล่อง แล้วเหนี่ยวไก</p>` : empty('radio', 'ยังไม่มีกล่องที่ผูกแท็ก เขียนแท็กก่อน'))}</div>`;
+      ${hit ? `<div class="meter"><div class="ask">${esc(nearWord(Rfid.phase === 'locate' ? dist : null))}</div><b>${dist == null || Rfid.phase !== 'locate' ? '–' : Math.round(dist)}</b>${radarBar(Rfid.phase === 'locate' ? dist : 0)}<div class="epc">${esc(hit.epc)}</div><div class="mute small">${esc(hit.loc || 'ยังไม่มีช่อง')}${hit.skus.length ? ' · ' + esc(hit.skus.join(', ')) : ''}${live ? ' · ' + fmt(live.n) + ' ครั้ง' : ''}</div><p class="mute">เหนี่ยวไกค้างไว้เพื่อหา ปล่อยเพื่อหยุด</p></div>` : (S.list.length ? `<div class="cards">${S.list.map(t => `<button class="card" data-act="pick" data-epc="${esc(t.epc)}"><b>${esc(t.lpn)}</b><div class="mute small">${esc(t.loc || 'ยังไม่มีช่อง')} · ${esc(t.epc)}</div></button>`).join('')}</div><p class="mute">เลือกกล่อง แล้วเหนี่ยวไก</p>` : empty('radio', 'ยังไม่มีกล่องที่ผูกแท็ก เขียนแท็กก่อน'))}</div>`;
   };
   S.after = () => { watch(); Rfid.boot(); };
   S.act = {
