@@ -59,6 +59,10 @@ button.card,a.card{min-height:72px;color:inherit;text-decoration:none}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;font-size:16px;font-weight:600;background:var(--soft);white-space:nowrap}
 .pill svg.i{width:18px;height:18px}.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.warn{background:var(--warn-bg);color:var(--warn)}.pill.c{background:var(--c-bg);color:var(--c)}
 .pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.thumbs button{aspect-ratio:1;padding:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--soft);display:grid;place-items:center;color:var(--mute);font-size:13px;text-align:center}
+.thumbs img{width:100%;height:100%;object-fit:cover;display:block}.thumbs .ico-big svg{width:36px;height:36px}
+.fullimg{width:100%;max-height:60vh;object-fit:contain;border-radius:var(--r);background:var(--soft)}
 .bar{height:12px;background:var(--soft);border-radius:99px;overflow:hidden;flex:1}.bar i{display:block;height:100%;background:var(--c)}
 
 .btn{min-height:64px;min-width:56px;border-radius:var(--r);border:2px solid var(--c);background:#fff;color:var(--c);font-weight:700;font-size:20px;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 18px;width:100%;text-decoration:none;user-select:none;-webkit-user-select:none}
@@ -294,7 +298,7 @@ const fail = (code, msg) => { throw new RepoError(code, msg); };
    ===================================================================== */
 const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'product_uom', 'lot', 'serial', 'inventory',
   'supplier', 'purchase_order', 'po_line', 'goods_receipt', 'goods_receipt_line', 'customer', 'issue_order', 'issue_line',
-  'issue_allocation', 'inventory_transaction', 'barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment'];
+  'issue_allocation', 'inventory_transaction', 'barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment'];
 /** ตารางที่เพิ่มจาก rev.2 ต้องเพิ่มใน SQL Server ด้วย
     barcode_log: บันทึกทุกครั้งที่ผูก/เพิ่ม/แก้/ลบบาร์โค้ดของหน่วยสินค้า (ใครทำ เมื่อไร ค่าเดิม ค่าใหม่ ทำจากเอกสารไหน)
       log_id INT PK, product_id INT FK -> product, uom_code VARCHAR(10), old_barcode VARCHAR(40) NULL, new_barcode VARCHAR(40) NULL,
@@ -326,8 +330,12 @@ const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'produ
       vehicle_no NVARCHAR(20) NULL, driver_name NVARCHAR(100) NULL, note NVARCHAR(200) NULL,
       status CHECK IN ('BOOKED','ARRIVED','DONE','NO_SHOW','CANCELLED'), arrived_at DATETIME2 NULL, created_at, created_by FK
       ยืนยันใบรับของ PO แล้ว นัดที่รถถึงแล้วของ PO นั้นเป็น DONE เอง
+    attachment: รูป/ไฟล์แนบของเอกสาร (เช่น รูปของเสียตอนรับ ใบส่งของ รูปกล่องก่อนส่ง หลักฐานขอปรับยอด) เก็บแค่ข้อมูลไฟล์ ตัวไฟล์อยู่ที่ file_key
+      att_id PK, wh_id FK, ref_type CHECK IN ('PO','ISSUE','ADJ_REQ'), ref_id INT, file_key VARCHAR(64) UK (ชื่อไฟล์ใน blob storage; ต้นแบบเก็บใน IndexedDB ของเครื่อง),
+      file_name NVARCHAR(100), mime VARCHAR(50), size_bytes INT, note NVARCHAR(200) NULL, created_at, created_by FK -> app_user
+      เอกสารละไม่เกิน 10 ไฟล์ ไฟล์ละไม่เกิน 3 MB (รูปย่อเหลือด้านยาว 1600 px ก่อนเก็บ) ลบได้เฉพาะคนแนบหรือหัวหน้า
     คอลัมน์ที่เพิ่มในตารางเดิม: ดู COL_DEFAULTS */
-const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment'];
+const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment'];
 /** ค่าเริ่มต้นของคอลัมน์ที่เพิ่มจาก rev.2 ใช้เติมให้ข้อมูลเก่า (ไม่ล้างข้อมูลเดิม) */
 const COL_DEFAULTS = {
   app_user: { pin_hash: () => pinHash('1234'), all_wh: 0, pin_fail: 0, pin_lock_until: null },   // all_wh BIT, pin_fail INT, pin_lock_until DATETIME2 NULL
@@ -365,7 +373,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.09.4';
+const APP_VER = '2026.12.09.5';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -422,7 +430,8 @@ const CHECKS = {
   label_job: { status: ['NEW', 'DONE'] },
   rfid_tag: { status: ['ACTIVE', 'VOID'] },
   adjust_request: { status: ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] },
-  dock_appointment: { status: ['BOOKED', 'ARRIVED', 'DONE', 'NO_SHOW', 'CANCELLED'] }
+  dock_appointment: { status: ['BOOKED', 'ARRIVED', 'DONE', 'NO_SHOW', 'CANCELLED'] },
+  attachment: { ref_type: ['PO', 'ISSUE', 'ADJ_REQ'] }
 };
 const UNIQUE = {
   warehouse: [['wh_id'], ['wh_code']], app_user: [['user_id'], ['username']], location: [['location_id'], ['wh_id', 'loc_code']],
@@ -435,7 +444,7 @@ const UNIQUE = {
   inventory_transaction: [['txn_id'], ['idempotency_key']], barcode_log: [['log_id']],
   product_barcode: [['barcode_id'], ['barcode']], product_location: [['pl_id'], ['product_id', 'location_id']], count_task: [['task_id']],
   count_line: [['task_id', 'line_no']], label_job: [['job_id']], app_setting: [['key']],
-  rfid_tag: [['tag_id'], ['epc']], user_warehouse: [['user_id', 'wh_id']], adjust_request: [['req_id']], ship_package: [['pkg_id'], ['pkg_no']], dock_appointment: [['appt_id']]
+  rfid_tag: [['tag_id'], ['epc']], user_warehouse: [['user_id', 'wh_id']], adjust_request: [['req_id']], ship_package: [['pkg_id'], ['pkg_no']], dock_appointment: [['appt_id']], attachment: [['att_id'], ['file_key']]
 };
 
 /** นิยามฟอร์มข้อมูลหลัก ใช้ทั้งตรวจใน Repo และสร้างฟอร์มใน UI */
@@ -738,6 +747,15 @@ function createRepo(store) {
     return { ...r, product: p, location: get(db, 'location', 'location_id', r.location_id), lot: row ? get(db, 'lot', 'lot_id', row.lot_id) : null, pallet: row && row.pallet_id ? get(db, 'pallet', 'pallet_id', row.pallet_id) : null,
       now_qty: row ? row.on_hand_qty : null, stale: !row || row.version !== r.version, value: r3(Math.abs(r.delta) * (Number(p.unit_cost) || 0)), by: name(r.requested_by), decided: name(r.decided_by) };
   };
+  /** เอกสารที่แนบไฟล์ได้: เลขเอกสาร ชื่อคู่ค้า และสิทธิ์ที่ใช้แนบ (ดูได้ทุกคนในคลัง) */
+  const attRef = (db, type, id, ctx) => {
+    id = Number(id);
+    if (type === 'PO') { const po = need(db, 'purchase_order', 'po_id', id, ' PO'); if (po.wh_id !== ctx.wh_id) fail('WRONG_WH', `${po.po_no} เป็นของคลังอื่น`); return { no: po.po_no, sub: docLabel(db, po), perm: 'receive' }; }
+    if (type === 'ISSUE') { const o = issueOf(db, id, ctx); return { no: o.issue_no, sub: o.order_type === 'TRANSFER' ? 'โอนไป ' + (get(db, 'warehouse', 'wh_id', o.to_wh_id) || {}).wh_name : customerName(db, o.customer_id), perm: 'issue' }; }
+    if (type === 'ADJ_REQ') { const r = reqView(db, reqOf(db, id, ctx)); return { no: `ขอปรับ ${r.product.sku}`, sub: r.location.loc_code, perm: 'adjust' }; }
+    fail('BAD_VALUE', 'แนบไฟล์กับเอกสารนี้ไม่ได้');
+  };
+  const attCount = (db, type, id) => db.attachment.filter(a => a.ref_type === type && a.ref_id === Number(id)).length;
   /** ช่องที่มีใบนับเปิดอยู่: ห้ามของเข้า-ออกจนกว่าจะนับเสร็จ */
   const locked = (db, location_id) => db.count_task.some(t => t.location_id === location_id && (t.status === 'OPEN' || t.status === 'COUNTED'));
   const notLocked = (db, location_id) => { if (locked(db, location_id)) fail('COUNT_LOCK', `${get(db, 'location', 'location_id', location_id).loc_code} กำลังนับสต็อก รอให้อนุมัติผลนับก่อน`); };
@@ -1183,7 +1201,7 @@ function createRepo(store) {
       const db = read(), po = openPO(db, po_id, ctx), lines = poLines(db, po_id), gr = draftOf(db, po_id, ctx);
       const pids = new Set(isAdhoc(po) ? db.product.map(p => p.product_id) : lines.map(l => l.product_id)), here = inWh(db, ctx);
       const others = db.goods_receipt.filter(g => g.po_id === po_id && g.gr_status === 'DRAFT' && g !== gr).map(g => ({ gr_id: g.gr_id, gr_no: g.gr_no, by: get(db, 'app_user', 'user_id', g.received_by).full_name, lines: db.goods_receipt_line.filter(l => l.gr_id === g.gr_id).length }));
-      return { po: { ...po, adhoc: isAdhoc(po), supplier_name: docLabel(db, po), ordered_by_name: (get(db, 'app_user', 'user_id', po.ordered_by) || {}).full_name || '' }, lines, gr: gr || null, others, has_location: db.location.some(l => l.wh_id === ctx.wh_id && l.is_active),
+      return { po: { ...po, adhoc: isAdhoc(po), supplier_name: docLabel(db, po), ordered_by_name: (get(db, 'app_user', 'user_id', po.ordered_by) || {}).full_name || '', att_count: attCount(db, 'PO', po_id) }, lines, gr: gr || null, others, has_location: db.location.some(l => l.wh_id === ctx.wh_id && l.is_active),
         draft: gr ? db.goods_receipt_line.filter(l => l.gr_id === gr.gr_id).map(l => ({ ...l, product: get(db, 'product', 'product_id', l.product_id), lot: get(db, 'lot', 'lot_id', l.lot_id),
           location: get(db, 'location', 'location_id', l.to_location_id), pallet: l.pallet_id ? get(db, 'pallet', 'pallet_id', l.pallet_id) : null,
           serials: db._draft_serial.filter(s => s.gr_id === gr.gr_id && s.line_no === l.line_no).map(s => s.serial_no) })) : [],
@@ -1223,7 +1241,7 @@ function createRepo(store) {
     },
     async getIssue(id, ctx) {
       const db = read(), o = issueOf(db, id, ctx), lines = issueLines(db, o, ctx), here = inWh(db, ctx), pids = new Set(lines.map(l => l.product_id));
-      return { order: { ...o, customer_name: o.order_type === 'TRANSFER' ? 'โอนไป ' + (get(db, 'warehouse', 'wh_id', o.to_wh_id) || {}).wh_name : customerName(db, o.customer_id), overdue: toDate(o.required_at) < new Date() && !['SHIPPED', 'CANCELLED'].includes(o.issue_status) }, lines,
+      return { order: { ...o, customer_name: o.order_type === 'TRANSFER' ? 'โอนไป ' + (get(db, 'warehouse', 'wh_id', o.to_wh_id) || {}).wh_name : customerName(db, o.customer_id), overdue: toDate(o.required_at) < new Date() && !['SHIPPED', 'CANCELLED'].includes(o.issue_status), att_count: attCount(db, 'ISSUE', o.issue_order_id) }, lines,
         allocs: db.issue_allocation.filter(a => a.issue_order_id === id && a.alloc_status === 'OPEN').map(a => ({ ...a, remain: r3(a.alloc_qty_base - a.picked_qty_base),
           stock: fullRow(db, get(db, 'inventory', 'stock_id', a.stock_id)) })).sort((a, b) => a.stock.location.loc_code.localeCompare(b.stock.location.loc_code) || a.alloc_id - b.alloc_id),
         versions: versionsOf(db.inventory.filter(i => pids.has(i.product_id) && here(i))), ...packInfo(db, o, lines) };
@@ -1268,6 +1286,33 @@ function createRepo(store) {
         if (a.status !== (to === 'DONE' ? 'ARRIVED' : 'BOOKED')) fail('DOC_STATUS', to === 'DONE' ? 'รถยังไม่ได้เช็กอิน' : 'นัดนี้ไม่ได้รอรถแล้ว');
         if (to === 'ARRIVED') { a.arrived_at = now(); ['vehicle_no', 'driver_name'].forEach((k, i) => { const v = String((d || {})[k] || '').trim(); if (v.length > [20, 100][i]) fail('TOO_LONG', 'ข้อมูลรถยาวเกิน'); if (v) a[k] = v; }); }
         a.status = to; return apptView(db, a);
+      });
+    },
+    /* ===== ไฟล์แนบ ===== */
+    async listAttachments(p, ctx) {
+      const db = read(), { user } = begin(db, ctx), ref = attRef(db, p.ref_type, p.ref_id, ctx), boss = BOSS_ROLES.includes(user.role);
+      const rows = db.attachment.filter(a => a.ref_type === p.ref_type && a.ref_id === Number(p.ref_id)).sort((a, b) => b.att_id - a.att_id)
+        .map(a => ({ ...a, by: (get(db, 'app_user', 'user_id', a.created_by) || {}).full_name || '', can_del: boss || a.created_by === user.user_id }));
+      return { ref_type: p.ref_type, ref_id: Number(p.ref_id), no: ref.no, sub: ref.sub, can_add: can(db, user, ref.perm) && rows.length < 10, rows };
+    },
+    async addAttachment(d, ctx, key) {
+      return tx(key, db => {
+        const { user } = begin(db, ctx), ref = attRef(db, d.ref_type, d.ref_id, ctx); if (!can(db, user, ref.perm)) fail('FORBIDDEN', 'ไม่มีสิทธิ์แนบไฟล์กับเอกสารนี้');
+        if (attCount(db, d.ref_type, d.ref_id) >= 10) fail('TOO_MANY', `${ref.no} แนบครบ 10 ไฟล์แล้ว ลบไฟล์เก่าก่อน`);
+        const fk = String(d.file_key || ''), mime = String(d.mime || '').toLowerCase(), size = Number(d.size_bytes), name = String(d.file_name || '').trim().slice(-100) || 'file', note = String(d.note || '').trim();
+        if (!/^[A-Za-z0-9_-]{8,64}$/.test(fk)) fail('BAD_VALUE', 'รหัสไฟล์ไม่ถูกต้อง'); if (db.attachment.some(x => x.file_key === fk)) fail('DUPLICATE', 'ไฟล์นี้แนบไว้แล้ว');
+        if (!/^image\/(jpeg|png|webp|gif)$/.test(mime) && mime !== 'application/pdf') fail('BAD_FILE', 'แนบได้เฉพาะรูปหรือ PDF');
+        if (!(size > 0)) fail('BAD_FILE', 'ไฟล์ว่าง'); if (size > 3 * 1024 * 1024) fail('TOO_BIG', `ไฟล์ใหญ่ ${fmt(r3(size / 1048576))} MB เกิน 3 MB`);
+        if (note.length > 200) fail('TOO_LONG', 'หมายเหตุยาวเกิน 200 ตัว');
+        const a = { att_id: nextId(db, 'attachment', 'att_id'), wh_id: ctx.wh_id, ref_type: d.ref_type, ref_id: Number(d.ref_id), file_key: fk, file_name: name, mime, size_bytes: size, note: note || null, created_at: now(), created_by: user.user_id };
+        db.attachment.push(a); return a;
+      });
+    },
+    async removeAttachment(att_id, ctx, key) {
+      return tx(key, db => {
+        const { user } = begin(db, ctx), a = need(db, 'attachment', 'att_id', Number(att_id), 'ไฟล์แนบ'); if (a.wh_id !== ctx.wh_id) fail('WRONG_WH', 'ไฟล์นี้อยู่คนละคลัง');
+        if (!BOSS_ROLES.includes(user.role) && a.created_by !== user.user_id) fail('FORBIDDEN', 'ลบได้เฉพาะคนแนบหรือหัวหน้า');
+        db.attachment = db.attachment.filter(x => x.att_id !== a.att_id); return { file_key: a.file_key };
       });
     },
     /** แพ็ค: เพิ่มกล่องทีละใบ (น้ำหนักที่ชั่งได้) ระหว่างหยิบหรือหยิบครบแล้ว ยังไม่ส่งออก */
@@ -1787,7 +1832,7 @@ function createRepo(store) {
         db.adjust_request.push(req); return { req_id: req.req_id, delta: req.delta };
       });
     },
-    async getAdjustRequest(id, ctx) { const db = read(), { user } = begin(db, ctx); return { ...reqView(db, reqOf(db, id, ctx)), can_decide: APPROVER_ROLES.includes(user.role), mine: reqOf(db, id, ctx).requested_by === user.user_id }; },
+    async getAdjustRequest(id, ctx) { const db = read(), { user } = begin(db, ctx); return { ...reqView(db, reqOf(db, id, ctx)), can_decide: APPROVER_ROLES.includes(user.role), mine: reqOf(db, id, ctx).requested_by === user.user_id, att_count: attCount(db, 'ADJ_REQ', id) }; },
     /** ผู้จัดการอนุมัติ (ปรับยอดจริงตามคำขอ ถ้ายอดเปลี่ยนไปแล้วต้องปฏิเสธแล้วให้ขอใหม่) หรือปฏิเสธ; คนขอยกเลิกคำขอตัวเองได้ */
     async decideAdjust(id, ok, note, ctx, key) {
       return tx(key, db => {
@@ -2377,6 +2422,7 @@ const ICONS = {
   box: 'M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10M8 5l8 4', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
   scan: 'M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 8v8M11 8v8M14 8v8M17 8v8',
   keyboard: 'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M18 10h.01M8 14h8', check: 'M4 12.5 9.5 18 20 6.5', x: 'M6 6l12 12M18 6 6 18', plus: 'M12 5v14M5 12h14', minus: 'M5 12h14',
+  camera: 'M3 8h4l2-3h6l2 3h4v12H3zM12 17a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7z', clip: 'M20 11.500l-8.300 8.300a5 5 0 0 1-7-7L13 4.500a3.300 3.300 0 0 1 4.700 4.700l-8.300 8.300a1.700 1.700 0 0 1-2.400-2.400L14.500 7.500',
   back: 'M15 5l-7 7 7 7', next: 'M9 5l7 7-7 7', down: 'M6 9l6 6 6-6', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4 3.6-6 8-6s8 2 8 6',
   users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2.5 20c0-3.5 2.9-5.5 6.5-5.5s6.5 2 6.5 5.5M16 4.3a3.5 3.5 0 0 1 0 6.4M18 14.8c2.1.7 3.5 2.4 3.5 5.2',
   warehouse: 'M3 21V9l9-5 9 5v12M7 21v-8h10v8M7 17h10', factory: 'M3 21V10l6 4v-4l6 4V5h6v16zM7 18h.01M12 18h.01M17 18h.01', pin: 'M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.800 12 21 12 21zM12 12a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z',
@@ -2703,7 +2749,7 @@ const SECTIONS = {
 };
 const homeOf = role => role === 'OPERATOR' ? '#/work' : role === 'VIEWER' ? '#/report' : '#/todo';
 /** เมนูล่างที่ต้องติดสว่างของหน้าปัจจุบัน: งานรับ ย้าย เบิก นับ อยู่ใต้ "งาน" */
-const navOf = (sec, p) => ['receive', 'move', 'issue', 'count', 'grlist'].includes(sec) || (sec === 'rfid' && ['receive', 'issue', 'move', 'count'].includes(p[1])) ? 'work' : ['labels', 'print', 'settings', 'selftest'].includes(sec) ? (App.lite ? 'me' : 'master') : sec === 'rfid' ? 'stock' : sec;
+const navOf = (sec, p) => ['receive', 'move', 'issue', 'count', 'grlist', 'dock'].includes(sec) || (sec === 'files' && ['PO', 'ISSUE'].includes(p[0])) || (sec === 'rfid' && ['receive', 'issue', 'move', 'count'].includes(p[1])) ? 'work' : ['labels', 'print', 'settings', 'selftest'].includes(sec) ? (App.lite ? 'me' : 'master') : sec === 'rfid' ? 'stock' : sec;
 /** หน้าที่แต่ละตำแหน่งเข้าไม่ได้ (พิมพ์ URL เองก็เด้งกลับหน้าแรก) ข้อมูลยังถูกกันซ้ำที่ Repo ด้วยสิทธิ์ */
 const DENY = { OPERATOR: ['todo', 'report', 'master', 'settings'], VIEWER: ['todo', 'work', 'receive', 'move', 'issue', 'count', 'rfid', 'grlist', 'labels', 'print', 'master', 'settings'] };
 const App = {
@@ -2739,7 +2785,7 @@ const App = {
     const make = !this.ready ? setupScreen : !this.logged ? loginScreen : ROUTES[sec], n = ++this.seq;
     Rfid.halt(); Bars.show();
     this.hash = location.hash; this.routing = true; this.spare = 0; if (sec !== 'stock') lastQuery = ''; Sheet.close(); Hold.stop();
-    document.body.dataset.sec = ['selftest', 'labels', 'print', 'settings', 'grlist'].includes(sec) ? 'master' : sec === 'dock' ? 'receive' : sec === 'count' || sec === 'adjreq' || (sec === 'rfid' && (p[1] === 'count' || p[1] === 'stock' || !p[1])) ? 'stock' : sec === 'rfid' && JOB_HOME[p[1]] ? p[1] : ROUTES[sec] ? sec : 'receive';
+    document.body.dataset.sec = ['selftest', 'labels', 'print', 'settings', 'grlist'].includes(sec) ? 'master' : sec === 'dock' || (sec === 'files' && p[0] === 'PO') ? 'receive' : sec === 'files' && p[0] === 'ISSUE' ? 'issue' : sec === 'count' || sec === 'adjreq' || sec === 'files' || (sec === 'rfid' && (p[1] === 'count' || p[1] === 'stock' || !p[1])) ? 'stock' : sec === 'rfid' && JOB_HOME[p[1]] ? p[1] : ROUTES[sec] ? sec : 'receive';
     this.navKey = navOf(sec, p); this.mark();
     try { const s = await make(p); if (n !== this.seq) return; this.screen = s; s.stack = s.stack || ['main']; this.render(true); }
     catch (e) { if (n !== this.seq) return; Feedback.bad(e.message); if (!(e instanceof RepoError)) console.error(e); if (p.length) location.replace('#/' + sec); }
@@ -2941,7 +2987,7 @@ async function receiveScreen([id]) {
         ${S.d.po.adhoc && !S.d.lines.length && !S.d.po.ref_issue_id ? `<div class="notice">${ic('scan')}<span>ยิงสินค้าอะไรก็ได้ที่ลูกค้าคืนมา</span></div>` : ''}
         <div class="cards">${S.d.lines.map(l => `<button class="card ${l.remain_base <= 0 ? 'off' : ''}" data-act="line" data-n="${l.line_no}" ${S.d.po.adhoc ? 'disabled' : ''}><div class="row"><div class="grow">${prod(l.product)}</div><div style="text-align:right">${l.remain_base > 0 ? `<div class="mid">${fmt(l.remain_base)}</div><div class="unit">${esc(l.product.base_uom)}</div>` : `<span class="pill ok">${ic('check')}ครบ</span>`}</div></div>
           <div class="row" style="margin-top:8px"><div class="bar"><i style="width:${Math.min(100, (l.received_base + l.draft_base) / l.ordered_base * 100)}%"></i></div><span class="num small">${fmt(r3(l.received_base + l.draft_base))}/${fmt(l.ordered_base)}</span></div></button>`).join('')}</div>
-        ${S.d.po.adhoc || full ? '' : `<button class="btn thin" data-act="noCode">${ic('tag')}ของไม่มีบาร์โค้ด</button>`}
+        ${S.d.po.adhoc || full ? '' : `<button class="btn thin" data-act="noCode">${ic('tag')}ของไม่มีบาร์โค้ด</button>`}${attBtn('PO', poId, S.d.po.att_count)}
         ${n ? act(btn('finish', 'clipboard', `จบการรับ (${n})`, { main: true })) : S.d.po.po_status === 'PARTIAL' && !S.d.others.length ? act(btn('close', 'lock', 'ปิดยอด', { main: false })) : ''}`;
     },
     qty() {
@@ -3101,7 +3147,7 @@ async function issueScreen([id, mode]) {
     const shipped = st === 'SHIPPED' && o.shipped_at ? `<div class="card">${kv([['ส่งออก', `${when(o.shipped_at)} · ${esc(S.d.shipped_name)}`], o.carrier && ['ขนส่ง', esc(o.carrier)], o.tracking_no && ['เลขพัสดุ', `<span class="mono">${esc(o.tracking_no)}</span>`], o.vehicle_no && ['ทะเบียนรถ', `<span class="mono">${esc(o.vehicle_no)}</span>`], o.driver_name && ['คนขับ', esc(o.driver_name)], S.d.packages.length && ['กล่อง', `${S.d.packages.length} กล่อง${S.d.pack_kg != null ? ` · ${fmt(S.d.pack_kg)} กก.` : ''}`]])}</div>` : '';
     return `${top_(o.issue_no, o.customer_name || 'เบิกภายใน', 'back1')}${st === 'ALLOCATED' || st === 'PICKING' ? methodSeg('issue', false, oid) : ''}<div class="pills" style="margin:0">${stPill(st)}${type(o.order_type)}<span class="pill ${o.overdue ? 'bad' : ''}">${ic('clock')}${when(o.required_at)}</span></div>
       ${shipped}${short && st !== 'OPEN' && st !== 'SHIPPED' ? `<div class="notice bad">${ic('alert')}<span>ของไม่ครบ: ${lines.filter(l => l.short_base > 0).map(l => `${esc(l.product.sku)} ขาด ${fmt(l.short_base)} ${esc(l.product.base_uom)}`).join(', ')}</span></div>` : ''}
-      <div class="cards">${lines.map(l => `<div class="card"><div class="row"><div class="grow">${prod(l.product)}</div><div style="text-align:right"><div class="mid">${fmt(l.required_qty)}</div><div class="unit">${esc(l.uom_code)}</div></div></div><div class="pills">${l.uom_code !== l.product.base_uom ? `<span class="pill">= ${fmt(l.required_base)} ${esc(l.product.base_uom)}</span>` : ''}${l.open_base ? `<span class="pill c">${ic('mark')}จอง ${fmt(l.open_base)}</span>` : ''}${l.picked_base ? `<span class="pill ok">${ic('check')}หยิบ ${fmt(l.picked_base)}</span>` : ''}${st === 'OPEN' ? `<span class="pill ${l.available_base < l.required_base ? 'bad' : 'ok'}">พร้อมใช้ ${fmt(l.available_base)}</span>` : l.short_base ? `<span class="pill bad">ขาด ${fmt(l.short_base)}</span>` : ''}</div>${l.short_base > 0 && l.available_base > 0 && !['SHIPPED', 'CANCELLED'].includes(st) ? `<button class="btn thin" data-act="lot" data-n="${l.line_no}">${ic('tag')}เลือก Lot / ช่องเอง</button>` : ''}</div>`).join('')}</div>${st === 'ALLOCATED' || st === 'PICKING' ? `<button class="btn thin red" data-act="release">${ic('x')}ยกเลิกจอง</button>` : ''}${b.length ? act(...b) : ''}`;
+      <div class="cards">${lines.map(l => `<div class="card"><div class="row"><div class="grow">${prod(l.product)}</div><div style="text-align:right"><div class="mid">${fmt(l.required_qty)}</div><div class="unit">${esc(l.uom_code)}</div></div></div><div class="pills">${l.uom_code !== l.product.base_uom ? `<span class="pill">= ${fmt(l.required_base)} ${esc(l.product.base_uom)}</span>` : ''}${l.open_base ? `<span class="pill c">${ic('mark')}จอง ${fmt(l.open_base)}</span>` : ''}${l.picked_base ? `<span class="pill ok">${ic('check')}หยิบ ${fmt(l.picked_base)}</span>` : ''}${st === 'OPEN' ? `<span class="pill ${l.available_base < l.required_base ? 'bad' : 'ok'}">พร้อมใช้ ${fmt(l.available_base)}</span>` : l.short_base ? `<span class="pill bad">ขาด ${fmt(l.short_base)}</span>` : ''}</div>${l.short_base > 0 && l.available_base > 0 && !['SHIPPED', 'CANCELLED'].includes(st) ? `<button class="btn thin" data-act="lot" data-n="${l.line_no}">${ic('tag')}เลือก Lot / ช่องเอง</button>` : ''}</div>`).join('')}</div>${attBtn('ISSUE', oid, o.att_count)}${st === 'ALLOCATED' || st === 'PICKING' ? `<button class="btn thin red" data-act="release">${ic('x')}ยกเลิกจอง</button>` : ''}${b.length ? act(...b) : ''}`;
   };
   S.html = () => split(listHtml(), oid ? detail() : empty('outbox', 'เลือกใบงาน'), !!oid);
   S.scan = async code => { const o = S.list.find(x => eq(x.issue_no, code)); if (!o) fail('NOT_FOUND', `ไม่พบใบงาน ${code}`); Feedback.tick(); App.go('#/issue/' + o.issue_order_id); };
@@ -3455,7 +3501,7 @@ async function adjreqScreen([id]) {
       ['SKU', `<span class="mono">${esc(r.product.sku)}</span>`], ['Location', `<span class="mono">${esc(r.location.loc_code)}</span>`], r.lot && r.lot.lot_no !== 'NO-LOT' && ['Lot', `<span class="mono">${esc(r.lot.lot_no)}</span>`], r.pallet && ['LPN', `<span class="mono">${esc(r.pallet.lpn)}</span>`],
       r.remove_serials && ['S/N ที่หาย', `<span class="mono small">${esc(r.remove_serials)}</span>`], r.add_serials && ['S/N ที่พบ', `<span class="mono small">${esc(r.add_serials)}</span>`],
       ['ขอโดย', `${esc(r.by)} · ${when(r.requested_at)}`], r.decided_by && ['ตัดสินโดย', `${esc(r.decided)} · ${when(r.decided_at)}`], r.note && ['หมายเหตุ', esc(r.note)]])}</div>
-      ${open && r.stale ? `<div class="notice bad">${ic('alert')}<span>ยอดในช่องเปลี่ยนไปแล้วตั้งแต่ขอ (ตอนนี้ ${fmt(r.now_qty)} ${u}) อนุมัติไม่ได้ ให้ไม่อนุมัติแล้วนับใหม่</span></div>` : ''}
+      ${open && r.stale ? `<div class="notice bad">${ic('alert')}<span>ยอดในช่องเปลี่ยนไปแล้วตั้งแต่ขอ (ตอนนี้ ${fmt(r.now_qty)} ${u}) อนุมัติไม่ได้ ให้ไม่อนุมัติแล้วนับใหม่</span></div>` : ''}${attBtn('ADJ_REQ', r.req_id, r.att_count)}
       ${open && r.can_decide && !r.mine ? act(btn('yes', 'check', 'อนุมัติ', { dis: r.stale }), btn('no', 'x', 'ไม่อนุมัติ', { main: false, red: true })) : open && r.mine ? act(btn('no', 'x', 'ยกเลิกคำขอ', { main: false, red: true })) : ''}</div>`; };
   const decide = async (ok, note) => { const o = await Repo.decideAdjust(S.r.req_id, ok, note, App.ctx, newKey('ADJDEC')); Feedback.ok(ok ? `อนุมัติแล้ว เหลือ ${fmt(o.on_hand)}` : o.status === 'CANCELLED' ? 'ยกเลิกคำขอแล้ว' : 'ไม่อนุมัติแล้ว'); App.go(App.home()); };
   S.act = {
@@ -3464,6 +3510,61 @@ async function adjreqScreen([id]) {
       if (S.r.mine) return Sheet.confirm('ยกเลิกคำขอ?', '<p>สต็อกจะไม่เปลี่ยน</p>', 'ยกเลิกคำขอ', 'x', true).then(y => y && decide(false));
       Sheet.open({ title: 'ไม่อนุมัติ', body: `<label class="fld"><span>เหตุผล (คนขอจะเห็น)</span><input name="note" maxlength="200" autocomplete="off" placeholder="เช่น นับใหม่อีกรอบ"></label>`, foot: btn('send', 'x', 'ไม่อนุมัติ', { red: true }),
         act: { async send() { const n = sheetEl.querySelector('[name=note]').value; Sheet.close(); await decide(false, n); } } });
+    }
+  };
+  return S;
+}
+
+/** ตัวไฟล์แนบเก็บใน IndexedDB ของเครื่อง (localStorage เล็กเกินสำหรับรูป) คีย์ = attachment.file_key; ระบบจริงย้ายไป blob storage ที่ server */
+const Files = {
+  conn: null, urls: {},
+  open() { return this.conn || (this.conn = new Promise((res, rej) => { const r = indexedDB.open('wmslite_files', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
+  async run(mode, fn) { const d = await this.open(); return new Promise((res, rej) => { const t = d.transaction('f', mode), q = fn(t.objectStore('f')); t.oncomplete = () => res(q.result); t.onerror = t.onabort = () => rej(t.error || new Error('บันทึกไฟล์ในเครื่องไม่ได้ (พื้นที่เต็ม?)')); }); },
+  put(k, blob) { return this.run('readwrite', s => s.put(blob, k)); },
+  del(k) { if (this.urls[k]) URL.revokeObjectURL(this.urls[k]); delete this.urls[k]; return this.run('readwrite', s => s.delete(k)); },
+  async url(k) { if (!(k in this.urls)) { const b = await this.run('readonly', s => s.get(k)).catch(() => null); this.urls[k] = b ? URL.createObjectURL(b) : ''; } return this.urls[k]; },
+  async fill(root) { for (const el of root.querySelectorAll('img[data-file]')) { const u = await this.url(el.dataset.file); if (u) el.src = u; else el.replaceWith(Object.assign(document.createElement('span'), { textContent: 'ไฟล์ไม่อยู่ในเครื่องนี้' })); } }
+};
+/** ย่อรูปให้ด้านยาวไม่เกิน max px เป็น JPEG (รูปจากกล้องเครื่องยิง 3–5 MB เหลือราว 200 KB) ไฟล์อื่นคืนตามเดิม */
+async function shrink(file, max = 1600) {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type) || typeof createImageBitmap !== 'function') return file;
+  const img = await createImageBitmap(file).catch(() => null); if (!img) return file;
+  const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); img.close && img.close();
+  const b = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.72)); return b && b.size < file.size ? b : file;
+}
+const ATT_PARENT = { PO: id => '#/receive/' + id, ISSUE: id => '#/issue/' + id, ADJ_REQ: id => '#/adjreq/' + id };
+const attBtn = (type, id, n) => `<a class="btn thin" href="#/files/${type}/${id}">${ic('clip')}ไฟล์แนบ${n ? ` (${n})` : ''}</a>`;
+/** ไฟล์แนบของเอกสาร (#/files/<PO|ISSUE|ADJ_REQ>/<id>): ถ่ายรูปหรือเลือกรูป/PDF แตะดูเต็ม ลบได้เฉพาะคนแนบหรือหัวหน้า */
+async function filesScreen([type, id]) {
+  if (!ATT_PARENT[type]) fail('NOT_FOUND', 'ไม่พบหน้านี้');
+  const S = { parent: ATT_PARENT[type](id) }; S.reload = async () => { S.d = await Repo.listAttachments({ ref_type: type, ref_id: id }, App.ctx); }; await S.reload();
+  const kb = n => n >= 1048576 ? fmt(r3(n / 1048576)) + ' MB' : fmt(Math.ceil(n / 1024)) + ' KB', pdf = a => a.mime === 'application/pdf';
+  const thumb = a => `<button data-act="view" data-id="${a.att_id}" aria-label="${esc(a.file_name)}">${pdf(a) ? `<span class="ico-big">${ic('clipboard')}<br>PDF</span>` : `<img data-file="${esc(a.file_key)}" alt="">`}</button>`;
+  S.html = () => { const d = S.d;
+    return `<div class="pane">${top_('ไฟล์แนบ ' + d.no, d.sub, 'back1')}<div class="thumbs">${d.rows.map(thumb).join('')}</div>${d.rows.length ? '' : empty('clip', 'ยังไม่มีไฟล์แนบ')}
+      ${d.can_add ? `<label class="fld"><span>หมายเหตุของไฟล์ถัดไป <span class="mute">(ไม่บังคับ)</span></span><input id="anote" maxlength="200" autocomplete="off" placeholder="เช่น กล่องบุบ 2 ใบ"></label>${act(btn('cam', 'camera', 'ถ่ายรูป'), btn('pick', 'clip', 'เลือกไฟล์', { main: false }))}` : d.rows.length >= 10 ? `<div class="notice">${ic('alert')}<span>แนบครบ 10 ไฟล์แล้ว</span></div>` : ''}</div>`; };
+  S.after = () => Files.fill(mainEl);
+  const add = async files => {
+    const note = ($('#anote') || {}).value || ''; let n = 0;
+    for (const file of files) {
+      const blob = await shrink(file), fk = Date.now().toString(36) + Math.random().toString(36).slice(2, 12), name = blob === file ? file.name : file.name.replace(/\.[^.]*$/, '') + '.jpg';
+      await Files.put(fk, blob);
+      try { await Repo.addAttachment({ ref_type: type, ref_id: id, file_key: fk, file_name: name, mime: blob.type || file.type, size_bytes: blob.size, note }, App.ctx, newKey('ATT')); n++; }
+      catch (e) { await Files.del(fk).catch(() => {}); await S.reload(); App.render(false); throw e; }
+    }
+    Feedback.ok(`แนบแล้ว ${n} ไฟล์`); await S.reload(); App.render(false);
+  };
+  const choose = cam => { const f = document.createElement('input'); f.type = 'file'; f.accept = cam ? 'image/*' : 'image/*,application/pdf'; if (cam) f.capture = 'environment'; else f.multiple = true;
+    f.onchange = () => { const fs = [...(f.files || [])].slice(0, 10 - S.d.rows.length); if (fs.length) add(fs).catch(e => Feedback.bad(e.message)); }; f.click(); };
+  S.act = {
+    cam: () => choose(true), pick: () => choose(false),
+    async view(d) {
+      const a = S.d.rows.find(x => x.att_id === +d.id), u = await Files.url(a.file_key);
+      Sheet.open({ title: a.file_name, body: `${!u ? `<div class="notice">${ic('alert')}<span>ไฟล์ไม่อยู่ในเครื่องนี้ (แนบจากเครื่องอื่น)</span></div>` : pdf(a) ? `<a class="btn" href="${u}" target="_blank" rel="noopener">${ic('clipboard')}เปิด PDF</a>` : `<img class="fullimg" src="${u}" alt="${esc(a.file_name)}">`}
+        <div class="card">${kv([['แนบโดย', `${esc(a.by)} · ${when(a.created_at)}`], ['ขนาด', kb(a.size_bytes)], a.note && ['หมายเหตุ', esc(a.note)]])}</div>`,
+        foot: a.can_del ? btn('del', 'trash', 'ลบไฟล์', { main: false, red: true }) : '',
+        act: { async del() { if (!await Sheet.confirm('ลบไฟล์นี้?', `<p>${esc(a.file_name)}</p>`, 'ลบไฟล์', 'trash', true)) return; const r = await Repo.removeAttachment(a.att_id, App.ctx, newKey('ATTD')); await Files.del(r.file_key).catch(() => {}); Feedback.ok('ลบไฟล์แล้ว'); await S.reload(); App.render(false); } } });
     }
   };
   return S;
@@ -4010,6 +4111,22 @@ async function runSelfTest() {
     const b = t.db().dock_appointment.find(x => x.dock === 'D2'); is((await t.R.dockStatus(b.appt_id, 'NO_SHOW', {}, SUP, 'P')).status, 'NO_SHOW', 'ไม่มา');
     await t.no('WRONG_WH', () => t.R.dockStatus(b.appt_id, 'CANCELLED', {}, { user_id: 21, wh_id: 2 }, 'Q'));
   });
+  await T('Attach', 'ไฟล์แนบ: แนบได้ตามสิทธิ์ของเอกสาร รูป/PDF ไม่เกิน 3 MB เอกสารละ 10 ไฟล์ ลบได้เฉพาะคนแนบหรือหัวหน้า', async t => {
+    const f = (k, o = {}) => ({ ref_type: 'PO', ref_id: 4, file_key: 'k' + k.padStart(8, '0'), file_name: 'box.jpg', mime: 'image/jpeg', size_bytes: 200000, ...o });
+    const a = await t.R.addAttachment(f('1', { note: 'กล่องบุบ' }), OP, 'A'); is([a.ref_type, a.ref_id, a.created_by, a.wh_id], ['PO', 4, 12, 1], 'แนบ');
+    await t.no('BAD_FILE', () => t.R.addAttachment(f('2', { mime: 'application/zip' }), OP, 'B')); await t.no('TOO_BIG', () => t.R.addAttachment(f('3', { size_bytes: 4e6 }), OP, 'C'));
+    await t.no('BAD_VALUE', () => t.R.addAttachment(f('4', { file_key: 'a/b' }), OP, 'D')); await t.no('DUPLICATE', () => t.R.addAttachment(f('1'), SUP, 'E'));
+    await t.no('FORBIDDEN', () => t.R.addAttachment(f('5'), VW, 'F')); await t.no('WRONG_WH', () => t.R.addAttachment(f('6'), { user_id: 22, wh_id: 2 }, 'G'));
+    await t.no('BAD_VALUE', () => t.R.addAttachment(f('7', { ref_type: 'LOT' }), OP, 'H'));
+    await t.R.addAttachment(f('8', { ref_type: 'ISSUE', ref_id: 7, mime: 'application/pdf', file_name: 'invoice.pdf' }), OP, 'I');
+    for (let i = 10; i < 19; i++) await t.R.addAttachment(f(String(i)), SUP, 'J' + i);
+    await t.no('TOO_MANY', () => t.R.addAttachment(f('99'), SUP, 'K'));
+    const l = await t.R.listAttachments({ ref_type: 'PO', ref_id: 4 }, OP); is([l.rows.length, l.can_add, l.no, l.rows.find(x => x.att_id === a.att_id).can_del, l.rows[0].can_del], [10, false, t.db().purchase_order.find(p => p.po_id === 4).po_no, true, false], 'รายการ');
+    is([(await t.R.getPO(4, OP)).po.att_count, (await t.R.getIssue(7, OP)).order.att_count], [10, 1], 'จำนวนในเอกสาร');
+    await t.no('FORBIDDEN', () => t.R.removeAttachment(l.rows[0].att_id, OP, 'L'));
+    is((await t.R.removeAttachment(a.att_id, OP, 'M')).file_key, a.file_key, 'คนแนบลบเอง'); await t.R.removeAttachment(l.rows[0].att_id, SUP, 'N');
+    is((await t.R.listAttachments({ ref_type: 'PO', ref_id: 4 }, VW)).rows.length, 8, 'ผู้ดูข้อมูลดูได้');
+  });
   await T('Ship', 'แพ็ค: กล่องเลข -P1 -P2 น้ำหนักรวม คลังที่ตั้งให้ต้องแพ็คส่งไม่ได้จนมีกล่อง ส่งออกเก็บขนส่ง/เลขพัสดุ/รถ', async t => {
     await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, require_pack: 1 }, ADM, 'A');
     await t.no('NEED_PACK', () => t.R.ship({ issue_order_id: 7 }, OP, 'B'));
@@ -4456,7 +4573,7 @@ async function rfidScreen([mode, from, doc]) {
 }
 
 /* ===================================================================== */
-const ROUTES = { work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
+const ROUTES = { work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, files: filesScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
 /* Chrome บน MC3390R ไม่รู้จัก dvh และ 100vh รวมพื้นที่ใต้แถบปุ่มระบบ ทำให้เมนูล่างถูกบัง */
 function fitScreen() {
   try {
