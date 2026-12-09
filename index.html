@@ -124,6 +124,7 @@ body.gate main>.pin{flex:1 1 auto;max-height:100%;overflow:hidden}
 .fld input,.fld select,.ln input,.ln select{width:100%;height:56px;border:2px solid var(--line);border-radius:var(--r);background:#fff;padding:0 12px;font-size:18px}
 .fld input:focus,.fld select:focus{border-color:var(--c)}
 .grp{margin-top:12px}.grp>summary{list-style:none;min-height:48px;display:flex;align-items:center;gap:8px;cursor:pointer;border-bottom:1px solid var(--line);margin-bottom:8px}.grp>summary::-webkit-details-marker{display:none}.grp>summary b{font-size:18px}.grp>summary svg{width:20px;height:20px;transition:transform .2s;color:var(--mute)}.grp[open]>summary svg{transform:rotate(90deg)}
+.card.last{border:2px solid var(--c);margin-top:4px}
 .lq{width:100%;height:52px;border:2px solid var(--line);border-radius:var(--r);padding:0 12px;font-size:18px;margin-top:12px;background:#fff}.lq:focus{border-color:var(--c);outline:none}
 .lp{display:grid;gap:8px}.lph{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.lpg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.lpg .fld>span{font-weight:400;font-size:14px;color:var(--mute)}.lpc{margin:0;font-size:18px}.lpc.mono{font-weight:700}
 .tog{display:flex;align-items:center;justify-content:space-between;min-height:56px;font-weight:600;cursor:pointer}
@@ -324,14 +325,20 @@ const COL_DEFAULTS = {
   issue_order: { to_wh_id: null, parent_issue_id: null },
   goods_receipt_line: { disposition: 'GOOD' }
 };
-/** คนตัวอย่างของตำแหน่งที่เพิ่มทีหลัง: คลังข้อมูลตัวอย่างเดิมจะได้คนครบทุกตำแหน่งโดยไม่ต้องรีเซ็ต */
-const SAMPLE_USERS = [{ user_id: 16, username: 'manee', full_name: 'มานี ผู้จัดการ', role: 'MANAGER' }, { user_id: 17, username: 'wichai', full_name: 'วิชัย ฝ่ายบัญชี', role: 'VIEWER' }];
+/** คนตัวอย่างที่เพิ่มทีหลัง ให้ทุกคลังมีครบทุกตำแหน่ง: ข้อมูลตัวอย่างเดิมได้คนเพิ่มโดยไม่ต้องรีเซ็ต (เทียบด้วย username) */
+const SAMPLE_USERS = [
+  { user_id: 16, username: 'manee', full_name: 'มานี ผู้จัดการ', role: 'MANAGER', wh: 1 }, { user_id: 17, username: 'wichai', full_name: 'วิชัย ฝ่ายบัญชี', role: 'VIEWER', wh: 1 },
+  { user_id: 18, username: 'malee', full_name: 'มาลี ขยันยิง', role: 'OPERATOR', wh: 1 },
+  { user_id: 19, username: 'admin2', full_name: 'ผู้ดูแลระบบ สาขา 2', role: 'ADMIN', wh: 2 }, { user_id: 20, username: 'prasert', full_name: 'ประเสริฐ ผู้จัดการสาขา', role: 'MANAGER', wh: 2 },
+  { user_id: 21, username: 'wipa', full_name: 'วิภา คุมสต็อก', role: 'SUPERVISOR', wh: 2 }, { user_id: 22, username: 'somsak', full_name: 'สมศักดิ์ มือไว', role: 'OPERATOR', wh: 2 },
+  { user_id: 23, username: 'kanya', full_name: 'กันยา ยกของ', role: 'OPERATOR', wh: 2 }, { user_id: 24, username: 'napa', full_name: 'นภา ฝ่ายขาย', role: 'VIEWER', wh: 2 }];
 function migrate(db) {
   ADDED_TABLES.forEach(t => { if (db && !Array.isArray(db[t])) db[t] = []; });
   const us = db && db.app_user;
   if (Array.isArray(us) && us.some(u => u.username === 'somchai') && us.some(u => u.username === 'suda')) SAMPLE_USERS.forEach(x => {
-    if (us.some(u => u.role === x.role || eq(u.username, x.username))) return;
-    us.push({ ...x, user_id: us.some(u => u.user_id === x.user_id) ? Math.max(...us.map(u => u.user_id)) + 1 : x.user_id, default_wh_id: (us.find(u => u.username === 'suda') || {}).default_wh_id || 1, is_active: 1 });
+    if (us.some(u => eq(u.username, x.username))) return;
+    const { wh, ...u } = x, has = (db.warehouse || []).some(w => w.wh_id === wh);
+    us.push({ ...u, user_id: us.some(v => v.user_id === x.user_id) ? Math.max(...us.map(v => v.user_id)) + 1 : x.user_id, default_wh_id: has ? wh : (us.find(v => v.username === 'suda') || {}).default_wh_id || 1, is_active: 1 });
   });
   Object.entries(COL_DEFAULTS).forEach(([t, cols]) => (db[t] || []).forEach(r => Object.entries(cols).forEach(([c, v]) => { if (!(c in r)) r[c] = typeof v === 'function' ? v() : v; })));
   return db;
@@ -341,7 +348,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.09';
+const APP_VER = '2026.12.09.2';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -463,7 +470,7 @@ function seed() {
   db.warehouse = rows('wh_id wh_code wh_name address is_active',
     [1, 'SRC01', 'คลังศรีราชา (หลัก)', 'ศรีราชา ชลบุรี', 1], [2, 'CHB02', 'คลังชลบุรี สาขา 2', 'ชลบุรี', 1]);
   db.app_user = rows('user_id username full_name role default_wh_id is_active',
-    [1, 'admin', 'ผู้ดูแลระบบ', 'ADMIN', 1, 1], [12, 'somchai', 'สมชาย ใจดี', 'OPERATOR', 1, 1], [15, 'suda', 'สุดา รักงาน', 'SUPERVISOR', 1, 1], ...SAMPLE_USERS.map(u => [u.user_id, u.username, u.full_name, u.role, 1, 1]));
+    [1, 'admin', 'ผู้ดูแลระบบ', 'ADMIN', 1, 1], [12, 'somchai', 'สมชาย ใจดี', 'OPERATOR', 1, 1], [15, 'suda', 'สุดา รักงาน', 'SUPERVISOR', 1, 1], ...SAMPLE_USERS.map(u => [u.user_id, u.username, u.full_name, u.role, u.wh, 1]));
   db.location = rows('location_id wh_id zone loc_code storage_mode is_active',
     [101, 1, 'A', 'A-01-02', 'RACK', 1], [102, 1, 'A', 'A-01-03', 'RACK', 1], [103, 1, 'A', 'A-02-01', 'RACK', 1], [104, 1, 'B', 'B-01-01', 'RACK', 1],
     [201, 1, 'OPEN', 'OPEN-01', 'BULK', 1], [202, 1, 'F', 'F-01', 'FLOOR', 1], [203, 1, 'F', 'F-02', 'FLOOR', 1],
@@ -1008,16 +1015,17 @@ function createRepo(store) {
     async session() {
       const db = read(), users = db.app_user.filter(u => u.is_active).map(({ pin_hash, ...u }) => u), whs = db.warehouse.filter(w => w.is_active), user = users.find(u => u.user_id === db._session.user_id) || users[0];
       const settings = Object.fromEntries(Object.keys(SETTING_DEFAULTS).map(k => [k, setting(db, k)])); LOC_PAT = settings.loc_pattern || 'ZRLS';
-      return { users, warehouses: whs, user, wh: whs.find(w => w.wh_id === db._session.wh_id) || whs[0], settings, logged: !!db._session.logged || settings.require_login === '0',
+      return { users, warehouses: whs, user, wh: whs.find(w => w.wh_id === db._session.wh_id) || whs[0], settings, last: db._session.last || null, logged: !!db._session.logged || settings.require_login === '0',
         perms: user ? Object.fromEntries(PERMS.map(p => [p[0], can(db, db.app_user.find(u => u.user_id === user.user_id), p[0])])) : {} };
     },
-    async saveSession(s) { const db = read(); db._session = { ...db._session, user_id: s.user_id, wh_id: s.wh_id }; store.save(db); },
+    /** จำคลังล่าสุดแยกรายคน (wh_of) และคนล่าสุดของเครื่อง (last) ไว้ใน _session ซึ่งอยู่ในเครื่องเท่านั้น */
+    async saveSession(s) { const db = read(), o = db._session; db._session = { ...o, user_id: s.user_id, wh_id: s.wh_id, wh_of: { ...o.wh_of, [s.user_id]: s.wh_id }, last: o.last && o.last.user_id === s.user_id ? { ...o.last, wh_id: s.wh_id } : o.last }; store.save(db); },
     /** เข้าระบบด้วย PIN (ต้นแบบ: ตรวจในเครื่อง; ระบบจริงตรวจที่ server แล้วออก token) */
     async login(user_id, pin) {
       const db = read(), u = db.app_user.find(x => x.user_id === user_id && x.is_active) || fail('NOT_FOUND', 'ไม่พบผู้ใช้');
       if (!(u.role === 'ADMIN' && String(pin || '') === '') && u.pin_hash !== pinHash(String(pin))) fail('BAD_PIN', 'PIN ไม่ถูกต้อง');
-      const wh = db.warehouse.find(w => w.wh_id === u.default_wh_id && w.is_active) || db.warehouse.find(w => w.wh_id === db._session.wh_id && w.is_active) || db.warehouse.find(w => w.is_active);
-      db._session = { user_id: u.user_id, wh_id: wh.wh_id, logged: 1 }; store.save(db); return { user_id: u.user_id };
+      const o = db._session, ok = id => db.warehouse.find(w => w.wh_id === id && w.is_active), wh = ok((o.wh_of || {})[u.user_id]) || ok(u.default_wh_id) || ok(o.wh_id) || db.warehouse.find(w => w.is_active);
+      db._session = { ...o, user_id: u.user_id, wh_id: wh.wh_id, logged: 1, wh_of: { ...o.wh_of, [u.user_id]: wh.wh_id }, last: { user_id: u.user_id, wh_id: wh.wh_id, role: u.role, at: now() } }; store.save(db); return { user_id: u.user_id, wh_id: wh.wh_id };
     },
     async logout() { const db = read(); db._session = { ...db._session, logged: 0 }; store.save(db); },
     async getSettings(ctx) { const db = read(); begin(db, ctx, 'users'); return { values: Object.fromEntries(Object.keys(SETTING_DEFAULTS).map(k => [k, setting(db, k)])), perms: PERMS.map(([k, l]) => ({ k, l, roles: permRoles(db, k) })) }; },
@@ -3429,6 +3437,11 @@ async function runSelfTest() {
   await T('Label', 'ของไม่มีบาร์โค้ด: สร้างรหัสภายใน ยิงแล้วรู้จัก และใช้ของเดิมถ้ามี', async t => { const a = await t.R.internalBarcode({ product_id: 1001, uom_code: 'BOX', po_id: 4 }, OP, 'A'); is([a.barcode, a.made], ['SKU-ZB-0001-BOX', true], 'สร้าง'); const x = await t.R.resolve('sku-zb-0001-box', OP); is([x.product.product_id, x.uom_code], [1001, 'BOX'], 'รู้จัก'); const b = await t.R.internalBarcode({ product_id: 1001, uom_code: 'EA' }, OP, 'B'); is([b.barcode, b.made], ['5711783000001', false], 'ใช้ของเดิม'); is(t.db().barcode_log.length, 1, 'บันทึก'); });
   await T('Label', 'CSV ป้าย: หัวคอลัมน์ตรง Q-Label (title/subtitle/code/sku) และรหัสช่องแยกส่วน', async () => { const c = toCsv(LABEL_COLS, [{ ...locItem({ loc_code: 'C-01-02-03', zone: 'C' }), subtitle: 'x', copies: 1 }]).split('\r\n'); is(c[0].replace('\uFEFF', ''), LABEL_COLS.map(x => `"${x.k}"`).join(','), 'หัว'); is(c[1], '"LOCATION","C-01-02-03","","x","","","","","C-01-02-03","C","C-01","02","03","","1"', 'แถว'); });
   await T('Rack', 'สร้างทั้งแร็ค ข้ามช่องที่มีแล้ว', async t => { const f = (x, k) => t.R.createRack({ zone: 'c', rack_from: 1, rack_to: 2, levels: 3, slots: 4, max_pallet: 1, ...x }, SUP, k); is(await f({}, 'A'), { made: 12, skipped: 12 }, 'ผล'); await t.no('DUPLICATE', () => f({}, 'B')); await t.no('BAD_VALUE', () => f({ rack_to: 99, levels: 20, slots: 99 }, 'C')); await t.no('BAD_VALUE', () => f({ zone: 'RCV' }, 'D')); await t.no('BAD_VALUE', () => f({ levels: 0 }, 'E')); is(parseLoc('C-02-03-04'), { zone: 'C', rack: 'C-02', level: '03', slot: '04' }, 'อ่านรหัส'); });
+  await T('Login', 'จำคลังล่าสุดรายคน และคน/ตำแหน่ง/คลังล่าสุดของเครื่อง', async t => {
+    await t.R.login(12, '1234'); await t.R.saveSession({ user_id: 12, wh_id: 2 }); await t.R.logout();
+    await t.R.login(1, ''); await t.R.logout(); const a = await t.R.login(12, '1234'), s = await t.R.session();
+    is([a.wh_id, s.last.user_id, s.last.wh_id, s.last.role, (await t.R.login(1, '')).wh_id], [2, 12, 2, 'OPERATOR', 1], 'คลังล่าสุด');
+  });
   await T('Login', 'รายชื่อแบ่งตามคลัง คลังล่าสุดขึ้นก่อน ผู้บริหารนำในกลุ่ม คลังปิดรวมท้าย', async () => {
     const W = [{ wh_id: 1, wh_name: 'A' }, { wh_id: 2, wh_name: 'B' }], U = [['ต', 'OPERATOR', 1], ['ก', 'ADMIN', 1], ['ข', 'OPERATOR', 2], ['ค', 'VIEWER', 9]].map(([n, r, w], i) => ({ user_id: i + 1, full_name: n, role: r, default_wh_id: w }));
     is(usersByWh(U, W, 2).map(g => [g.wh ? g.wh.wh_name : null, g.users.map(u => u.full_name)]), [['B', ['ข']], ['A', ['ก', 'ต']], [null, ['ค']]], 'กลุ่ม');
@@ -3564,9 +3577,10 @@ async function runSelfTest() {
     await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, perms: { adjust: ['SUPERVISOR'], report: ['SUPERVISOR'] } }, ADM, 'B');
     await t.no('FORBIDDEN', () => t.R.adjust({ stock_id: 3, counted_qty: 38, reason_code: 'COUNT', versions: t.ver() }, MGR, 'C')); await t.no('FORBIDDEN', () => t.R.report('stock', {}, VW));
   });
-  await T('Role', 'ข้อมูลตัวอย่างเดิมที่ยังไม่มีผู้จัดการ/ผู้ดู ได้คนเพิ่มโดยไม่ต้องรีเซ็ต', async t => {
-    const d = t.db(); d.app_user = d.app_user.filter(u => !NEW_ROLES.includes(u.role)); migrate(d); migrate(d);
-    is([d.app_user.filter(u => NEW_ROLES.includes(u.role)).map(u => [u.username, u.role, u.pin_hash === pinHash('1234')]), integrity(d).length], [[['manee', 'MANAGER', true], ['wichai', 'VIEWER', true]], 0], 'เพิ่มครั้งเดียว');
+  await T('Role', 'ข้อมูลตัวอย่างเดิมได้คนครบทุกตำแหน่งทุกคลังโดยไม่ต้องรีเซ็ต', async t => {
+    const d = t.db(), keep = ['admin', 'somchai', 'suda']; d.app_user = d.app_user.filter(u => keep.includes(u.username)); migrate(d); migrate(d);
+    const by = w => ROLES.filter(r => d.app_user.some(u => u.default_wh_id === w && u.role === r && u.is_active));
+    is([d.app_user.length, new Set(d.app_user.map(u => u.user_id)).size, by(1), by(2), d.app_user.every(u => u.pin_hash === pinHash('1234')), integrity(d).length], [3 + SAMPLE_USERS.length, 3 + SAMPLE_USERS.length, ROLES, ROLES, true, 0], 'ครบทุกคลัง เพิ่มครั้งเดียว');
   });
   await T('Home', 'ยิงอะไรก็ได้จากหน้าแรก พาไปหน้าที่ถูก', async t => {
     const go = async c => (await t.R.whereTo(c, OP)).href;
@@ -3710,7 +3724,9 @@ async function loginScreen() {
   /* คนเยอะ (หลายคลัง) เปิดเฉพาะคลังที่เครื่องนี้ใช้ล่าสุด คลังอื่นพับไว้ ค้นหาแล้วกางทุกกลุ่มที่เจอ */
   const card = u => `<button class="card" data-act="u" data-id="${u.user_id}"><div class="row">${ic('user')}<div class="grow"><b>${esc(u.full_name)}</b><div class="mute small">${esc(roleName(u.role))}${u.role === 'ADMIN' ? ' · ไม่ต้องใส่ PIN' : ''}</div></div>${ic('next')}</div></button>`;
   const list = () => { const q = norm(S.q || ''), many = s.users.length > 12, gs = usersByWh(s.users.filter(u => !q || norm(u.full_name + ' ' + u.username).includes(q)), s.warehouses, s.wh && s.wh.wh_id); return gs.map((x, i) => whGroup(x, !many || q || i === 0, x.users.map(card).join(''))).join('') || empty('user', 'ไม่พบ'); };
-  S.html = () => S.u ? pad() : `<div class="pane" style="max-width:480px"><h1>เข้าระบบ</h1>${s.users.length > 8 ? `<input id="lq" class="lq" type="search" placeholder="ค้นหาชื่อ" autocomplete="off" value="${esc(S.q || '')}" aria-label="ค้นหาชื่อ">` : ''}<div id="llist">${list()}</div><p class="mute small" style="text-align:center;margin-top:16px">WMS Lite ${APP_VER}</p></div>`;
+  const lu = s.last && s.users.find(u => u.user_id === s.last.user_id), lw = lu && (s.warehouses.find(w => w.wh_id === s.last.wh_id) || {}).wh_name;
+  const lastCard = () => lu ? `<p class="mute small" style="margin-top:12px">เข้าล่าสุดในเครื่องนี้ · ${esc(when(s.last.at))}</p><button class="card last" data-act="u" data-id="${lu.user_id}"><div class="row">${ic('user')}<div class="grow"><b>${esc(lu.full_name)}</b><div class="mute small">${esc(roleName(lu.role))}${lw ? ' · ' + esc(lw) : ''}</div></div>${ic('next')}</div></button>` : '';
+  S.html = () => S.u ? pad() : `<div class="pane" style="max-width:480px"><h1>เข้าระบบ</h1>${lastCard()}${s.users.length > 8 ? `<input id="lq" class="lq" type="search" placeholder="ค้นหาชื่อ" autocomplete="off" value="${esc(S.q || '')}" aria-label="ค้นหาชื่อ">` : ''}<div id="llist">${list()}</div><p class="mute small" style="text-align:center;margin-top:16px">WMS Lite ${APP_VER}</p></div>`;
   S.after = () => { const i = $('#lq'); if (i) i.dataset.keep = 1; };
   S.live = e => { if (e && e.target.id === 'lq') { S.q = e.target.value; $('#llist').innerHTML = list(); } };
   S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); if (u.role === 'ADMIN') { await Repo.login(u.user_id, ''); Feedback.ok('สวัสดี ' + u.full_name); return App.enter(homeOf(u.role)); } S.u = u; S.pin = ''; App.render(); }, who: () => { S.u = null; App.render(); },
