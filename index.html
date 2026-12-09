@@ -315,6 +315,8 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
+const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
+const roleName = r => ROLE_TH[r] ? `${ROLE_TH[r]} / ${ROLE_EN[r]}` : r;
 /** ตำแหน่งที่ตัดสินใจแทนคนอื่นได้ (เห็นหน้ารอหัวหน้า ทิ้งร่างของคนอื่นได้) */
 const BOSS_ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR'];
 const M = 'MANAGER', SV = 'SUPERVISOR', OPR = 'OPERATOR';
@@ -386,9 +388,9 @@ const ENT = {
     { n: 'supplier_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'supplier_name', l: 'ชื่อผู้จำหน่าย', max: 200, req: 1 }, { n: 'phone', l: 'โทรศัพท์', max: 30, tel: 1 }, { n: 'over_receive_pct', l: 'รับเกินได้ % (ว่าง = ตามค่าตั้งระบบ)', num: 1 }] },
   customer: { title: 'ลูกค้า', icon: 'users', pk: 'customer_id', name: r => r.customer_name, sub: r => r.customer_code, fields: [
     { n: 'customer_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'customer_name', l: 'ชื่อลูกค้า', max: 200, req: 1 }, { n: 'address', l: 'ที่อยู่จัดส่ง', max: 255 }] },
-  app_user: { title: 'ผู้ใช้', icon: 'user', pk: 'user_id', name: r => r.full_name, sub: r => `${r.username} · ${ROLE_TH[r.role] || r.role}`, active: true, fields: [
+  app_user: { title: 'ผู้ใช้', icon: 'user', pk: 'user_id', name: r => r.full_name, sub: r => `${r.username} · ${roleName(r.role)}`, active: true, fields: [
     { n: 'username', l: 'ชื่อเข้าระบบ', max: 50, req: 1, code: 1 }, { n: 'full_name', l: 'ชื่อ-นามสกุล', max: 100, req: 1 },
-    { n: 'role', l: 'บทบาท', req: 1, opts: ['OPERATOR', 'SUPERVISOR', 'MANAGER', 'VIEWER', 'ADMIN'].map(r => [r, ROLE_TH[r]]), def: 'OPERATOR' },
+    { n: 'role', l: 'ตำแหน่ง / Role', req: 1, opts: ['OPERATOR', 'SUPERVISOR', 'MANAGER', 'VIEWER', 'ADMIN'].map(r => [r, roleName(r)]), def: 'OPERATOR' },
     { n: 'default_wh_id', l: 'คลังเริ่มต้น', ref: 'warehouse', int: 1 }, { n: 'pin', l: 'PIN 4-6 หลัก (ว่าง = ไม่เปลี่ยน)', pin: 1 }] },
   purchase_order: { title: 'PO', icon: 'clipboard', pk: 'po_id', name: r => r.po_no, sub: r => r._sub, wh: true, doc: 'po_status', lines: 'po_line', qty: 'ordered_qty', done: 'received_qty', fields: [
     { n: 'po_no', l: 'เลขที่ PO (ตามใบจริง)', max: 30, req: 1, code: 1 }, { n: 'supplier_id', l: 'ผู้จำหน่าย', req: 1, ref: 'supplier', int: 1 },
@@ -2471,7 +2473,7 @@ const GLOBAL = {
   back: () => App.back(), closeSheet: () => Sheet.close(), go: d => App.go(d.to),
   kbd(d, el) { const f = el.closest('form'); if (!f.classList.contains('open')) Scanner.show(f, true); else { const i = f.querySelector('.scan'); if (i && i.value.trim()) f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); else Scanner.show(f, false); } },
   async pickWh() { const s = await Repo.session(), v = await Sheet.choose('เลือกคลัง', s.warehouses.map(w => ({ label: w.wh_name, sub: w.wh_code, icon: 'warehouse', on: w.wh_id === App.wh.wh_id, value: w }))); if (v) { App.wh = v; await switched(); } },
-  async pickUser() { if (!await Sheet.confirm(App.user.full_name, `<p>${esc(App.user.username)} · ${esc(App.user.role)}</p>`, 'ออกจากระบบ / เปลี่ยนผู้ใช้', 'user')) return; await Repo.logout(); await App.enter(); }
+  async pickUser() { if (!await Sheet.confirm(App.user.full_name, `<p>${esc(App.user.username)} · ${esc(roleName(App.user.role))}</p>`, 'ออกจากระบบ / เปลี่ยนผู้ใช้', 'user')) return; await Repo.logout(); await App.enter(); }
 };
 async function switched() { await Repo.saveSession(App.ctx); App.header(); App.go('#/' + document.body.dataset.sec); }
 
@@ -2865,7 +2867,7 @@ async function todoScreen() {
 function meScreen() {
   const S = { parent: App.home() };
   const link = (href, icon, title) => `<a class="card" href="${href}"><div class="row"><span class="wk">${ic(icon)}</span><b class="grow">${title}</b>${ic('next')}</div></a>`;
-  S.html = () => `<div class="pane"><h1>ฉัน</h1><div class="card">${kv([['ชื่อ', esc(App.user.full_name)], ['ตำแหน่ง', esc(ROLE_TH[App.user.role] || App.user.role)], ['คลัง', esc(App.wh.wh_name)]])}</div>
+  S.html = () => `<div class="pane"><h1>ฉัน</h1><div class="card">${kv([['ชื่อ', esc(App.user.full_name)], ['ตำแหน่ง', esc(roleName(App.user.role))], ['คลัง', esc(App.wh.wh_name)]])}</div>
     <div class="cards">${App.can('label') ? link('#/labels', 'printer', 'ข้อมูลป้าย / LPN') : ''}${App.can('receive') ? link('#/grlist', 'clipboard', 'ใบรับที่ยืนยันแล้ว') : ''}</div>
     <div class="btns"><button class="btn" data-act="pickWh">${ic('warehouse')}เปลี่ยนคลัง</button><button class="btn red" data-act="out">${ic('user')}ออกจากระบบ</button></div></div>`;
   S.act = { async out() { await Repo.logout(); await App.enter(); } };
@@ -3491,7 +3493,7 @@ async function runSelfTest() {
     const a = (await t.R.work(SUP)).boss.find(x => x.href === c);
     is([at(await t.R.work(OP)).includes(c), a && a.k, a && a.late], [false, 'approve', true], 'ส่งหัวหน้า');
   });
-  await T('Role', 'ครบ 5 ตำแหน่ง และทุกตำแหน่งมีคนใช้งาน', async t => { is(ROLES.map(r => t.db().app_user.some(u => u.role === r && u.is_active)), ROLES.map(() => true), 'มีคนทุกตำแหน่ง'); is([ROLES.every(r => ROLE_TH[r]), CHECKS.app_user.role.length], [true, 5], 'ชื่อและ CHECK'); });
+  await T('Role', 'ครบ 5 ตำแหน่ง และทุกตำแหน่งมีคนใช้งาน', async t => { is(ROLES.map(r => t.db().app_user.some(u => u.role === r && u.is_active)), ROLES.map(() => true), 'มีคนทุกตำแหน่ง'); is([ROLES.every(r => ROLE_TH[r] && ROLE_EN[r]), CHECKS.app_user.role.length], [true, 5], 'ชื่อและ CHECK'); });
   await T('Role', 'ผู้ดูข้อมูล: ดูรายงานได้ แต่แก้อะไรไม่ได้เลย', async t => {
     await t.R.report('stock', {}, VW); const w = await t.R.work(VW); is([w.mine.length, w.boss.length], [0, 0], 'ไม่มีงาน');
     await t.no('FORBIDDEN', () => t.R.move({ stock_id: 3, qty: 1, to_location_id: 102, versions: t.ver() }, VW, 'A'));
@@ -3656,7 +3658,7 @@ async function setupScreen() {
 async function loginScreen() {
   const s = await Repo.session(), S = { u: null, pin: '' };
   const pad = () => `<div class="pin"><div class="pin-top"><button class="ico" data-act="who" aria-label="เปลี่ยนคน">${ic('back')}</button><div class="grow"><b class="cut">${esc(S.u.full_name)}</b><div class="pin-dots" aria-label="PIN ${S.pin.length} หลัก">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < S.pin.length ? 'on' : ''}"></i>`).join('')}</div></div></div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn" data-act="n" data-n="${n}">${n}</button>`).join('')}<button class="btn" data-act="del" aria-label="ลบ">${ic('back')}</button><button class="btn" data-act="n" data-n="0">0</button><button class="btn main" data-act="go" aria-label="เข้าระบบ">${ic('check')}</button></div></div>`;
-  S.html = () => S.u ? pad() : `<div class="pane" style="max-width:480px"><h1>เข้าระบบ</h1><div class="cards">${s.users.map(u => `<button class="card" data-act="u" data-id="${u.user_id}"><div class="row">${ic('user')}<div class="grow"><b>${esc(u.full_name)}</b><div class="mute small">${esc(ROLE_TH[u.role] || u.role)}${u.role === 'ADMIN' ? ' · ไม่ต้องใส่ PIN' : ''}</div></div>${ic('next')}</div></button>`).join('')}</div></div>`;
+  S.html = () => S.u ? pad() : `<div class="pane" style="max-width:480px"><h1>เข้าระบบ</h1><div class="cards">${s.users.map(u => `<button class="card" data-act="u" data-id="${u.user_id}"><div class="row">${ic('user')}<div class="grow"><b>${esc(u.full_name)}</b><div class="mute small">${esc(roleName(u.role))}${u.role === 'ADMIN' ? ' · ไม่ต้องใส่ PIN' : ''}</div></div>${ic('next')}</div></button>`).join('')}</div></div>`;
   S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); if (u.role === 'ADMIN') { await Repo.login(u.user_id, ''); Feedback.ok('สวัสดี ' + u.full_name); return App.enter(homeOf(u.role)); } S.u = u; S.pin = ''; App.render(); }, who: () => { S.u = null; App.render(); },
     n: d => { if (S.pin.length < 6) S.pin += d.n; App.render(false); }, del: () => { S.pin = S.pin.slice(0, -1); App.render(false); },
     async go() { try { await Repo.login(S.u.user_id, S.pin); } catch (e) { S.pin = ''; App.render(false); throw e; } Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(homeOf(S.u.role)); } };
@@ -3664,12 +3666,12 @@ async function loginScreen() {
 }
 async function settingsScreen() {
   const st = await Repo.getSettings(App.ctx), S = { parent: '#/master' }, roles = ['OPERATOR', 'SUPERVISOR', 'MANAGER', 'VIEWER'];
-  S.html = () => `<div class="pane">${top_('ตั้งค่าระบบ', 'ADMIN ทำได้ทุกอย่างเสมอ')}
+  S.html = () => `<div class="pane">${top_('ตั้งค่าระบบ', roleName('ADMIN') + ' ทำได้ทุกอย่างเสมอ')}
     <label class="fld"><span>รับเกิน PO ได้ % (ทั้งระบบ ตั้งรายผู้ขายได้)</span><input name="over_receive_pct" inputmode="decimal" value="${esc(st.values.over_receive_pct)}"></label>
     <label class="fld"><span>รูปแบบรหัสช่อง (ใช้วาดผังแร็คและสร้างแร็ค)</span><select name="loc_pattern">${[['ZRLS', 'โซน-แร็ค-ชั้น-ช่อง  A-01-03-02'], ['RLS', 'แร็ค-ชั้น-ช่อง  A01-03-02'], ['ZRL', 'โซน-แร็ค-ชั้น  A-01-03']].map(([v, l]) => `<option value="${v}" ${st.values.loc_pattern === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <label class="tog"><span>ต้องเข้าระบบด้วย PIN</span><input type="checkbox" name="require_login" ${st.values.require_login === '1' ? 'checked' : ''}></label>
     <div class="notice">${ic('scan')}<span>DataWedge บน TC52: สร้างโปรไฟล์ให้แอปนี้ ส่งแบบ Keystroke (ไม่ใช่ Intent), เปิด Basic data formatting แล้ว Send ENTER ท้ายบาร์โค้ด, ไม่ส่ง TAB, และอย่าให้โปรไฟล์อื่นยิงทับแอปนี้</span></div>
-    <h2>สิทธิ์รายตำแหน่ง</h2><p class="mute small">ผู้ดูแลระบบทำได้ทุกอย่างเสมอ · คุมสต็อก = เจ้าหน้าที่ควบคุมสต็อก · ผู้ดู = ฝ่ายขาย/บัญชี</p><div class="cards">${st.perms.map(p => `<div class="card"><b>${esc(p.l)}</b><div class="grid" style="margin-top:8px;gap:0 16px">${roles.map(r => `<label class="tog"><span style="white-space:nowrap">${{ OPERATOR: 'พนักงาน', SUPERVISOR: 'คุมสต็อก', MANAGER: 'ผู้จัดการ', VIEWER: 'ผู้ดู' }[r]}</span><input type="checkbox" data-perm="${p.k}" data-role="${r}" ${p.roles.includes(r) ? 'checked' : ''}></label>`).join('')}</div></div>`).join('')}</div>
+    <h2>สิทธิ์รายตำแหน่ง</h2><p class="mute small">${esc(roleName('ADMIN'))} ทำได้ทุกอย่างเสมอ</p><div class="cards">${st.perms.map(p => `<div class="card"><b>${esc(p.l)}</b><div class="grid" style="margin-top:8px;gap:0 16px">${roles.map(r => `<label class="tog"><span style="line-height:1.25">${{ OPERATOR: 'พนักงาน', SUPERVISOR: 'คุมสต็อก', MANAGER: 'ผู้จัดการ', VIEWER: 'ผู้ดู' }[r]}<br><span class="mute small">${{ OPERATOR: 'Operator', SUPERVISOR: 'Controller', MANAGER: 'Manager', VIEWER: 'Viewer' }[r]}</span></span><input type="checkbox" data-perm="${p.k}" data-role="${r}" ${p.roles.includes(r) ? 'checked' : ''}></label>`).join('')}</div></div>`).join('')}</div>
     ${act(btn('save', 'check', 'บันทึก'))}</div>`;
   S.act = { async save() { const v = n => mainEl.querySelector(`[name=${n}]`), perms = {}; st.perms.forEach(p => { perms[p.k] = roles.filter(r => mainEl.querySelector(`[data-perm="${p.k}"][data-role="${r}"]`).checked); });
     await Repo.saveSettings({ over_receive_pct: v('over_receive_pct').value, loc_pattern: v('loc_pattern').value, require_login: v('require_login').checked, perms }, App.ctx, newKey('SET')); Feedback.ok('บันทึกแล้ว'); await App.enter('#/master'); } };
