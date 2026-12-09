@@ -137,6 +137,10 @@ body.gate main>.pin{flex:1 1 auto;max-height:100%;overflow:hidden}
 
 #toast{position:fixed;left:0;right:0;top:0;z-index:50;min-height:var(--head);display:flex;align-items:center;gap:14px;padding:12px 18px;font-weight:700;font-size:20px;line-height:1.35;color:#fff;transform:translateY(-110%);visibility:hidden;transition:transform .16s,visibility .16s}
 #toast.show{transform:none;visibility:visible}#toast.ok{background:var(--ok)}#toast.bad{background:var(--bad)}#toast svg.i{width:36px;height:36px;stroke-width:3}
+body::after{content:"";position:fixed;inset:0;z-index:60;pointer-events:none;border:0 solid transparent}
+body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::after{border:14px solid var(--bad)}
+.wk{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--c-bg);color:var(--c)}
+.role-op header #btnSet{display:none}
 #sheet{position:fixed;left:0;right:0;top:0;height:var(--vvh,100%);z-index:40;display:none;background:rgba(17,24,32,.55);align-items:flex-end;justify-content:center}#sheet.show{display:flex}
 #sheet>section{background:var(--bg);width:100%;max-height:92%;border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden}
 #sheet .shead{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 4px 18px;flex:none}
@@ -292,13 +296,13 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 const PERMS = [
   ['master', 'แก้ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า)', ['SUPERVISOR']], ['users', 'จัดการผู้ใช้ สิทธิ์ และค่าตั้งระบบ', []],
-  ['doc', 'สร้าง/แก้ PO และใบงาน', ['OPERATOR', 'SUPERVISOR']], ['receive', 'รับเข้า', ['OPERATOR', 'SUPERVISOR']],
+  ['doc', 'สร้าง/แก้ PO และใบงาน', ['SUPERVISOR']], ['receive', 'รับสินค้าเข้า', ['OPERATOR', 'SUPERVISOR']],
   ['adhoc', 'รับคืน', ['SUPERVISOR']], ['gr_reverse', 'ยกเลิกใบรับที่ยืนยันแล้ว', ['SUPERVISOR']],
-  ['po_close', 'ปิดยอด PO', ['SUPERVISOR']], ['issue', 'จอง หยิบ ส่งออก', ['OPERATOR', 'SUPERVISOR']],
-  ['release', 'ยกเลิกจอง', ['SUPERVISOR']], ['move', 'ย้าย/เก็บ', ['OPERATOR', 'SUPERVISOR']],
-  ['adjust', 'ปรับยอด', ['SUPERVISOR']], ['count', 'นับสต็อก', ['OPERATOR', 'SUPERVISOR']],
-  ['count_post', 'สร้างใบนับ/อนุมัติผลนับ', ['SUPERVISOR']], ['barcode', 'ผูก/สร้างบาร์โค้ด', ['OPERATOR', 'SUPERVISOR']],
-  ['label', 'ข้อมูลป้าย / LPN / คิวพิมพ์', ['OPERATOR', 'SUPERVISOR']], ['data', 'นำเข้า/ล้าง/รีเซ็ตข้อมูล', []]
+  ['po_close', 'ปิดยอด PO', ['SUPERVISOR']], ['issue', 'เบิก–จ่าย', ['OPERATOR', 'SUPERVISOR']],
+  ['release', 'ยกเลิกจอง', ['SUPERVISOR']], ['move', 'จัดเก็บและโอนย้ายสต็อก', ['OPERATOR', 'SUPERVISOR']],
+  ['adjust', 'ปรับยอด', ['SUPERVISOR']], ['count', 'ตรวจนับและแจ้งยอดไม่ตรง', ['OPERATOR', 'SUPERVISOR']],
+  ['count_post', 'สร้างใบนับ/อนุมัติผลนับ', ['SUPERVISOR']], ['barcode', 'บาร์โค้ดในไฟล์ข้อมูลสินค้า', ['OPERATOR', 'SUPERVISOR']],
+  ['label', 'ป้ายและ LPN ในไฟล์ข้อมูล', ['OPERATOR', 'SUPERVISOR']], ['data', 'นำเข้า/ล้าง/รีเซ็ตข้อมูล', []]
 ];
 const SETTING_DEFAULTS = { over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1 };
 let LOC_PAT = 'ZRLS';
@@ -958,6 +962,44 @@ function createRepo(store) {
       });
     },
     async resolve(code, ctx, want) { return resolve(read(), code, ctx, want); },
+
+    /** หน้าแรก: งานหน้างานที่ผู้ใช้นี้ทำได้ (mine) และเรื่องที่หัวหน้าต้องตัดสินใจ (boss) */
+    async work(ctx) {
+      const db = read(), { user } = begin(db, ctx), here = inWh(db, ctx), mine = [], boss = [], late = a => toDate(a) < new Date(), days = a => Math.max(0, Math.floor((Date.now() - toDate(a)) / 864e5));
+      const issueTo = o => o.order_type === 'TRANSFER' ? 'โอนไป ' + ((get(db, 'warehouse', 'wh_id', o.to_wh_id) || {}).wh_name || '') : customerName(db, o.customer_id) || 'เบิกภายใน';
+      const pos = db.purchase_order.filter(p => p.wh_id === ctx.wh_id && ['OPEN', 'PARTIAL'].includes(p.po_status)).sort((a, b) => a.ordered_at.localeCompare(b.ordered_at));
+      const issues = db.issue_order.filter(o => o.wh_id === ctx.wh_id && ['OPEN', 'ALLOCATED', 'PICKING', 'PICKED'].includes(o.issue_status)).sort((a, b) => a.required_at.localeCompare(b.required_at));
+      const tasks = db.count_task.filter(t => t.wh_id === ctx.wh_id);
+      if (can(db, user, 'receive')) pos.forEach(p => { const left = poLines(db, p.po_id).filter(l => l.remain_base > 0).length;
+        mine.push({ k: 'receive', sec: 'receive', icon: 'inbox', title: 'รับ ' + p.po_no, sub: docLabel(db, p) + (isAdhoc(p) ? '' : ` · ค้าง ${left} รายการ`), href: '#/receive/' + p.po_id, draft: !!draftOf(db, p.po_id, ctx) }); });
+      if (can(db, user, 'move')) { const rcv = new Set(db.location.filter(l => l.wh_id === ctx.wh_id && l.is_active && isRcv(l)).map(l => l.location_id)), u = unitsOf(db, db.inventory.filter(i => here(i) && rcv.has(i.location_id))), n = u.pallets.length + u.rows.filter(x => !x.pallet).length;
+        if (n) mine.push({ k: 'putaway', sec: 'move', icon: 'rack', title: 'เก็บของจากจุดพัก', sub: `${n} รายการรอเก็บเข้าแร็ค`, href: '#/move' }); }
+      if (can(db, user, 'issue')) issues.forEach(o => { const [verb, icon] = o.issue_status === 'OPEN' ? ['จอง', 'mark'] : o.issue_status === 'PICKED' ? ['ส่งออก', 'truck'] : ['หยิบ', 'hand'];
+        mine.push({ k: 'issue', sec: 'issue', icon, title: `${verb} ${o.issue_no}`, sub: issueTo(o), href: '#/issue/' + o.issue_order_id, late: late(o.required_at) }); });
+      if (can(db, user, 'count')) tasks.filter(t => t.status === 'OPEN').forEach(t => { const v = countView(db, t);
+        mine.push({ k: 'count', sec: 'count', icon: 'count', title: 'นับช่อง ' + v.location.loc_code, sub: `นับแล้ว ${v.done}/${v.lines.length} รายการ`, href: '#/count/' + t.task_id }); });
+      if (user.role !== 'OPERATOR') {
+        tasks.filter(t => t.status === 'COUNTED').forEach(t => { const v = countView(db, t), off = v.lines.filter(l => l.counted_qty != null && r3(l.counted_qty - l.system_qty) !== 0).length;
+          boss.push({ k: 'approve', sec: 'count', icon: 'count', title: 'อนุมัติผลนับ ' + v.location.loc_code, sub: off ? `ยอดไม่ตรง ${off} รายการ` : 'ยอดตรงทุกรายการ', href: '#/count/' + t.task_id, late: off > 0 }); });
+        issues.filter(o => late(o.required_at)).forEach(o => boss.push({ k: 'late', sec: 'issue', icon: 'clock', title: 'เลยกำหนด ' + o.issue_no, sub: `${issueTo(o)} · ${ISSUE_NAME[o.issue_status]}`, href: '#/issue/' + o.issue_order_id, late: true }));
+        pos.filter(p => !isAdhoc(p) && days(p.ordered_at) > 7).forEach(p => boss.push({ k: 'po', sec: 'receive', icon: 'inbox', title: 'PO ค้างรับ ' + p.po_no, sub: `${docLabel(db, p)} · รอ ${days(p.ordered_at)} วัน`, href: '#/receive/' + p.po_id }));
+        db.goods_receipt.filter(g => g.wh_id === ctx.wh_id && g.gr_status === 'DRAFT' && g.received_by !== user.user_id).forEach(g => { const po = get(db, 'purchase_order', 'po_id', g.po_id);
+          boss.push({ k: 'draft', sec: 'receive', icon: 'edit', title: 'ร่างใบรับค้าง ' + (po ? po.po_no : g.gr_no), sub: `${(get(db, 'app_user', 'user_id', g.received_by) || {}).full_name || ''} · ${db.goods_receipt_line.filter(l => l.gr_id === g.gr_id).length} รายการ`, href: '#/receive/' + g.po_id }); });
+      }
+      const first = a => a.filter(x => x.late).concat(a.filter(x => !x.late));
+      return { mine: first(mine), boss: first(boss) };
+    },
+    /** ยิงอะไรก็ได้จากหน้าแรก: เลข PO, เลขใบงาน, LPN, ช่อง, สินค้า, S/N แล้วบอกว่าไปหน้าไหน */
+    async whereTo(code, ctx) {
+      const db = read(), { user } = begin(db, ctx), c = String(code || '').trim(), need_ = k => { if (!can(db, user, k)) fail('FORBIDDEN', `ไม่มีสิทธิ์: ${(PERMS.find(p => p[0] === k) || [0, k])[1]}`); };
+      const po = db.purchase_order.find(p => p.wh_id === ctx.wh_id && ['OPEN', 'PARTIAL'].includes(p.po_status) && eq(p.po_no, c)); if (po) { need_('receive'); return { href: '#/receive/' + po.po_id }; }
+      const o = db.issue_order.find(x => x.wh_id === ctx.wh_id && !['SHIPPED', 'CANCELLED'].includes(x.issue_status) && eq(x.issue_no, c)); if (o) { need_('issue'); return { href: '#/issue/' + o.issue_order_id }; }
+      const x = resolve(db, c, ctx); if (!x) fail('NOT_FOUND', `ไม่รู้จัก ${c}`);
+      if (x.type === 'pallet') { if (!x.location || x.location.wh_id !== ctx.wh_id) fail('WRONG_WH', `LPN ${x.pallet.lpn} ไม่อยู่ในคลังนี้`); return { href: (isRcv(x.location) && can(db, user, 'move') ? '#/move/t/' : '#/stock/t/') + x.pallet.pallet_id }; }
+      if (x.type === 'location') { const t = db.count_task.find(k => k.location_id === x.location.location_id && k.status === 'OPEN'); return { href: t && can(db, user, 'count') ? '#/count/' + t.task_id : '#/stock/l/' + x.location.location_id }; }
+      if (x.type === 'serial') { if (x.count > 1) fail('NOT_UNIQUE', `S/N ${c} ซ้ำหลายสินค้า ค้นที่หน้าสต็อก`); return { href: '#/stock/s/' + x.serial.serial_id }; }
+      return { href: '#/stock/p/' + x.product.product_id };
+    },
 
     async listPO(ctx) {
       const db = read();
@@ -2016,7 +2058,9 @@ const when = s => { const d = toDate(s); return `${d.getDate()}/${d.getMonth() +
    8) FEEDBACK: แถบสี + เสียง + สั่น
    ===================================================================== */
 const Feedback = {
-  ctx: null, timer: 0,
+  ctx: null, timer: 0, ft: 0,
+  /** กรอบสีทั้งจอ: มองจากหางตาก็รู้ว่าผ่านหรือไม่ผ่าน ไม่ต้องอ่านข้อความ */
+  flash(cls, ms) { document.body.dataset.flash = cls; clearTimeout(this.ft); this.ft = setTimeout(() => { delete document.body.dataset.flash; }, ms); },
   tone(list, type) {
     try {
       this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === 'suspended') this.ctx.resume();
@@ -2026,14 +2070,14 @@ const Feedback = {
   },
   bar(cls, icon, msg, ms) { toastEl.className = 'show ' + cls; toastEl.innerHTML = ic(icon) + `<span>${esc(msg)}</span>`; clearTimeout(this.timer); this.timer = setTimeout(() => this.hide(), ms); },
   hide() { toastEl.classList.remove('show'); },
-  ok(msg) { this.bar('ok', 'check', msg, 1800); this.tone([[880, .07], [1320, .11]], 'sine'); },
-  tick() { this.hide(); this.tone([[1320, .06]], 'sine'); },
+  ok(msg) { this.bar('ok', 'check', msg, 1800); this.flash('ok', 600); this.tone([[880, .07], [1320, .11]], 'sine'); },
+  tick() { this.hide(); this.flash('ok', 250); this.tone([[1320, .06]], 'sine'); },
   /** เสียงตอนยิง ใช้ลำโพงเครื่องเมื่อมีสะพาน RFID ไม่เช่นนั้นใช้ลำโพงของหน้าเว็บ */
   blip() {
     try { if (window.AndroidRfid && AndroidRfid.beep) { AndroidRfid.beep(); return; } } catch (e) { /* หน้าเว็บธรรมดา */ }
     this.tone([[2400, .05]], 'square');
   },
-  bad(msg) { this.bar('bad', 'alert', msg, 4500); this.tone([[170, .16], [120, .28]], 'square'); if (navigator.vibrate) { try { navigator.vibrate([120, 60, 200]); } catch (e) { /* ไม่รองรับ */ } } }
+  bad(msg) { this.bar('bad', 'alert', msg, 4500); this.flash('bad', 1200); this.tone([[170, .16], [120, .28]], 'square'); if (navigator.vibrate) { try { navigator.vibrate([120, 60, 200]); } catch (e) { /* ไม่รองรับ */ } } }
 };
 toastEl.onclick = () => Feedback.hide();
 
@@ -2309,34 +2353,49 @@ const Sheet = {
   choose(title, list) { return new Promise(res => this.open({ title, body: `<div class="cards">${list.map((x, i) => `<button class="card ${x.on ? 'on' : ''}" data-act="sel" data-i="${i}"><span class="row">${ic(x.icon)}<span class="grow"><b>${esc(x.label)}</b><br><span class="mute small">${esc(x.sub)}</span></span>${x.on ? ic('check') : ''}</span></button>`).join('')}</div>`, act: { sel: d => this.close(list[d.i].value) }, onClose: res })); }
 };
 
-const SECTIONS = [['receive', 'inbox', 'รับเข้า'], ['move', 'move', 'ย้าย/เก็บ'], ['issue', 'outbox', 'เบิก/ขาย'], ['stock', 'box', 'สต็อก'], ['report', 'chart', 'รายงาน'], ['master', 'gear', 'ข้อมูลหลัก']];
+/** เมนูตามตำแหน่ง: พนักงานเห็นแค่งานของตัวเอง หัวหน้า/แอดมินมีเรื่องที่รอตัดสินใจเป็นหน้าแรก */
+const SECTIONS = {
+  OPERATOR: [['work', 'clipboard', 'งาน'], ['stock', 'box', 'สต็อก'], ['me', 'user', 'ฉัน']],
+  BOSS: [['todo', 'mark', 'รอหัวหน้า'], ['work', 'clipboard', 'งาน'], ['stock', 'box', 'สต็อก'], ['report', 'chart', 'รายงาน'], ['master', 'gear', 'ข้อมูลหลัก']]
+};
+const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', SUPERVISOR: 'หัวหน้า', OPERATOR: 'พนักงาน' };
+const homeOf = role => role === 'OPERATOR' ? '#/work' : '#/todo';
+/** เมนูล่างที่ต้องติดสว่างของหน้าปัจจุบัน: งานรับ ย้าย เบิก นับ อยู่ใต้ "งาน" */
+const navOf = (sec, p) => ['receive', 'move', 'issue', 'count', 'grlist'].includes(sec) || (sec === 'rfid' && ['receive', 'issue', 'move', 'count'].includes(p[1])) ? 'work' : ['labels', 'print', 'settings', 'selftest'].includes(sec) ? (App.op ? 'me' : 'master') : sec === 'rfid' ? 'stock' : sec;
+const BOSS_ONLY = ['todo', 'report', 'master', 'settings'];
 const App = {
-  user: null, wh: null, screen: null, hash: '', seq: 0, spare: 0, routing: false,
+  user: null, wh: null, screen: null, hash: '', seq: 0, spare: 0, routing: false, navKey: '',
   get ctx() { return { user_id: this.user.user_id, wh_id: this.wh.wh_id }; },
+  get op() { return !!this.user && this.user.role === 'OPERATOR'; },
+  home() { return this.user ? homeOf(this.user.role) : '#/work'; },
+  /** หลังจบงาน พนักงานกลับหน้างานของฉัน ส่วนหัวหน้ากลับรายการเดิม */
+  up(list) { return this.op ? this.home() : list; },
   nav() {
-    const items = SECTIONS;
+    const items = !this.user ? [] : SECTIONS[this.op ? 'OPERATOR' : 'BOSS'];
     $('#nav').innerHTML = items.map(([k, i, l]) => `<a href="#/${k}" data-k="${k}" data-sec="${k}">${ic(i)}<span>${l}</span></a>`).join('');
-    document.querySelectorAll('#nav a').forEach(a => a.dataset.k === document.body.dataset.sec ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    this.mark();
   },
+  mark() { document.querySelectorAll('#nav a').forEach(a => a.dataset.k === this.navKey ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); },
   async start() {
     $('#btnSet').innerHTML = ic('gear');
     this.nav(); Rfid.boot(); Scanner.useSdk();
     window.addEventListener('hashchange', () => this.route()); window.addEventListener('popstate', () => this.pop()); await this.enter();
   },
   /** อ่านผู้ใช้/คลัง แล้วเข้าหน้าปัจจุบัน ถ้ายังไม่มีให้ไปหน้าตั้งค่าเริ่มต้นก่อน */
-  async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
+  async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); document.body.classList.toggle('role-op', this.op); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
   get ready() { return !!(this.user && this.wh); },
   can(k) { return !!this.perms[k]; },
   header() { $('#btnWh').innerHTML = `${ic('warehouse')}<span class="cut">${esc(this.wh.wh_name)}</span>${ic('down')}`; $('#btnUser').innerHTML = `<span>${esc(this.user.full_name)}</span>${ic('user')}`; },
   go(h) { if (location.hash === h) this.route(); else location.hash = h; },
   async route() {
-    const h = location.hash || '#/receive', [sec, ...p] = h.slice(2).split('/');
+    const h = location.hash || this.home(), [sec, ...p] = h.slice(2).split('/');
     if (sec === 'rfid' && (!Rfid.ready || !p[0])) { location.replace((p[1] === 'receive' || p[1] === 'issue') && p[2] ? `#/${p[1]}/${p[2]}` : (JOB_HOME[p[1]] || '#/stock')); return; }
-    const make = !this.ready ? setupScreen : !this.logged ? loginScreen : ROUTES[sec] || ROUTES.receive, n = ++this.seq;
+    if (this.ready && this.logged && (!ROUTES[sec] || (this.op && BOSS_ONLY.includes(sec)))) { location.replace(this.home()); return; }
+    const make = !this.ready ? setupScreen : !this.logged ? loginScreen : ROUTES[sec], n = ++this.seq;
     Rfid.halt();
     this.hash = location.hash; this.routing = true; this.spare = 0; if (sec !== 'stock') lastQuery = ''; Sheet.close(); Hold.stop();
     document.body.dataset.sec = ['selftest', 'labels', 'print', 'settings', 'grlist'].includes(sec) ? 'master' : sec === 'count' || (sec === 'rfid' && (p[1] === 'count' || p[1] === 'stock' || !p[1])) ? 'stock' : sec === 'rfid' && JOB_HOME[p[1]] ? p[1] : ROUTES[sec] ? sec : 'receive';
-    document.querySelectorAll('#nav a').forEach(a => a.dataset.k === document.body.dataset.sec ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+    this.navKey = navOf(sec, p); this.mark();
     try { const s = await make(p); if (n !== this.seq) return; this.screen = s; s.stack = s.stack || ['main']; this.render(true); }
     catch (e) { if (n !== this.seq) return; Feedback.bad(e.message); if (!(e instanceof RepoError)) console.error(e); if (p.length) location.replace('#/' + sec); }
     finally { if (n === this.seq) { this.routing = false; if (window.AndroidRfid && AndroidRfid.setTriggerMode) AndroidRfid.setTriggerMode(sec === 'rfid'); } }
@@ -2425,19 +2484,19 @@ async function startReceiveReturn() {
 function receiveExtra() {
   const S = { parent: '#/receive' };
   const card = (act, icon, title, sub, t) => `<button class="card" data-act="${act}" ${t ? `data-t="${t}"` : ''}><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></button>`;
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'รับเข้า')}<div class="cards">${card('newPO', 'plus', 'สร้าง PO', 'เปิดใบสั่งซื้อใหม่')}${App.can('adhoc') ? card('ret', 'reset', 'รับคืนจากลูกค้า', 'ของที่ขายไปแล้วส่งกลับ') + card('wd', 'hand', 'รับคืนจากใบเบิก', 'ของที่เบิกไปซ่อมหรือยืมใช้') : ''}<a class="card" href="#/grlist"><span class="row">${ic('clipboard')}<span class="grow"><b>ใบรับที่ยืนยันแล้ว</b><br><span class="mute small">ดูหรือยกเลิกใบที่รับไปแล้ว</span></span></span></a></div></div>`;
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'รับเข้า')}<div class="cards">${App.can('doc') ? card('newPO', 'plus', 'สร้าง PO', 'เปิดใบสั่งซื้อใหม่') : ''}${App.can('adhoc') ? card('ret', 'reset', 'รับคืนจากลูกค้า', 'ของที่ขายไปแล้วส่งกลับ') + card('wd', 'hand', 'รับคืนจากใบเบิก', 'ของที่เบิกไปซ่อมหรือยืมใช้') : ''}<a class="card" href="#/grlist"><span class="row">${ic('clipboard')}<span class="grow"><b>ใบรับที่ยืนยันแล้ว</b><br><span class="mute small">ดูหรือยกเลิกใบที่รับไปแล้ว</span></span></span></a></div></div>`;
   S.act = { newPO: () => openForm('purchase_order', null, () => App.route()), ret: () => startReceiveReturn(), wd: () => startIssueReturn() };
   return S;
 }
 async function receiveScreen([id]) {
   if (id === 'extra') return receiveExtra();
   const list = await Repo.listPO(App.ctx), poId = id ? Number(id) : null;
-  const S = { parent: '#/receive', R: {}, lastLot: {}, stack: ['scan'] };
+  const S = { parent: App.up('#/receive'), R: {}, lastLot: {}, stack: ['scan'] };
   S.reload = async () => { S.d = poId ? await Repo.getPO(poId, App.ctx) : null; S.key = newKey('RCV'); };
   await S.reload();
   const poCard = p => `<a class="card ${p.po_id === poId ? 'on' : ''}" href="#/receive/${p.po_id}"><div class="row"><b class="mono grow cut" style="font-size:20px">${esc(p.po_no)}</b>${typePill(p)}${p.has_draft ? `<span class="pill warn">${ic('edit')}ร่าง</span>` : ''}${ic('next')}</div><div class="mute cut">${esc(p.supplier_name)}</div><div class="row" style="margin-top:8px"><div class="bar"><i style="width:${p.pct}%"></i></div><b class="num">${p.pct}%</b></div></a>`;
   const typePill = p => p.po_type === 'PO' ? '' : `<span class="pill warn">${{ NOPO: 'ไม่มี PO', RETURN: 'รับคืน', TRANSFER: 'รับโอน' }[p.po_type]}</span>`;
-  const listHtml = () => `<h1>รับเข้า</h1>${poId ? '' : Scanner.box('ยิงเลข PO')}<div class="cards">${list.map(poCard).join('') || empty('inbox', 'ไม่มี PO ค้างรับ')}<a class="card" href="#/receive/extra"><span class="row">${ic('dots')}<span class="grow"><b>งานอื่น</b><br><span class="mute small">สร้าง PO · รับคืนจากลูกค้า · รับคืนจากใบเบิก · ใบที่ยืนยันแล้ว</span></span></span></a></div>`;
+  const listHtml = () => `<h1>รับเข้า</h1>${poId ? '' : Scanner.box('ยิงเลข PO')}<div class="cards">${list.map(poCard).join('') || empty('inbox', 'ไม่มี PO ค้างรับ')}<a class="card" href="#/receive/extra"><span class="row">${ic('dots')}<span class="grow"><b>งานอื่น</b><br><span class="mute small">${[App.can('doc') && 'สร้าง PO', App.can('adhoc') && 'รับคืน', 'ใบที่ยืนยันแล้ว'].filter(Boolean).join(' · ')}</span></span></span></a></div>`;
   const order = p => ['scan', ...(p.is_serial_tracked ? [] : ['qty']), ...(p.is_lot_tracked && !S.R.lotFixed ? ['lot'] : []), ...(p.pick_rule === 'FEFO' && !S.R.expFixed ? ['exp'] : []), ...(p.is_serial_tracked ? ['serial'] : []), 'loc'];
   const adhoc = () => S.d && S.d.po.adhoc, fromIssue = () => S.d && S.d.po.ref_issue_id;
   const nextStep = async () => { const o = order(S.R.product), n = o[o.indexOf(App.cur) + 1]; if (n === 'loc') { if (S.R.disposition !== 'DAMAGE' && !S.R.loc) { S.R.loc = await Repo.suggestLocation(S.R.product.product_id, App.ctx); S.R.suggested = !!S.R.loc; } S.key = newKey('RCVL'); } App.step(n); };
@@ -2595,14 +2654,14 @@ async function receiveScreen([id]) {
     },
     async finish() { await S.reload(); App.step('summary'); },
     async del(d) { await Repo.removeReceiptLine(S.d.gr.gr_id, +d.n, App.ctx, newKey('DEL')); await S.reload(); if (S.d.draft.length) App.render(); else { await App.rewind('scan'); App.render(); } },
-    async drop() { if (!await Sheet.confirm('ทิ้งร่างนี้?', `<p>${esc(S.d.gr.gr_no)} มี ${S.d.draft.length} รายการ จะไม่เข้าสต็อก</p>`, 'ทิ้งร่าง', 'trash', true)) return; await Repo.cancelReceipt(S.d.gr.gr_id, App.ctx, newKey('DROP')); Feedback.ok('ทิ้งร่างแล้ว'); await App.rewind('scan'); App.go('#/receive'); },
+    async drop() { if (!await Sheet.confirm('ทิ้งร่างนี้?', `<p>${esc(S.d.gr.gr_no)} มี ${S.d.draft.length} รายการ จะไม่เข้าสต็อก</p>`, 'ทิ้งร่าง', 'trash', true)) return; await Repo.cancelReceipt(S.d.gr.gr_id, App.ctx, newKey('DROP')); Feedback.ok('ทิ้งร่างแล้ว'); await App.rewind('scan'); App.go(App.up('#/receive')); },
     async close() {
       const ls = S.d.lines.filter(l => l.remain_base > 0);
       if (!await Sheet.confirm('สรุปปิดยอด', `<div class="card">${kv([['PO', `<span class="mono">${esc(S.d.po.po_no)}</span>`], ...ls.map(l => [esc(l.product.sku), `ขาด <span class="mid">${fmt(l.remain_base)}</span> ${esc(l.product.base_uom)}`])])}</div><div class="notice">${ic('alert')}ปิดแล้วรับเพิ่มไม่ได้</div>`, 'ปิดยอด', 'lock', true)) return;
       const o = await Repo.closePO(poId, App.ctx, S.key); Feedback.ok(`ปิดยอดแล้ว ${o.po_no}`); App.go('#/receive');
     },
     async dropOther(d) { const g = S.d.others.find(x => x.gr_id === +d.id); if (!await Sheet.confirm('ทิ้งร่างนี้?', `<p>${esc(g.gr_no)} ของ ${esc(g.by)} มี ${g.lines} รายการ จะไม่เข้าสต็อก</p>`, 'ทิ้งร่าง', 'trash', true)) return; await Repo.cancelReceipt(g.gr_id, App.ctx, newKey('DROP')); Feedback.ok('ทิ้งร่างแล้ว'); await S.reload(); App.render(); },
-    async post() { const o = await Repo.receive({ gr_id: S.d.gr.gr_id, versions: S.d.versions }, App.ctx, S.key); Feedback.ok(`รับเข้าแล้ว ${o.gr_no}`); await App.rewind('scan'); App.go('#/receive'); }
+    async post() { const o = await Repo.receive({ gr_id: S.d.gr.gr_id, versions: S.d.versions }, App.ctx, S.key); Feedback.ok(`รับเข้าแล้ว ${o.gr_no}`); await App.rewind('scan'); App.go(App.up('#/receive')); }
   };
   return S;
 }
@@ -2616,7 +2675,7 @@ async function issueExtra() {
   const list = await Repo.listIssue(App.ctx), wave = list.filter(o => ['ALLOCATED', 'PICKING'].includes(o.issue_status));
   const S = { parent: '#/issue', list };
   const card = (act, icon, title, sub) => `<button class="card" data-act="${act}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></button>`;
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'เบิก/ขาย')}<div class="cards">${card('newIssue', 'plus', 'สร้างใบงาน', 'เปิดใบเบิก ขาย หรือโอน')}${wave.length > 1 ? card('wave', 'hand', 'หยิบรวมหลายใบ', `${wave.length} ใบที่จองแล้ว หยิบรอบเดียว`) : ''}</div></div>`;
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'เบิก/ขาย')}<div class="cards">${App.can('doc') ? card('newIssue', 'plus', 'สร้างใบงาน', 'เปิดใบเบิก ขาย หรือโอน') : ''}${wave.length > 1 ? card('wave', 'hand', 'หยิบรวมหลายใบ', `${wave.length} ใบที่จองแล้ว หยิบรอบเดียว`) : ''}</div></div>`;
   S.act = {
     newIssue: () => openForm('issue_order', null, () => App.route()),
     wave() {
@@ -2632,12 +2691,12 @@ async function issueScreen([id, mode]) {
   if (id === 'extra') return issueExtra();
   if (id && id[0] === 'w' && mode === 'pick') return pickScreen(id.slice(1).split('-').map(Number));
   const oid = id ? Number(id) : null; if (oid && mode === 'pick') return pickScreen([oid]); if (oid && mode === 'verify') return verifyScreen(oid);
-  const S = { parent: '#/issue' };
+  const S = { parent: App.up('#/issue') };
   S.reload = async () => { S.list = await Repo.listIssue(App.ctx); S.d = oid ? await Repo.getIssue(oid, App.ctx) : null; S.key = newKey('ISS'); };
   await S.reload();
   const type = t => t === 'SALES' ? `<span class="pill">${ic('truck')}SALES</span>` : t === 'TRANSFER' ? `<span class="pill warn">${ic('move')}TRANSFER</span>` : `<span class="pill">${ic('hand')}WITHDRAW</span>`;
   const card = o => `<a class="card ${o.issue_order_id === oid ? 'on' : ''} ${o.overdue ? 'late' : ''}" href="#/issue/${o.issue_order_id}"><div class="row"><b class="mono grow cut" style="font-size:20px">${esc(o.issue_no)}</b>${stPill(o.issue_status)}</div><div class="cut">${esc(o.customer_name || 'เบิกภายใน')}</div><div class="pills">${type(o.order_type)}<span class="pill ${o.overdue ? 'bad' : ''}">${ic(o.overdue ? 'alert' : 'clock')}${o.overdue ? 'เลยกำหนด ' : ''}${when(o.required_at)}</span></div></a>`;
-  const listHtml = () => `<h1>เบิก/ขาย</h1>${oid ? '' : Scanner.box('ยิงเลขใบงาน')}<div class="cards">${S.list.map(card).join('') || empty('outbox', 'ไม่มีใบงานค้าง')}${moreCard('#/issue/extra', 'สร้างใบงาน · หยิบรวมหลายใบ')}</div>`;
+  const listHtml = () => `<h1>เบิก/ขาย</h1>${oid ? '' : Scanner.box('ยิงเลขใบงาน')}<div class="cards">${S.list.map(card).join('') || empty('outbox', 'ไม่มีใบงานค้าง')}${moreCard('#/issue/extra', App.can('doc') ? 'สร้างใบงาน · หยิบรวมหลายใบ' : 'หยิบรวมหลายใบ')}</div>`;
   const detail = () => {
     const { order: o, lines } = S.d, st = o.issue_status, short = lines.some(l => l.short_base > 0), more = short && lines.some(l => l.short_base > 0 && l.available_base > 0), b = [];
     if (st === 'OPEN') b.push(btn('reserve', 'mark', 'จอง'));
@@ -2671,7 +2730,7 @@ async function issueScreen([id, mode]) {
       const how = await new Promise(res => Sheet.open({ title: 'สรุปส่งออก', body: sum_ + (short ? `<div class="notice bad">${ic('alert')}ส่งไม่ครบ</div>` : ''), foot: short ? `<div class="btns">${btn('bo', 'truck', 'ส่งที่มี + เปิดใบค้างส่ง')}${btn('close', 'x', 'ส่งที่มีแล้วปิดใบ', { main: false, red: true })}</div>` : btn('ok', 'truck', 'ส่งออก'),
         act: { ok: () => Sheet.close('ok'), bo: () => Sheet.close('bo'), close: () => Sheet.close('close') }, onClose: res }));
       if (!['ok', 'bo', 'close'].includes(how)) return;
-      const r = await Repo.ship({ issue_order_id: oid, backorder: how === 'bo' }, App.ctx, S.key); Feedback.ok(`ส่งออกแล้ว ${o.issue_no}${r.backorder ? ' · ค้างส่ง ' + r.backorder : ''}${r.transfer_in ? ' · รับโอน ' + r.transfer_in : ''}`); App.go('#/issue');
+      const r = await Repo.ship({ issue_order_id: oid, backorder: how === 'bo' }, App.ctx, S.key); Feedback.ok(`ส่งออกแล้ว ${o.issue_no}${r.backorder ? ' · ค้างส่ง ' + r.backorder : ''}${r.transfer_in ? ' · รับโอน ' + r.transfer_in : ''}`); App.go(App.up('#/issue'));
     }
   };
   return S;
@@ -2742,6 +2801,40 @@ async function pickScreen(ids) {
 const TXN = { RECEIVE: ['รับเข้า', 'inbox', 'receive'], PICK: ['หยิบออก', 'outbox', 'issue'], MOVE: ['ย้าย', 'move', 'move'], SPLIT: ['แบ่งพาเลท', 'pallet', 'move'], RETURN: ['รับคืน', 'reset', 'receive'], ADJUST: ['ปรับยอด', 'adjust', 'master'] };
 const SN_ST = { IN_STOCK: ['ในสต็อก', 'ok'], ALLOCATED: ['จองแล้ว', 'c'], ISSUED: ['ออกแล้ว', 'warn'], RETURNED: ['รับคืน', ''] };
 let lastQuery = '';
+/* =====================================================================
+   13.0) หน้าแรกตามตำแหน่ง
+   งาน (ทุกคน): ยิงอะไรก็ได้แล้วระบบพาไปหน้าที่ถูก + การ์ดงานค้างเรียงงานเลยกำหนดก่อน
+   รอหัวหน้า (SUPERVISOR/ADMIN): ผลนับรออนุมัติ ใบงานเลยกำหนด PO ค้างนาน ร่างใบรับของคนอื่น
+   ===================================================================== */
+const workCard = x => `<a class="card ${x.late ? 'late' : ''}" href="${x.href}" data-sec="${x.sec}"><div class="row"><span class="wk">${ic(x.icon)}</span><div class="grow"><b class="wrap">${esc(x.title)}</b><div class="mute small cut">${esc(x.sub)}</div></div>${x.draft ? `<span class="pill warn">ร่าง</span>` : ''}${ic('next')}</div></a>`;
+const goScan = async code => { const t = await Repo.whereTo(code, App.ctx); Feedback.tick(); back_ = location.hash; App.go(t.href); };
+async function workScreen() {
+  const S = { parent: App.home() };
+  S.reload = async () => { S.w = await Repo.work(App.ctx); }; await S.reload();
+  S.html = () => `<div class="pane"><h1>งานของฉัน</h1>${Scanner.box('ยิงอะไรก็ได้')}<div class="cards">${S.w.mine.map(workCard).join('') || empty('check', 'ไม่มีงานค้าง')}</div></div>`;
+  S.scan = goScan;
+  return S;
+}
+async function todoScreen() {
+  const S = { parent: '#/todo' };
+  S.reload = async () => { S.w = await Repo.work(App.ctx); }; await S.reload();
+  const quick = () => [App.can('doc') && `<button class="btn thin" data-act="po">${ic('plus')}สร้าง PO</button>`, App.can('doc') && `<button class="btn thin" data-act="iss">${ic('plus')}สร้างใบงาน</button>`, App.can('count_post') && `<a class="btn thin" href="#/count">${ic('count')}เปิดใบนับ</a>`, App.can('adhoc') && `<a class="btn thin" href="#/receive/extra">${ic('reset')}รับคืน</a>`].filter(Boolean);
+  S.html = () => { const q = quick(), n = S.w.mine.length; return `<div class="pane"><h1>รอหัวหน้า</h1>${Scanner.box('ยิงอะไรก็ได้')}<div class="cards">${S.w.boss.map(workCard).join('') || empty('check', 'ไม่มีเรื่องรอตัดสินใจ')}</div>
+    <a class="card" href="#/work"><div class="row"><span class="wk">${ic('clipboard')}</span><div class="grow"><b>งานหน้างาน</b><div class="mute small">${n ? `${n} งานรอพนักงาน` : 'ไม่มีงานค้าง'}</div></div>${ic('next')}</div></a>${q.length ? `<div class="btns two">${q.join('')}</div>` : ''}</div>`; };
+  S.scan = goScan;
+  S.act = { po: () => openForm('purchase_order', null, () => App.route()), iss: () => openForm('issue_order', null, () => App.route()) };
+  return S;
+}
+function meScreen() {
+  const S = { parent: App.home() };
+  const link = (href, icon, title) => `<a class="card" href="${href}"><div class="row"><span class="wk">${ic(icon)}</span><b class="grow">${title}</b>${ic('next')}</div></a>`;
+  S.html = () => `<div class="pane"><h1>ฉัน</h1><div class="card">${kv([['ชื่อ', esc(App.user.full_name)], ['ตำแหน่ง', esc(ROLE_TH[App.user.role] || App.user.role)], ['คลัง', esc(App.wh.wh_name)]])}</div>
+    <div class="cards">${App.can('label') ? link('#/labels', 'printer', 'ข้อมูลป้าย / LPN') : ''}${link('#/grlist', 'clipboard', 'ใบรับที่ยืนยันแล้ว')}</div>
+    <div class="btns"><button class="btn" data-act="pickWh">${ic('warehouse')}เปลี่ยนคลัง</button><button class="btn red" data-act="out">${ic('user')}ออกจากระบบ</button></div></div>`;
+  S.act = { async out() { await Repo.logout(); await App.enter(); } };
+  return S;
+}
+
 function stockExtra() {
   const S = { parent: '#/stock' };
   const card = (href, icon, title, sub) => `<a class="card" href="${href}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></a>`;
@@ -2799,7 +2892,7 @@ const stockTop = r => `<div class="card"><div class="row"><div class="grow">${pr
    ยิงเริ่มจากอะไรก็ได้: ช่อง, LPN, สินค้า, S/N -> (เลือก) -> จำนวน -> ช่องปลายทางหรือ LPN -> สรุป
    ===================================================================== */
 async function moveScreen([k, id]) {
-  id = Number(id); const direct = ['r', 't', 's'].includes(k) && id > 0, S = { parent: direct ? back_ : '#/move', stack: ['src'] };
+  id = Number(id); const direct = ['r', 't', 's'].includes(k) && id > 0, S = { parent: direct ? back_ : App.up('#/move'), stack: ['src'] };
   const clear = () => { Object.assign(S, { t: null, r: null, v: null, c: null, serials: [], to: null, lpn: '', lpnNew: false, onPal: null, warn: [], sug: [], key: newKey('MOVE') }); };
   const enter = async n => { if (App.screen !== S) S.stack = [n]; else if (App.cur === n) App.render(); else App.step(n); };
   const rowsOf = () => S.t === 'row' ? [S.r] : S.v.rows, uniq = f => [...new Set(rowsOf().map(f))], here = () => S.t === 'row' ? S.r.location : S.v.location;
@@ -2924,13 +3017,13 @@ async function adjustScreen(id) {
    ===================================================================== */
 async function countScreen([id]) {
   id = Number(id) || null;
-  const S = { parent: id ? '#/count' : '#/stock' };
+  const S = { parent: App.op ? App.home() : id ? '#/count' : '#/stock' };
   S.reload = async () => { S.list = await Repo.listCounts(App.ctx); if (id) S.c = await Repo.getCount(id, App.ctx); };
   await S.reload();
   const task = () => S.c.task, lines = () => S.c.lines, open = () => task().status === 'OPEN' || task().status === 'COUNTED';
   const card = l => `<button class="card" data-act="line" data-n="${l.line_no}" ${open() ? '' : 'disabled'}><div class="row"><div class="grow"><b class="mono">${esc(l.sku)}</b><div class="mute small cut">${esc(l.product_name)}${l.lot_no && l.lot_no !== 'NO-LOT' ? ' · ' + esc(l.lot_no) : ''}${l.lpn ? ' · ' + esc(l.lpn) : ''}</div></div><div style="text-align:right">${l.counted_qty == null ? `<span class="pill warn">ยังไม่นับ</span>` : `<div class="mid">${fmt(l.counted_qty)}</div>`}<div class="unit">ระบบ ${fmt(l.system_qty)} ${esc(l.base_uom)}</div></div></div></button>`;
-  const listHtml = () => `<h1>นับสต็อก</h1>${methodSeg('count', false)}${App.can('count_post') ? Scanner.box('ยิงช่องที่จะนับ') : `<div class="notice">${ic('lock')}<span>สร้างใบนับได้เฉพาะหัวหน้า</span></div>`}<div class="cards">${S.list.map(t => `<a class="card ${id === t.task_id ? 'on' : ''}" href="#/count/${t.task_id}"><div class="row"><b class="mono grow">${esc(t.loc_code)}</b><span class="pill ${t.status === 'COUNTED' ? 'ok' : 'warn'}">${t.status === 'COUNTED' ? 'นับครบ' : 'กำลังนับ'}</span></div><div class="mute small">${t.done}/${t.lines} รายการ · ช่องถูกล็อกจนกว่าจะบันทึกหรือยกเลิก</div></a>`).join('') || empty('count', 'ไม่มีงานนับ')}</div>`;
-  const detail = () => `${top_(S.c.location.loc_code, task().status === 'COUNTED' ? 'นับครบ รออนุมัติ' : task().status === 'POSTED' ? 'บันทึกแล้ว' : 'กำลังนับ', 'back1')}${open() ? Scanner.box('ยิงสินค้าในช่อง') : ''}<div class="cards">${lines().map(card).join('') || empty('box', 'ช่องนี้ว่าง — ยิงสินค้าถ้าพบของ')}</div>${open() ? act(btn('post', 'check', 'บันทึกผลนับ', { dis: task().status !== 'COUNTED' || !App.can('count_post') }), btn('cancel', 'x', 'ยกเลิกใบนับ', { main: false, red: true })) : ''}`;
+  const listHtml = () => `<h1>นับสต็อก</h1>${methodSeg('count', false)}${Scanner.box('ยิงช่องที่จะนับ')}<div class="cards">${S.list.map(t => `<a class="card ${id === t.task_id ? 'on' : ''}" href="#/count/${t.task_id}"><div class="row"><b class="mono grow">${esc(t.loc_code)}</b><span class="pill ${t.status === 'COUNTED' ? 'ok' : 'warn'}">${t.status === 'COUNTED' ? 'นับครบ' : 'กำลังนับ'}</span></div><div class="mute small">${t.done}/${t.lines} รายการ · ช่องถูกล็อกจนกว่าจะบันทึกหรือยกเลิก</div></a>`).join('') || empty('count', 'ไม่มีงานนับ')}</div>`;
+  const detail = () => `${top_(S.c.location.loc_code, task().status === 'COUNTED' ? 'นับครบ รออนุมัติ' : task().status === 'POSTED' ? 'บันทึกแล้ว' : 'กำลังนับ', 'back1')}${open() ? Scanner.box('ยิงสินค้าในช่อง') : ''}<div class="cards">${lines().map(card).join('') || empty('box', 'ช่องนี้ว่าง — ยิงสินค้าถ้าพบของ')}</div>${!open() ? '' : App.can('count_post') ? act(btn('post', 'check', 'บันทึกผลนับ', { dis: task().status !== 'COUNTED' }), btn('cancel', 'x', 'ยกเลิกใบนับ', { main: false, red: true })) : task().status === 'COUNTED' ? `<div class="notice ok">${ic('check')}<span>นับครบแล้ว ส่งให้หัวหน้าตรวจ</span></div>${act(btn('home', 'check', 'กลับหน้างาน'))}` : act(btn('home', 'clock', 'พักไว้ก่อน', { main: false }))}`;
   S.html = () => split(listHtml(), id ? detail() : empty('count', 'ยิงช่อง หรือเลือกใบนับ'), !!id);
   function ask(line, product) {
     const serial = line ? line.is_serial : product.is_serial_tracked, lot = line ? line.is_lot : product.is_lot_tracked;
@@ -2951,8 +3044,9 @@ async function countScreen([id]) {
   }
   S.scan = async code => {
     if (!id) {
-      if (!App.can('count_post')) fail('FORBIDDEN', 'ไม่มีสิทธิ์สร้างใบนับ');
       const x = await Repo.resolve(code, App.ctx, 'location'); if (!x || x.type !== 'location') fail('NOT_FOUND', `ไม่พบช่อง ${code}`);
+      const t = S.list.find(y => eq(y.loc_code, x.location.loc_code)); if (t) { Feedback.tick(); return App.go('#/count/' + t.task_id); }
+      if (!App.can('count_post')) fail('FORBIDDEN', `${x.location.loc_code} ยังไม่มีใบนับ ให้หัวหน้าเปิดใบนับก่อน`);
       const o = await Repo.startCount({ location_id: x.location.location_id }, App.ctx, newKey('CC')); Feedback.ok(`เริ่มนับ ${o.loc}`); return App.go('#/count/' + o.task_id);
     }
     if (!open()) return;
@@ -2962,7 +3056,7 @@ async function countScreen([id]) {
     const v = await Sheet.choose(x.product.sku, hit.map(l => ({ label: l.lot_no && l.lot_no !== 'NO-LOT' ? l.lot_no : 'ไม่ระบุ Lot', sub: l.lpn || 'วางพื้น', icon: 'tag', value: l }))); if (v) ask(v);
   };
   S.act = {
-    line: d => ask(lines().find(l => l.line_no === +d.n)),
+    line: d => ask(lines().find(l => l.line_no === +d.n)), home: () => App.go(App.home()),
     async post() { if (!await Sheet.confirm('บันทึกผลนับ?', '<p>ส่วนต่างจะถูกปรับเข้าสต็อกและปลดล็อกช่อง แก้ทีหลังได้ด้วยการปรับยอด</p>', 'บันทึก', 'check')) return; const o = await Repo.postCount(id, App.ctx, newKey('CC')); Feedback.ok(o.adjustments ? `ปรับ ${o.adjustments} รายการ ที่ ${o.loc}` : `ยอดตรงตามระบบ ${o.loc}`); App.go('#/count'); },
     async cancel() { if (!App.can('count_post')) fail('FORBIDDEN', 'ไม่มีสิทธิ์ยกเลิกใบนับ'); if (!await Sheet.confirm('ยกเลิกใบนับ?', '<p>ช่องจะถูกปลดล็อก และยังไม่ปรับยอด</p>', 'ยกเลิกใบ', 'x', true)) return; await Repo.cancelCount(id, App.ctx, newKey('CC')); Feedback.ok('ยกเลิกแล้ว'); App.go('#/count'); }
   };
@@ -3193,7 +3287,7 @@ async function runSelfTest() {
   await T('R10', 'ย้าย S/N: เครื่องที่จองไว้ถูกสลับ ยอดจองคงเดิม', async t => { await t.R.move({ stock_id: 1, serials: ['S22001A0002', 'S22001A0003'], to_location_id: 102, versions: t.ver() }, OP, 'A'); is([t.stock(1).on_hand_qty, t.stock(1).allocated_qty], [18, 5], 'ต้นทาง'); });
   await T('R11', 'ปรับยอดต้องมีเหตุผล', async t => { await t.no('NO_REASON', () => t.R.adjust({ stock_id: 3, counted_qty: 30, versions: t.ver() }, SUP, 'A')); });
   await T('R11', 'ปรับต่ำกว่ายอดจองถูกปฏิเสธ', async t => { await t.no('OVER_AVAILABLE', () => t.R.adjust({ stock_id: 2, counted_qty: 1, reason_code: 'LOST', versions: t.ver() }, SUP, 'A')); });
-  await T('R11', 'OPERATOR ปรับยอดไม่ได้', async t => { await t.no('FORBIDDEN', () => t.R.adjust({ stock_id: 3, counted_qty: 30, reason_code: 'COUNT', versions: t.ver() }, OP, 'A')); });
+  await T('R11', 'OPERATOR ปรับยอดและเปิดใบไม่ได้', async t => { await t.no('FORBIDDEN', () => t.R.adjust({ stock_id: 3, counted_qty: 30, reason_code: 'COUNT', versions: t.ver() }, OP, 'A')); await t.no('FORBIDDEN', () => t.R.saveMaster('purchase_order', { po_no: 'OP-1', supplier_id: 1, ordered_at: '2026-12-01 09:00', ordered_by: 12, lines: [{ product_id: 1002, uom_code: 'ROLL', ordered_qty: 1 }] }, OP, 'B')); await t.no('FORBIDDEN', () => t.R.saveMaster('issue_order', { order_type: 'WITHDRAW', issue_no: 'OP-1', required_at: '2026-12-10 10:00', lines: [{ product_id: 1002, uom_code: 'ROLL', required_qty: 1 }] }, OP, 'C')); });
   await T('R11', 'ปรับลด: qty_base ติดลบใน ledger', async t => { await t.R.adjust({ stock_id: 3, counted_qty: 37, reason_code: 'DAMAGE', versions: t.ver() }, SUP, 'A'); const x = t.db().inventory_transaction.slice(-1)[0]; is([x.qty_base, x.reason_code, t.stock(3).on_hand_qty], [-3, 'DAMAGE', 37], 'ผล'); });
   await T('R11', 'S/N หายแล้วพบใหม่ กลับเข้าสต็อกได้', async t => { const f = (k, d) => t.R.adjust({ stock_id: 1, reason_code: 'LOST', versions: t.ver(), ...d }, SUP, k); await f('A', { remove_serials: ['S22001A0003'] }); const s = t.db().serial[2]; is([s.status, s.stock_id, s.issue_order_id], ['ISSUED', null, null], 'ปรับออก'); await f('B', { add_serials: ['S22001A0003'] }); is(t.stock(1).on_hand_qty, 20, 'กลับเข้า'); await t.no('DUP_SERIAL', () => f('C', { add_serials: ['S22001A0001'] })); });
   await T('R12', 'ย้ายทั้งพาเลท: พาเลทและทุกแถวไปด้วยกัน', async t => { await t.R.movePallet({ pallet_id: 5002, to_location_id: 102, versions: t.ver() }, OP, 'A'); const p = t.db().pallet[1]; is([p.location_id, p.parent_pallet_id, t.stock(4).location_id, t.stock(4).stock_id], [102, null, 102, 4], 'พาเลท'); });
@@ -3203,19 +3297,19 @@ async function runSelfTest() {
   await T('R13', 'location / สินค้า / ผู้ใช้ ที่ปิดอยู่ ใช้ไม่ได้', async t => { const off = (tb, k, v) => { const d = t.db(); d[tb].find(r => r[k] === v).is_active = 0; t.store.save(d); }; off('location', 'location_id', 102); await t.no('INACTIVE', () => t.R.move({ stock_id: 3, qty: 1, to_location_id: 102, versions: t.ver() }, OP, 'A')); off('product', 'product_id', 1002); await t.no('INACTIVE', () => t.R.move({ stock_id: 3, qty: 1, to_location_id: 103, versions: t.ver() }, OP, 'B')); off('app_user', 'user_id', 12); await t.no('INACTIVE', () => t.R.allocate({ issue_order_id: 10, versions: t.ver() }, OP, 'C')); });
   await T('R13', 'ยังมีสต็อก ปิดใช้งานไม่ได้', async t => { const l = t.db().location[0]; await t.no('IN_USE', () => t.R.saveMaster('location', { ...l, is_active: 0 }, SUP, 'A')); });
   await T('UK', 'รหัสซ้ำและบาร์โค้ดซ้ำถูกปฏิเสธ', async t => { await t.no('DUPLICATE', () => t.R.saveMaster('location', { loc_code: 'a-01-02', storage_mode: 'RACK' }, SUP, 'A')); await t.no('DUPLICATE', () => t.R.saveMaster('product', { sku: 'NEW', product_name: 'n', base_uom: 'EA', barcode: '15711783000008' }, SUP, 'B')); await t.R.saveMaster('location', { loc_code: 'A-01-02', storage_mode: 'RACK' }, { user_id: 15, wh_id: 2 }, 'C'); await t.no('FORBIDDEN', () => t.R.saveMaster('location', { loc_code: 'Z-9', storage_mode: 'RACK' }, OP, 'D')); });
-  await T('UK', 'PO ใช้เลขที่และวันที่ตามใบจริง และวันที่ห้ามว่าง', async t => { const L = [{ product_id: 1003, uom_code: 'CTN', ordered_qty: 1 }]; await t.no('REQUIRED', () => t.R.saveMaster('purchase_order', { po_no: 'SUP-889/2569', supplier_id: 1, lines: L, ordered_by: 12 }, OP, 'A')); await t.R.saveMaster('purchase_order', { po_no: 'SUP-889/2569', supplier_id: 1, ordered_at: '2026-11-28T14:30', ordered_by: 12, lines: L }, OP, 'B'); const p = t.db().purchase_order.slice(-1)[0]; is([p.po_no, p.ordered_at, p.po_status], ['SUP-889/2569', '2026-11-28 14:30:00', 'OPEN'], 'PO'); });
-  await T('UK', 'PO เก็บผู้สั่ง และผู้สั่งต้องเป็นผู้ใช้ที่ยังใช้งาน', async t => { const L = [{ product_id: 1003, uom_code: 'CTN', ordered_qty: 1 }], P = x => t.R.saveMaster('purchase_order', { po_no: 'SUP-1', supplier_id: 1, ordered_at: '2026-11-28 14:30', lines: L, ...x }, OP, 'K' + JSON.stringify(x)); await t.no('REQUIRED', () => P({})); const d = t.db(); d.app_user.find(u => u.user_id === 15).is_active = 0; t.store.save(d); await t.no('INACTIVE', () => P({ ordered_by: 15 })); await P({ ordered_by: 12 }); is(t.db().purchase_order.slice(-1)[0].ordered_by, 12, 'ผู้สั่ง'); is((await t.R.report('po', {}, OP)).rows.find(x => x.no === 'SUP-1').by, 'สมชาย ใจดี', 'รายงาน'); });
-  await T('R9', 'หยิบบางส่วนจากพาเลท: พาเลทอยู่ที่เดิม ยอดที่เหลือบนพาเลทถูกต้อง', async t => { await t.R.saveMaster('issue_order', { order_type: 'WITHDRAW', issue_no: 'WD-X', required_at: '2026-12-10 10:00', lines: [{ product_id: 1003, uom_code: 'CTN', required_qty: 1 }] }, OP, 'A'); const o = t.db().issue_order.slice(-1)[0].issue_order_id; await t.R.allocate({ issue_order_id: o, versions: t.ver() }, OP, 'B'); const a = t.db().issue_allocation.slice(-1)[0]; is([a.stock_id, a.alloc_qty_base], [4, 24], 'จองจากพาเลท'); await t.R.pick({ alloc_id: a.alloc_id, qty_base: 24, versions: t.ver() }, OP, 'C'); const p = t.db().pallet[1]; is([t.stock(4).on_hand_qty, t.stock(4).pallet_id, p.status, p.location_id], [24, 5002, 'ACTIVE', 101], 'พาเลทเหลือ 24'); });
-  await T('UK', 'แก้ PO / ใบเบิก ได้เฉพาะ OPEN', async t => { await t.no('DOC_STATUS', () => t.R.saveMaster('purchase_order', { ...t.db().purchase_order[2], lines: [{ product_id: 1002, uom_code: 'ROLL', ordered_qty: 1 }] }, OP, 'A')); await t.no('DOC_STATUS', () => t.R.cancelDoc('issue_order', 9, OP, 'B')); });
+  await T('UK', 'PO ใช้เลขที่และวันที่ตามใบจริง และวันที่ห้ามว่าง', async t => { const L = [{ product_id: 1003, uom_code: 'CTN', ordered_qty: 1 }]; await t.no('REQUIRED', () => t.R.saveMaster('purchase_order', { po_no: 'SUP-889/2569', supplier_id: 1, lines: L, ordered_by: 12 }, SUP, 'A')); await t.R.saveMaster('purchase_order', { po_no: 'SUP-889/2569', supplier_id: 1, ordered_at: '2026-11-28T14:30', ordered_by: 12, lines: L }, SUP, 'B'); const p = t.db().purchase_order.slice(-1)[0]; is([p.po_no, p.ordered_at, p.po_status], ['SUP-889/2569', '2026-11-28 14:30:00', 'OPEN'], 'PO'); });
+  await T('UK', 'PO เก็บผู้สั่ง และผู้สั่งต้องเป็นผู้ใช้ที่ยังใช้งาน', async t => { const L = [{ product_id: 1003, uom_code: 'CTN', ordered_qty: 1 }], P = x => t.R.saveMaster('purchase_order', { po_no: 'SUP-1', supplier_id: 1, ordered_at: '2026-11-28 14:30', lines: L, ...x }, ADM, 'K' + JSON.stringify(x)); await t.no('REQUIRED', () => P({})); const d = t.db(); d.app_user.find(u => u.user_id === 15).is_active = 0; t.store.save(d); await t.no('INACTIVE', () => P({ ordered_by: 15 })); await P({ ordered_by: 12 }); is(t.db().purchase_order.slice(-1)[0].ordered_by, 12, 'ผู้สั่ง'); is((await t.R.report('po', {}, OP)).rows.find(x => x.no === 'SUP-1').by, 'สมชาย ใจดี', 'รายงาน'); });
+  await T('R9', 'หยิบบางส่วนจากพาเลท: พาเลทอยู่ที่เดิม ยอดที่เหลือบนพาเลทถูกต้อง', async t => { await t.R.saveMaster('issue_order', { order_type: 'WITHDRAW', issue_no: 'WD-X', required_at: '2026-12-10 10:00', lines: [{ product_id: 1003, uom_code: 'CTN', required_qty: 1 }] }, SUP, 'A'); const o = t.db().issue_order.slice(-1)[0].issue_order_id; await t.R.allocate({ issue_order_id: o, versions: t.ver() }, OP, 'B'); const a = t.db().issue_allocation.slice(-1)[0]; is([a.stock_id, a.alloc_qty_base], [4, 24], 'จองจากพาเลท'); await t.R.pick({ alloc_id: a.alloc_id, qty_base: 24, versions: t.ver() }, OP, 'C'); const p = t.db().pallet[1]; is([t.stock(4).on_hand_qty, t.stock(4).pallet_id, p.status, p.location_id], [24, 5002, 'ACTIVE', 101], 'พาเลทเหลือ 24'); });
+  await T('UK', 'แก้ PO / ใบเบิก ได้เฉพาะ OPEN', async t => { await t.no('DOC_STATUS', () => t.R.saveMaster('purchase_order', { ...t.db().purchase_order[2], lines: [{ product_id: 1002, uom_code: 'ROLL', ordered_qty: 1 }] }, SUP, 'A')); await t.no('DOC_STATUS', () => t.R.cancelDoc('issue_order', 9, SUP, 'B')); });
   await T('UK', 'บาร์โค้ดชน SKU ของสินค้าอื่นถูกปฏิเสธ', async t => { await t.no('DUPLICATE', () => t.R.saveMaster('product', { sku: 'N1', product_name: 'n', base_uom: 'EA', barcode: 'sku-lbl-100' }, SUP, 'A')); });
   await T('R6', 'หน่วยแปลงของสินค้า S/N ต้องเป็นจำนวนเต็ม', async t => { await t.no('BAD_QTY', () => t.R.saveMaster('product', { sku: 'N1', product_name: 'n', base_uom: 'EA', is_serial_tracked: 1, uoms: [{ uom_code: 'HALF', qty_per_base: .5 }] }, SUP, 'A')); });
-  await T('R7', 'PO มีสินค้าเดียวกัน 2 บรรทัด รับลงบรรทัดที่เลือก', async t => { const p = await t.R.saveMaster('purchase_order', { po_no: 'PO-X', supplier_id: 1, ordered_at: '2026-11-28 14:30', ordered_by: 12, lines: [{ product_id: 1003, uom_code: 'EA', ordered_qty: 5 }, { product_id: 1003, uom_code: 'CTN', ordered_qty: 1 }] }, OP, 'A'); const a = (n, u, q, k) => t.R.addReceiptLine({ po_id: p.id, po_line_no: n, product_id: 1003, uom_code: u, qty: q, location_id: 102 }, OP, k); await a(2, 'EA', 5, 'B'); is(t.db().goods_receipt_line.slice(-1)[0].po_line_no, 2, 'บรรทัด'); await t.no('OVER_PO', () => a(1, 'CTN', 1, 'C')); });
+  await T('R7', 'PO มีสินค้าเดียวกัน 2 บรรทัด รับลงบรรทัดที่เลือก', async t => { const p = await t.R.saveMaster('purchase_order', { po_no: 'PO-X', supplier_id: 1, ordered_at: '2026-11-28 14:30', ordered_by: 12, lines: [{ product_id: 1003, uom_code: 'EA', ordered_qty: 5 }, { product_id: 1003, uom_code: 'CTN', ordered_qty: 1 }] }, SUP, 'A'); const a = (n, u, q, k) => t.R.addReceiptLine({ po_id: p.id, po_line_no: n, product_id: 1003, uom_code: u, qty: q, location_id: 102 }, OP, k); await a(2, 'EA', 5, 'B'); is(t.db().goods_receipt_line.slice(-1)[0].po_line_no, 2, 'บรรทัด'); await t.no('OVER_PO', () => a(1, 'CTN', 1, 'C')); });
   await T('R10', 'ป้าย location / LPN ใช้เป็น S/N ไม่ได้', async t => { for (const s of ['A-01-02', 'LPN0000001', '8850000001002']) await t.no('NOT_SERIAL', () => t.R.addReceiptLine({ po_id: 4, product_id: 1001, serials: [s], location_id: 102 }, OP, 'A')); await t.no('NOT_SERIAL', () => t.R.adjust({ stock_id: 1, add_serials: ['F-01'], reason_code: 'COUNT', versions: t.ver() }, SUP, 'B')); });
-  await T('FK', 'แก้ใบเบิกที่เคยปลดจอง ไม่เหลือการจองชี้บรรทัดที่หาย', async t => { await t.R.pick({ alloc_id: 2, qty_base: 0, release_rest: true, versions: t.ver() }, OP, 'A'); is(t.db().issue_order.find(o => o.issue_order_id === 8).issue_status, 'OPEN', 'กลับเป็น OPEN'); await t.R.saveMaster('issue_order', { ...t.db().issue_order.find(o => o.issue_order_id === 8), lines: [{ product_id: 1003, uom_code: 'EA', required_qty: 1 }] }, OP, 'B'); is(t.db().issue_allocation.some(a => a.issue_order_id === 8), false, 'การจองค้าง'); });
+  await T('FK', 'แก้ใบเบิกที่เคยปลดจอง ไม่เหลือการจองชี้บรรทัดที่หาย', async t => { await t.R.pick({ alloc_id: 2, qty_base: 0, release_rest: true, versions: t.ver() }, OP, 'A'); is(t.db().issue_order.find(o => o.issue_order_id === 8).issue_status, 'OPEN', 'กลับเป็น OPEN'); await t.R.saveMaster('issue_order', { ...t.db().issue_order.find(o => o.issue_order_id === 8), lines: [{ product_id: 1003, uom_code: 'EA', required_qty: 1 }] }, SUP, 'B'); is(t.db().issue_allocation.some(a => a.issue_order_id === 8), false, 'การจองค้าง'); });
   await T('R7', 'ร่างของคนอื่น: พนักงานทิ้งไม่ได้ หัวหน้าทิ้งได้', async t => { await t.recv([{ ...LBL, qty: 50 }]); const d = await t.R.getPO(4, SUP); is(d.others.length, 1, 'เห็นร่าง'); await t.R.saveMaster('app_user', { username: 'op2', full_name: 'x', role: 'OPERATOR', pin: '2468' }, ADM, 'U'); const u2 = { user_id: t.db().app_user.slice(-1)[0].user_id, wh_id: 1 }; await t.no('FORBIDDEN', () => t.R.cancelReceipt(d.others[0].gr_id, u2, 'A')); await t.R.cancelReceipt(d.others[0].gr_id, SUP, 'B'); is((await t.R.getPO(4, SUP)).lines[1].remain_base, 50, 'ยอดค้างรับกลับมา'); });
   await T('เริ่มต้น', 'ล้างข้อมูล แล้วตั้งคลังและผู้ใช้แรก', async t => { await t.R.clear(); is((await t.R.session()).user, undefined, 'ว่าง'); await t.no('REQUIRED', () => t.R.setup({ wh_code: 'W', wh_name: '', username: 'a', full_name: 'b', pin: '1234' }, 'A')); await t.R.setup({ wh_code: 'W', wh_name: 'คลัง', username: 'a', full_name: 'b', pin: '1234' }, 'B'); const s = await t.R.session(); is([s.wh.wh_name, s.user.role], ['คลัง', 'ADMIN'], 'ค่าเริ่มต้น'); await t.no('SETUP_DONE', () => t.R.setup({ wh_code: 'W2', wh_name: 'x', username: 'c', full_name: 'd' }, 'C')); });
   await T('R7', 'ปิดยอด PO: ได้เฉพาะ PARTIAL ที่ไม่มีใบร่าง และรับเพิ่มไม่ได้', async t => { await t.no('DOC_STATUS', () => t.R.closePO(4, SUP, 'A')); await t.R.addReceiptLine({ po_id: 3, ...LBL, qty: 1, location_id: 102 }, OP, 'B'); await t.no('DOC_STATUS', () => t.R.closePO(3, SUP, 'C')); await t.R.cancelReceipt(t.db().goods_receipt.slice(-1)[0].gr_id, OP, 'D'); await t.R.closePO(3, SUP, 'E'); is([t.db().purchase_order[2].po_status, t.db().po_line.find(l => l.po_id === 3).received_qty], ['CLOSED', 180], 'ผล'); await t.no('PO_CLOSED', () => t.R.addReceiptLine({ po_id: 3, ...LBL, qty: 1, location_id: 102 }, OP, 'F')); });
-  await T('R9', 'ยกเลิกจอง: คืนยอดและ S/N ใบกลับเป็น OPEN แล้วยกเลิกใบได้', async t => { const v = t.ver(); await t.R.release({ issue_order_id: 9, versions: v }, SUP, 'A'); is([t.stock(1).on_hand_qty, t.stock(1).allocated_qty, t.db().serial.filter(s => s.status === 'ALLOCATED').length, t.db().issue_order.find(o => o.issue_order_id === 9).issue_status], [20, 0, 0, 'OPEN'], 'ผล'); await t.no('ISSUE_STATUS', () => t.R.release({ issue_order_id: 9, versions: t.ver() }, SUP, 'B')); await t.no('VERSION', () => t.R.allocate({ issue_order_id: 9, versions: v }, OP, 'C')); await t.R.cancelDoc('issue_order', 9, OP, 'D'); });
+  await T('R9', 'ยกเลิกจอง: คืนยอดและ S/N ใบกลับเป็น OPEN แล้วยกเลิกใบได้', async t => { const v = t.ver(); await t.R.release({ issue_order_id: 9, versions: v }, SUP, 'A'); is([t.stock(1).on_hand_qty, t.stock(1).allocated_qty, t.db().serial.filter(s => s.status === 'ALLOCATED').length, t.db().issue_order.find(o => o.issue_order_id === 9).issue_status], [20, 0, 0, 'OPEN'], 'ผล'); await t.no('ISSUE_STATUS', () => t.R.release({ issue_order_id: 9, versions: t.ver() }, SUP, 'B')); await t.no('VERSION', () => t.R.allocate({ issue_order_id: 9, versions: v }, OP, 'C')); await t.R.cancelDoc('issue_order', 9, SUP, 'D'); });
   await T('R9', 'ยกเลิกจองหลังหยิบบางส่วน: ของที่หยิบแล้วคงอยู่ รอส่งออก', async t => { await t.R.pick({ alloc_id: 3, serials: ['S22001A0002', 'S22001A0003'], versions: t.ver() }, OP, 'A'); const r = await t.R.release({ issue_order_id: 9, versions: t.ver() }, SUP, 'B'); is([r.issue_status, t.stock(1).on_hand_qty, t.stock(1).allocated_qty, t.db().issue_line.find(l => l.issue_order_id === 9).picked_qty], ['PICKED', 18, 0, 2], 'ผล'); });
   const BOX_AT = (t, loc, pal) => t.db().inventory.find(i => i.product_id === 1003 && i.location_id === loc && (pal === undefined || i.pallet_id === pal)) || {};
   await T('Putaway', 'รับเข้าจุดพัก แล้วขึ้นรายการรอเก็บ เก็บแล้วหายไป', async t => { is((await t.R.suggestLocation(1003, OP)).loc_code, 'RCV-01', 'จุดพัก'); const { post } = await t.recv([{ ...BOX, qty: 2, location_id: 401, lpn: 'LPN-N1' }]); await post(); const u = await t.R.units({}, OP); is(u.pallets.map(x => x.pallet.lpn), ['LPN-N1'], 'รอเก็บ'); const v = await t.R.palletView(u.pallets[0].pallet.pallet_id, OP); await t.R.movePallet({ pallet_id: v.pallet.pallet_id, to_location_id: 511, versions: v.versions }, OP, 'A'); is((await t.R.units({}, OP)).rows.length, 0, 'เก็บแล้ว'); });
@@ -3317,7 +3411,7 @@ async function runSelfTest() {
     const d = t.db(); const s = d.serial.filter(x => x.stock_id === 1 && x.status === 'ALLOCATED').map(x => x.serial_no); const al = d.issue_allocation.find(x => x.issue_order_id === 11 && x.alloc_status === 'OPEN');
     await t.R.pick({ alloc_id: al.alloc_id, serials: s.slice(0, al.alloc_qty_base - al.picked_qty_base), versions: t.ver() }, OP, 'C'); const r = await t.R.ship({ issue_order_id: 11, backorder: true }, OP, 'D');
     is([r.backorder, t.db().issue_line.filter(l => l.issue_order_id === t.db().issue_order.slice(-1)[0].issue_order_id).map(l => l.required_qty)], ['WD-2026-0011-B1', [5]], 'ค้างส่ง 5'); });
-  await T('Out', 'หยิบรวมหลายใบจากแถวเดียวกัน แบ่งให้ใบที่ต้องส่งก่อน', async t => { await t.R.saveMaster('issue_order', { order_type: 'WITHDRAW', issue_no: 'WD-W1', required_at: '2026-12-09 10:00', lines: [{ product_id: 1002, uom_code: 'ROLL', required_qty: 3 }] }, OP, 'A');
+  await T('Out', 'หยิบรวมหลายใบจากแถวเดียวกัน แบ่งให้ใบที่ต้องส่งก่อน', async t => { await t.R.saveMaster('issue_order', { order_type: 'WITHDRAW', issue_no: 'WD-W1', required_at: '2026-12-09 10:00', lines: [{ product_id: 1002, uom_code: 'ROLL', required_qty: 3 }] }, SUP, 'A');
     const w1 = t.db().issue_order.slice(-1)[0].issue_order_id; await t.R.allocate({ issue_order_id: w1, versions: t.ver() }, OP, 'B'); const w = await t.R.getWave([8, w1], OP); const task = w.tasks.find(x => x.stock.stock_id === 2);
     is([task.remain, task.parts.map(x => x.issue_no)], [5, ['WD-2026-0008', 'WD-W1']], 'รวม'); const r = await t.R.pickMany({ alloc_ids: task.parts.map(x => x.alloc_id), qty_base: 4, versions: w.versions }, OP, 'C');
     is(r.parts.map(x => x.picked), [2, 2], 'แบ่ง'); is(t.db().issue_order.find(o => o.issue_order_id === 8).issue_status, 'PICKED', 'ใบแรกครบ'); });
@@ -3339,6 +3433,21 @@ async function runSelfTest() {
     const p = await t.R.postCount(s.task_id, SUP, 'H'), x = t.db().inventory_transaction.slice(-1)[0];
     is([t.stock(3).on_hand_qty, x.qty_base, x.reason_code, x.ref_doc_type, t.db().count_task[0].status, p.adjustments], [37, -3, 'COUNT', 'CC', 'POSTED', 1], 'ผลนับ');
     await t.R.move({ stock_id: 3, qty: 1, to_location_id: 102, versions: t.ver() }, OP, 'I');
+  });
+  await T('Home', 'งานของฉัน: พนักงานเห็นงานหน้างาน หัวหน้าเห็นเรื่องรอตัดสินใจ', async t => {
+    const op = await t.R.work(OP), sup = await t.R.work(SUP), at = w => w.mine.map(x => x.href);
+    is([at(op).includes('#/receive/4'), at(op).includes('#/receive/2'), at(op).includes('#/issue/7'), op.mine[0].late, op.boss.length], [true, false, true, true, 0], 'พนักงาน');
+    is([sup.boss.some(x => x.k === 'late' && x.href === '#/issue/7'), sup.boss.some(x => x.k === 'po' && x.href === '#/receive/3')], [true, true], 'หัวหน้า');
+    const s = await t.R.startCount({ location_id: 201 }, SUP, 'A'), c = '#/count/' + s.task_id;
+    is([at(await t.R.work(OP)).includes(c), (await t.R.whereTo('OPEN-01', OP)).href], [true, c], 'งานนับ');
+    await t.R.saveCount({ task_id: s.task_id, line_no: 1, counted_qty: 37 }, OP, 'B');
+    const a = (await t.R.work(SUP)).boss.find(x => x.href === c);
+    is([at(await t.R.work(OP)).includes(c), a && a.k, a && a.late], [false, 'approve', true], 'ส่งหัวหน้า');
+  });
+  await T('Home', 'ยิงอะไรก็ได้จากหน้าแรก พาไปหน้าที่ถูก', async t => {
+    const go = async c => (await t.R.whereTo(c, OP)).href;
+    is([await go('po-2026-0004'), await go('WD-2026-0008'), await go('LPN0000001'), await go('A-01-02'), await go('5711783000001')], ['#/receive/4', '#/issue/8', '#/stock/t/5001', '#/stock/l/101', '#/stock/p/1001'], 'ปลายทาง');
+    await t.no('NOT_FOUND', () => t.R.whereTo('PO-2026-0001', OP)); await t.no('NOT_FOUND', () => t.R.whereTo('ZZZ-999', OP));
   });
   await T('Count', 'ยกเลิกใบนับปลดล็อกโดยไม่ปรับยอด และนับเท่าเดิมไม่เขียน ledger', async t => {
     const s = await t.R.startCount({ location_id: 201 }, SUP, 'A'); await t.R.cancelCount(s.task_id, SUP, 'B');
@@ -3475,9 +3584,9 @@ async function loginScreen() {
   const s = await Repo.session(), S = { u: null, pin: '' };
   const pad = () => `<div class="pin"><div class="pin-top"><button class="ico" data-act="who" aria-label="เปลี่ยนคน">${ic('back')}</button><div class="grow"><b class="cut">${esc(S.u.full_name)}</b><div class="pin-dots" aria-label="PIN ${S.pin.length} หลัก">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < S.pin.length ? 'on' : ''}"></i>`).join('')}</div></div></div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn" data-act="n" data-n="${n}">${n}</button>`).join('')}<button class="btn" data-act="del" aria-label="ลบ">${ic('back')}</button><button class="btn" data-act="n" data-n="0">0</button><button class="btn main" data-act="go" aria-label="เข้าระบบ">${ic('check')}</button></div></div>`;
   S.html = () => S.u ? pad() : `<div class="pane" style="max-width:480px"><h1>เข้าระบบ</h1><div class="cards">${s.users.map(u => `<button class="card" data-act="u" data-id="${u.user_id}"><div class="row">${ic('user')}<div class="grow"><b>${esc(u.full_name)}</b><div class="mute small">${esc(u.role)}${u.role === 'ADMIN' ? ' · ไม่ต้องใส่ PIN' : ''}</div></div>${ic('next')}</div></button>`).join('')}</div></div>`;
-  S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); if (u.role === 'ADMIN') { await Repo.login(u.user_id, ''); Feedback.ok('สวัสดี ' + u.full_name); return App.enter(location.hash.startsWith('#/') ? location.hash : '#/receive'); } S.u = u; S.pin = ''; App.render(); }, who: () => { S.u = null; App.render(); },
+  S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); if (u.role === 'ADMIN') { await Repo.login(u.user_id, ''); Feedback.ok('สวัสดี ' + u.full_name); return App.enter(homeOf(u.role)); } S.u = u; S.pin = ''; App.render(); }, who: () => { S.u = null; App.render(); },
     n: d => { if (S.pin.length < 6) S.pin += d.n; App.render(false); }, del: () => { S.pin = S.pin.slice(0, -1); App.render(false); },
-    async go() { try { await Repo.login(S.u.user_id, S.pin); } catch (e) { S.pin = ''; App.render(false); throw e; } Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(location.hash.startsWith('#/') ? location.hash : '#/receive'); } };
+    async go() { try { await Repo.login(S.u.user_id, S.pin); } catch (e) { S.pin = ''; App.render(false); throw e; } Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(homeOf(S.u.role)); } };
   return S;
 }
 async function settingsScreen() {
@@ -3648,7 +3757,7 @@ async function rfidScreen([mode, from, doc]) {
 }
 
 /* ===================================================================== */
-const ROUTES = { settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
+const ROUTES = { work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
 /* Chrome บน MC3390R ไม่รู้จัก dvh และ 100vh รวมพื้นที่ใต้แถบปุ่มระบบ ทำให้เมนูล่างถูกบัง */
 function fitScreen() {
   try {
