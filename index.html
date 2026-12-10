@@ -325,7 +325,7 @@ const fail = (code, msg) => { throw new RepoError(code, msg); };
    ===================================================================== */
 const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'product_uom', 'lot', 'serial', 'inventory',
   'supplier', 'purchase_order', 'po_line', 'goods_receipt', 'goods_receipt_line', 'customer', 'issue_order', 'issue_line',
-  'issue_allocation', 'inventory_transaction', 'barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line'];
+  'issue_allocation', 'inventory_transaction', 'barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line', 'epc_map', 'pack_epc'];
 /** ตารางที่เพิ่มจาก rev.2 ต้องเพิ่มใน SQL Server ด้วย
     barcode_log: บันทึกทุกครั้งที่ผูก/เพิ่ม/แก้/ลบบาร์โค้ดของหน่วยสินค้า (ใครทำ เมื่อไร ค่าเดิม ค่าใหม่ ทำจากเอกสารไหน)
       log_id INT PK, product_id INT FK -> product, uom_code VARCHAR(10), old_barcode VARCHAR(40) NULL, new_barcode VARCHAR(40) NULL,
@@ -353,6 +353,8 @@ const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'produ
     ship_package: กล่อง/หีบห่อของใบงานตอนแพ็ค (ชั่งน้ำหนักจริง พิมพ์ป้ายกล่อง 1/N) แก้ได้จนกว่าจะส่งออก
       pkg_id PK, issue_order_id FK -> issue_order, pkg_no VARCHAR(40) UK, weight_kg DECIMAL NULL, note NVARCHAR(100) NULL, created_at, created_by FK -> app_user,
       status CHECK IN ('OPEN','CLOSED') (OPEN = กำลังใส่ของ), closed_at DATETIME2 NULL, closed_by FK NULL; กล่องเดิมก่อนมีรายการของถือว่า CLOSED
+    epc_map: แท็ก UHF ที่ "สอน" ระบบว่าเป็นสินค้าอะไร (แท็กที่ไม่ได้เข้ารหัส GTIN) wh_id FK, epc VARCHAR(64) UK ต่อคลัง, product_id FK, lot_id FK NULL, qty_each DECIMAL > 0 (ชิ้นต่อแท็ก), created_at, created_by
+    pack_epc: แท็กที่กวาดลงกล่องตอนแพ็ค (กันกวาดซ้ำ) pkg_id FK, issue_order_id FK, epc, product_id FK, qty_base DECIMAL
     ship_package_line: ของในกล่อง (ยิงลงกล่องตอนแพ็ค) ไม่กระทบสต็อก (ตัดไปตอนหยิบแล้ว) ลงได้ไม่เกินที่หยิบต่อสินค้า/lot ตาม ledger PICK ของใบนั้น
       pl_id PK, pkg_id FK -> ship_package, issue_order_id FK -> issue_order, product_id FK, lot_id FK, serial_id FK NULL (S/N ลงได้กล่องเดียว qty 1),
       qty_base DECIMAL > 0, packed_at DATETIME2, packed_by FK -> app_user
@@ -370,7 +372,7 @@ const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'produ
       owner_id PK, owner_code VARCHAR(20) UK, owner_name NVARCHAR(200), contact NVARCHAR(255) NULL, is_active BIT
       PO / ใบงาน 1 ใบต้องเป็นสินค้าของเจ้าของเดียวกันทั้งใบ, สินค้าที่มีความเคลื่อนไหวแล้วเปลี่ยนเจ้าของไม่ได้, ปิดเจ้าของที่ยังมีสต็อกไม่ได้
     คอลัมน์ที่เพิ่มในตารางเดิม: ดู COL_DEFAULTS */
-const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line'];
+const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line', 'epc_map', 'pack_epc'];
 /** ค่าเริ่มต้นของคอลัมน์ที่เพิ่มจาก rev.2 ใช้เติมให้ข้อมูลเก่า (ไม่ล้างข้อมูลเดิม) */
 const COL_DEFAULTS = {
   app_user: { pin_hash: () => pinHash('1234'), all_wh: 0, pin_fail: 0, pin_lock_until: null },   // all_wh BIT, pin_fail INT, pin_lock_until DATETIME2 NULL
@@ -411,7 +413,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.19';
+const APP_VER = '2026.12.10.20';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -487,7 +489,7 @@ const UNIQUE = {
   inventory_transaction: [['txn_id'], ['idempotency_key']], barcode_log: [['log_id']],
   product_barcode: [['barcode_id'], ['barcode']], product_location: [['pl_id'], ['product_id', 'location_id']], count_task: [['task_id']],
   count_line: [['task_id', 'line_no']], label_job: [['job_id']], app_setting: [['key']],
-  rfid_tag: [['tag_id'], ['epc']], user_warehouse: [['user_id', 'wh_id']], adjust_request: [['req_id']], ship_package: [['pkg_id'], ['pkg_no']], ship_package_line: [['pl_id']], dock_appointment: [['appt_id']], attachment: [['att_id'], ['file_key']], owner: [['owner_id'], ['owner_code']]
+  rfid_tag: [['tag_id'], ['epc']], epc_map: [['map_id'], ['wh_id', 'epc']], pack_epc: [['pe_id'], ['issue_order_id', 'epc']], user_warehouse: [['user_id', 'wh_id']], adjust_request: [['req_id']], ship_package: [['pkg_id'], ['pkg_no']], ship_package_line: [['pl_id']], dock_appointment: [['appt_id']], attachment: [['att_id'], ['file_key']], owner: [['owner_id'], ['owner_code']]
 };
 
 /** นิยามฟอร์มข้อมูลหลัก ใช้ทั้งตรวจใน Repo และสร้างฟอร์มใน UI */
@@ -1134,6 +1136,12 @@ function createRepo(store) {
     const l = get(db, 'location', 'location_id', p.location_id); return !!(l && l.wh_id === ctx.wh_id);
   }
   /** SGTIN ไม่มีเลขตรวจสอบในแท็ก จึงเทียบ 13 หลักแรกของ GTIN-14 (บาร์โค้ดในข้อมูลหลักที่เลขตรวจสอบผิดก็ยังจับคู่ได้) */
+  /** แท็กนี้คือสินค้าอะไร: ที่สอนไว้ก่อน ไม่งั้นดู GTIN ในแท็ก (SGTIN) */
+  function epcProduct(db, ctx, epc) {
+    const m = (db.epc_map || []).find(x => x.wh_id === ctx.wh_id && x.epc === epc);
+    if (m) { const p = get(db, 'product', 'product_id', m.product_id); return p ? { p, qty: m.qty_each, lot_id: m.lot_id, taught: true } : null; }
+    const p = productByGtin(db, sgtinGtin(epc)); return p ? { p, qty: 1, lot_id: null, taught: false } : null;
+  }
   function productByGtin(db, gtin) {
     const k = gtin ? gtin.slice(0, 13) : '', body = c => /^\d{8,14}$/.test(String(c || '')) ? String(c).padStart(14, '0').slice(0, 13) : '';
     if (!k) return null; const p = db.product.find(x => body(x.barcode) === k); if (p) return p;
@@ -1555,6 +1563,49 @@ function createRepo(store) {
         }
         packSync(db, o);
         return { pkg_no: b.pkg_no, sku: p.sku, qty: q, left: sum(pickedLots(db, o).filter(x => x.product_id === p.product_id), x => x.picked - x.packed), issue_status: o.issue_status };
+      });
+    },
+    /** อ่านแท็ก: แท็กที่รู้ว่าเป็นสินค้าอะไร (สอนไว้ หรือ GTIN ในแท็ก) กับที่ยังไม่รู้ (ให้ผู้ใช้สอน) */
+    async epcQuery(epcs, ctx) {
+      const db = read(); begin(db, ctx, 'receive'); const known = [], unknown = [];
+      for (const raw of epcs || []) { const epc = normEpcOrNull(raw); if (!epc || known.some(k => k.epc === epc) || unknown.includes(epc)) continue; const e = epcProduct(db, ctx, epc); if (e) known.push({ epc, product_id: e.p.product_id, sku: e.p.sku, name: e.p.product_name, qty: e.qty, lot_id: e.lot_id, taught: e.taught }); else unknown.push(epc); }
+      return { known, unknown };
+    },
+    /** สอนระบบว่าแท็กเหล่านี้เป็นสินค้า/lot อะไร (ผูกทีละหลายอันได้) แท็กที่เคยสอนแล้วแก้ทับได้ */
+    async learnEpc(d, ctx, key) {
+      return tx(key, db => {
+        const { user } = begin(db, ctx, 'label'), p = productOf(db, d.product_id), q = d.qty_each == null || d.qty_each === '' ? 1 : qtyOf(d.qty_each); if (!(q > 0)) fail('BAD_QTY', 'จำนวนต่อแท็กต้องมากกว่า 0');
+        if (p.is_serial_tracked && q !== 1) fail('BAD_QTY', 'สินค้าคุม S/N แท็กละ 1 ชิ้น');
+        const lot = d.lot_id ? need(db, 'lot', 'lot_id', Number(d.lot_id), 'lot') : null; if (lot && lot.product_id !== p.product_id) fail('BAD_VALUE', 'lot ไม่ใช่ของสินค้านี้');
+        let n = 0; for (const raw of d.epcs || []) {
+          const epc = normEpc(raw); if (db.rfid_tag.some(t => t.status === 'ACTIVE' && t.epc === epc)) fail('TAG_USED', `${epc} เป็นแท็กผูกกับกล่อง LPN แล้ว`);
+          const x = db.epc_map.find(m => m.wh_id === ctx.wh_id && m.epc === epc);
+          if (x) Object.assign(x, { product_id: p.product_id, lot_id: lot ? lot.lot_id : null, qty_each: q }); else db.epc_map.push({ map_id: nextId(db, 'epc_map', 'map_id'), wh_id: ctx.wh_id, epc, product_id: p.product_id, lot_id: lot ? lot.lot_id : null, qty_each: q, created_at: now(), created_by: user.user_id });
+          n++;
+        }
+        if (!n) fail('NOTHING', 'ไม่มีแท็กให้ผูก');
+        return { count: n, sku: p.sku };
+      });
+    },
+    /** แพ็คด้วยการกวาดแท็ก: แท็กที่รู้จักลงกล่องตามชนิด/จำนวน (ลงซ้ำไม่ได้) ที่ไม่รู้จักคืนให้ไปสอน เกินที่หยิบจะไม่ลง */
+    async packEpcs(d, ctx, key) {
+      return tx(key, db => {
+        const { user } = begin(db, ctx, 'issue'), { b, o } = boxOf(db, d.pkg_id, ctx, true);
+        const live = new Set(db.ship_package_line.map(l => `${l.pkg_id}|${l.product_id}`)); db.pack_epc = (db.pack_epc || []).filter(e => live.has(`${e.pkg_id}|${e.product_id}`));
+        const out = { added: 0, unknown: [], dup: 0, over: [], skus: {}, pkg_no: b.pkg_no }, seen = new Set();
+        for (const raw of d.epcs || []) {
+          const epc = normEpcOrNull(raw); if (!epc || seen.has(epc)) continue; seen.add(epc);
+          const e = epcProduct(db, ctx, epc); if (!e) { out.unknown.push(epc); continue; }
+          if (db.pack_epc.some(x => x.issue_order_id === o.issue_order_id && x.epc === epc)) { out.dup++; continue; }
+          const lots = pickedLots(db, o).filter(x => x.product_id === e.p.product_id), left = sum(lots, x => x.picked - x.packed);
+          if (!lots.some(x => x.picked > 0)) { out.over.push(`${e.p.sku} ไม่ได้หยิบมาในใบนี้`); continue; }
+          if (e.p.is_serial_tracked) { out.over.push(`${e.p.sku} ต้องยิง S/N ทีละชิ้น`); continue; }
+          if (e.qty > left) { out.over.push(`${e.p.sku} เกินที่หยิบ`); continue; }
+          let rest = e.qty; lots.forEach(x => { const n = r3(Math.min(rest, x.picked - x.packed)); if (n > 0) { packPut(db, b, o, user, e.p.product_id, x.lot_id, n); rest = r3(rest - n); } });
+          db.pack_epc.push({ pe_id: nextId(db, 'pack_epc', 'pe_id'), pkg_id: b.pkg_id, issue_order_id: o.issue_order_id, epc, product_id: e.p.product_id, qty_base: e.qty });
+          out.added++; out.skus[e.p.sku] = r3((out.skus[e.p.sku] || 0) + e.qty);
+        }
+        packSync(db, o); out.issue_status = o.issue_status; return out;
       });
     },
     /** หัวหน้า: ใส่ของที่หยิบแล้วแต่ยังไม่ลงกล่องทั้งหมดลงกล่องนี้ (S/N ที่หยิบมาด้วย) ใช้กับของเยอะที่ไม่มีบาร์โค้ดลัง */
@@ -3732,6 +3783,7 @@ async function packScreen(oid) {
     if (live() && !c && left() > 0) b.push(btn('add', 'plus', 'เปิดกล่องใหม่'));
     if (packed) b.push(btn('ship', 'truck', 'ไปส่งออก'));
     if (live() && c && !packed && S.d.pack_left.some(x => !x.is_serial && x.left > 0)) b.push(btn('qtyIn', 'edit', 'ใส่จำนวน', { main: false }));
+    if (live() && c && !packed) b.push(btn('sweep', 'radio', 'กวาดแท็ก', { main: false }));
     if (live() && c && left() > 0 && App.can('pack_all')) b.push(btn('fill', 'box', 'ใส่ที่เหลือทั้งหมด', { main: false }));
     if (ps.some(p => p.status === 'CLOSED')) b.push(btn('lbl', 'printer', 'ป้ายกล่อง', { main: false }));
     if (S.d.pack_started) b.push(btn('list', 'download', 'ใบแนบกล่อง', { main: false }));
@@ -3749,7 +3801,9 @@ async function packScreen(oid) {
     if (sn) r = await Repo.packItem({ pkg_id: c.pkg_id, product_id: sn.product_id, serial_no: sn.serial_no }, App.ctx, newKey('PKI'));
     else {
       const had = S.d.packages.find(p => p.lines.some(l => l.serial_no && eq(l.serial_no, code))); if (had) fail('DUP_SERIAL', `S/N ${code} อยู่ในกล่อง ${had.pkg_no} แล้ว`);
-      const x = await Repo.resolve(code, App.ctx); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่ใช่สินค้าในใบนี้ ${code}`);
+      const x = await Repo.resolve(code, App.ctx);
+      if ((!x || x.type !== 'product') && /^[0-9A-Fa-f]{16,}$/.test(code) && epcOk(code)) { await sweep([code]); return; }
+      if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่ใช่สินค้าในใบนี้ ${code}`);
       const p = S.d.pack_left.find(y => y.product_id === x.product.product_id); if (!p) fail('NOT_IN_ORDER', `${x.product.sku} ไม่ได้หยิบมาในใบนี้`);
       if (p.is_serial) fail('NEED_SN', `${p.sku} ต้องยิง S/N`);
       const q = (p.uoms.find(u => u.uom_code === (x.uom_code || p.base_uom)) || { qty_per_base: 1 }).qty_per_base;
@@ -3757,8 +3811,33 @@ async function packScreen(oid) {
     }
     Feedback.tick(); if (r.left === 0) Feedback.ok(`${r.sku} ลงกล่องครบแล้ว`); await S.reload(); App.render(false);
   };
+  /** ลงกล่องด้วยแท็ก: ที่รู้จักลงเลย ที่ไม่รู้จักให้เลือกสินค้า (สอนระบบ) แล้วลงต่อ; แท็กที่สอนแล้วจำไว้ใช้ครั้งหน้า */
+  const epcOk = v => { const t = String(v == null ? '' : v).trim().toUpperCase().replace(/^(EPC|RFID|TAG)[:\s]*/, '').replace(/\s+/g, ''); return /^[0-9A-F]{8,64}$/.test(t) && t.length % 4 === 0; };
+  const teach = async (epcs) => {
+    const list = S.d.pack_left.filter(p => !p.is_serial); if (!list.length) fail('NOTHING', 'ไม่มีสินค้าที่ลงด้วยแท็กได้ในใบนี้');
+    const v = await new Promise(res => Sheet.open({ title: `แท็กที่ยังไม่รู้จัก ${epcs.length} อัน`,
+      body: `<p>แท็กเหล่านี้เป็นสินค้าอะไร ระบบจะจำไว้ ครั้งหน้ายิงแล้วลงกล่องให้เลย</p><div class="cards">${list.map((p, i) => `<button class="card" data-act="pick" data-i="${i}"><b>${esc(p.sku)}</b><span class="mute small">${esc(p.name)} · เหลือ ${fmt(p.left)} ${esc(p.base_uom)}</span></button>`).join('')}</div><label class="fld"><span>กี่ชิ้นต่อแท็ก</span><input name="each" inputmode="numeric" value="1" autocomplete="off"></label>`,
+      act: { pick: d => Sheet.close({ p: list[+d.i], each: sheetEl.querySelector('[name=each]').value.trim() }) }, onClose: x => res(x) }));
+    if (!v) return false; await Repo.learnEpc({ epcs, product_id: v.p.product_id, qty_each: v.each }, App.ctx, newKey('EPL')); return true;
+  };
+  const sweep = async epcs => {
+    const c = cur(); if (!live() || !c || S.d.order.issue_status === 'PACKED') fail('NO_BOX', 'เปิดกล่องก่อนแล้วค่อยกวาด');
+    let r = await Repo.packEpcs({ pkg_id: c.pkg_id, epcs }, App.ctx, newKey('PKE'));
+    if (r.unknown.length && await teach(r.unknown)) { const r2 = await Repo.packEpcs({ pkg_id: c.pkg_id, epcs: r.unknown }, App.ctx, newKey('PKE')); const skus = { ...r.skus }; Object.entries(r2.skus).forEach(([k, q]) => { skus[k] = (skus[k] || 0) + q; }); r = { ...r2, added: r.added + r2.added, skus, dup: r.dup + r2.dup, over: r.over.concat(r2.over) }; }
+    Feedback.tick(); const sk = Object.entries(r.skus).map(([k, q]) => `${k} ${fmt(q)}`).join(', ');
+    if (r.over.length) Feedback.bad(r.over[0]); else Feedback.ok(r.added ? `ลง ${fmt(r.added)} แท็ก ${sk}` : r.dup ? 'แท็กเหล่านี้ลงกล่องแล้ว' : 'ไม่มีแท็กลงกล่อง');
+    await S.reload(); App.render(false);
+  };
   S.act = {
     async add() { await Repo.addPackage({ issue_order_id: oid }, App.ctx, newKey('PKG')); await S.reload(); App.render(false); },
+    async sweep() {
+      Rfid.boot(); const n = () => Rfid.tags.size;
+      const epcs = await new Promise(res => { Sheet.open({ title: 'กวาดแท็กลงกล่อง', body: `<p>เหนี่ยวไกอ่านแท็กของที่จะลงกล่อง แล้วกด "ลงกล่อง"</p><div class="row"><div class="ask grow">แท็กที่อ่านได้</div><div class="big num" id="swn">${n()}</div></div><label class="fld"><span>หรือพิมพ์/วางเลขแท็ก (ขึ้นบรรทัดใหม่ทีละอัน)</span><textarea name="ep" rows="3" autocomplete="off"></textarea></label>`,
+        foot: `<button class="btn" data-act="go">${ic('radio')}<span>เริ่มอ่าน</span></button><button class="btn main" data-act="ok">${ic('box')}<span>ลงกล่อง</span></button>`,
+        act: { go: () => Rfid.startInv(), ok: () => Sheet.close({ epcs: [...Rfid.tags.keys(), ...sheetEl.querySelector('[name=ep]').value.split(/[\s,;]+/).filter(Boolean)] }) }, onClose: v => { Rfid.onPaint = null; try { if (Rfid.phase === 'inv') Rfid.phase = 'off'; const h = Rfid.hw(); if (h) h.stop(); } catch (e) { /* หยุดแล้ว */ } res(v ? v.epcs : null); } });
+        Rfid.onPaint = () => { const e = document.getElementById('swn'); if (e) e.textContent = n(); }; });
+      if (epcs && epcs.length) { const bad = epcs.filter(x => !epcOk(x)); await sweep(epcs.filter(x => epcOk(x))); if (bad.length) Feedback.bad(`เลขแท็กผิดรูปแบบ ${bad.length} อัน`); }
+    },
     async close() {
       const c = cur(), f = await new Promise(res => Sheet.open({ title: `ปิดกล่อง ${c.pkg_no}`,
         body: `<div class="card">${kv([['ของในกล่อง', `${c.lines.length} รายการ · ${fmt(sum(c.lines, l => l.qty_base))} ชิ้น`]])}</div><label class="fld"><span>น้ำหนักที่ชั่ง (กก.) <span class="mute">(ไม่บังคับ)</span></span><input name="kg" inputmode="decimal" autocomplete="off"></label><label class="fld"><span>หมายเหตุ <span class="mute">(ไม่บังคับ)</span></span><input name="pn" maxlength="100" autocomplete="off" placeholder="เช่น แตกง่าย"></label>`,
@@ -4999,6 +5078,21 @@ async function runSelfTest() {
     const b8 = tot(1002), open8 = t.db().issue_allocation.filter(a => a.issue_order_id === 8 && a.alloc_status === 'OPEN').reduce((a, x) => r3(a + x.alloc_qty_base - x.picked_qty_base), 0);
     await R.pick({ alloc_id: 2, qty_base: 2, versions: t.ver() }, OP, 'F'); await R.cancelIssue({ issue_order_id: 8 }, SUP, 'G');
     is(tot(1002), [b8[0], r3(b8[1] - open8)], 'ไม่มี S/N: ยอดคงเหลือเท่าเดิม ยอดจองหาย');
+  });
+  await T('Pack', 'สอนแท็ก: แท็กที่ไม่รู้จักถูกคืนให้สอน แล้วกวาดลงกล่องตามจำนวนต่อแท็ก ลงซ้ำ/เกินที่หยิบไม่ได้', async t => {
+    const { R } = t; await R.pick({ alloc_id: 2, qty_base: 2, versions: t.ver() }, OP, 'A');
+    const b = await R.addPackage({ issue_order_id: 8 }, OP, 'B'), E1 = 'E2801160600002054B5E0001', E2 = 'E2801160600002054B5E0002', E3 = 'E2801160600002054B5E0003';
+    let r = await R.packEpcs({ pkg_id: b.pkg_id, epcs: [E1, E2] }, OP, 'C'); is([r.added, r.unknown], [0, [E1, E2]], 'ยังไม่รู้จัก');
+    is((await R.epcQuery([E1], OP)).unknown, [E1], 'epcQuery');
+    await t.no('FORBIDDEN', () => R.learnEpc({ epcs: [E1], product_id: 1002, qty_each: 1 }, VW, 'D'));
+    await t.no('BAD_EPC', () => R.learnEpc({ epcs: ['xyz'], product_id: 1002 }, OP, 'D2'));
+    await R.learnEpc({ epcs: [E1, E2], product_id: 1002, qty_each: 1 }, OP, 'E');
+    is((await R.epcQuery([E1], OP)).known[0].sku, t.db().product.find(p => p.product_id === 1002).sku, 'รู้จักแล้ว');
+    r = await R.packEpcs({ pkg_id: b.pkg_id, epcs: [E1, E2, E1] }, OP, 'F'); is([r.added, r.unknown.length], [2, 0], 'ลง 2 แท็ก');
+    is(t.db().ship_package_line.filter(l => l.pkg_id === b.pkg_id).map(l => l.qty_base), [2], 'รวมเป็นแถวเดียว');
+    r = await R.packEpcs({ pkg_id: b.pkg_id, epcs: [E1] }, OP, 'G'); is([r.added, r.dup], [0, 1], 'ลงซ้ำไม่ได้');
+    await R.learnEpc({ epcs: [E3], product_id: 1002, qty_each: 1 }, OP, 'H'); r = await R.packEpcs({ pkg_id: b.pkg_id, epcs: [E3] }, OP, 'I'); is([r.added, r.over.length], [0, 1], 'เกินที่หยิบไม่ลง');
+    await R.learnEpc({ epcs: [E3], product_id: 1002, qty_each: 5 }, OP, 'J'); is((await R.epcQuery([E3], OP)).known[0].qty, 5, 'แก้จำนวนต่อแท็กทับได้');
   });
   await T('Pack', 'ข้อมูลเก่า: กล่องที่ไม่มีรายการของเติมเป็นปิดแล้ว ใบขายส่งได้ตามเดิม; ข้อมูลลงกล่องเกินที่หยิบถูกจับได้', async t => {
     await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, require_pack: 1 }, ADM, 'A');
