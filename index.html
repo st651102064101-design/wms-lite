@@ -70,7 +70,7 @@ button.card,a.card{min-height:72px;color:inherit;text-decoration:none}
 .btn:active{transform:translateY(1px)}
 .btn[disabled]{background:var(--soft);border-color:var(--line);color:#5D6874;cursor:not-allowed;transform:none}
 .btn.sq{width:64px;padding:0;flex:none}.btn.thin{min-height:56px;font-size:18px;border-width:1px}
-.btns{display:grid;gap:10px;grid-template-columns:1fr}.btns.two{grid-template-columns:1fr 1fr}
+.btns{display:grid;gap:10px;grid-template-columns:1fr}.btns.two{grid-template-columns:1fr 1fr}.btns.more{grid-template-columns:auto minmax(0,1fr)}.btns.more>[data-act=more]{padding:8px 16px}
 .actions{position:sticky;bottom:0;margin:auto -14px 0;padding:12px 14px;background:var(--bg);border-top:1px solid var(--line);z-index:2}
 .ico{border:0;background:none;width:56px;height:56px;display:grid;place-items:center;border-radius:var(--r);flex:none;color:inherit}.ico:hover{background:var(--soft)}
 .top{display:flex;align-items:center;gap:6px;margin:-6px 0 -4px -8px;min-height:56px}
@@ -124,7 +124,7 @@ body.gate main>.pin{flex:1 1 auto;max-height:100%;overflow:hidden}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{min-height:100px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;font-weight:700;font-size:18px}.tile svg.i{width:32px;height:32px;color:var(--c)}.tile.on svg.i{color:inherit}
 .fab{position:sticky;bottom:16px;margin:auto 0 16px auto;width:72px;height:72px;border-radius:50%;border:0;background:var(--c);color:#fff;display:grid;place-items:center;box-shadow:0 4px 14px rgba(17,24,32,.35);z-index:3}.fab svg.i{width:34px;height:34px;stroke-width:3}
 
-.fld{display:block}.fld>span{display:block;font-weight:600;margin-bottom:4px}
+.fld{display:block}.fld>span{display:block;font-weight:600;margin-bottom:4px}.btns.two>.fld,.lpg>.fld{display:flex;flex-direction:column;justify-content:flex-end}
 .fld input,.fld select,.ln input,.ln select{width:100%;height:56px;border:2px solid var(--line);border-radius:var(--r);background:#fff;padding:0 12px;font-size:18px}
 .fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--c)}
 .fld textarea{width:100%;border:2px solid var(--line);border-radius:var(--r);background:#fff;padding:10px 12px;font:inherit;font-size:18px;resize:vertical}
@@ -143,7 +143,7 @@ body.gate main>.pin{flex:1 1 auto;max-height:100%;overflow:hidden}
   .rep td{display:flex;justify-content:space-between;gap:16px;padding:4px 0;text-align:right;overflow-wrap:anywhere}.rep td:empty{display:none}.rep td::before{content:attr(data-l);color:var(--mute);flex:none;text-align:left}.rep td:first-child{font-weight:800;font-size:18px}}
 @media (min-width:768px){.repwrap{overflow:auto;border:1px solid var(--line);border-radius:var(--r)}.rep th,.rep td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}.rep th{background:var(--c-bg);color:var(--c);position:sticky;top:0}.rep .n{text-align:right}.rep tr:last-child td{border-bottom:0}}
 .lpk{font-weight:700;color:var(--mute);margin:6px 0 -2px}.seg.pk button{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:17px;padding:4px 12px}.lpath{font-weight:700;color:var(--c);background:var(--c-bg);border-radius:var(--r);padding:10px 12px;overflow-wrap:anywhere}
-.card.rk .rki{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:10px;background:var(--soft)}.card.rk.on .rki{background:#fff}.card.rk b{font-size:20px}.lbl{padding:8px}.lsvg{display:block;width:100%;height:auto}.lsvg rect{fill:#fff;stroke:#c9ced6}.lsvg text,.lsvg path{fill:#000}.lsvg .c{font-family:var(--mono)}
+.card.rk .rki{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:10px;background:var(--soft)}.card.rk.on .rki{background:#fff}.card.rk b{font-size:20px}.lbl{padding:8px}details.zpl{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}details.zpl summary{min-height:40px;display:flex;align-items:center;gap:8px;cursor:pointer}details.zpl textarea{width:100%;margin-top:8px;font-family:var(--mono);font-size:13px}.lsvg{display:block;width:100%;height:auto}.lsvg rect{fill:#fff;stroke:#c9ced6}.lsvg text,.lsvg path{fill:#000}.lsvg .c{font-family:var(--mono)}
 .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}.kpi>div{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}.kpi span{display:block;color:var(--mute);font-size:16px}
 .epc{font-family:var(--mono);font-size:18px;letter-spacing:.04em;overflow-wrap:anywhere}
 .radar{height:8px;border-radius:99px;background:var(--soft);overflow:hidden;margin-top:6px}.radar i{display:block;height:100%;background:var(--c)}
@@ -377,7 +377,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.1';
+const APP_VER = '2026.12.10.2';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -410,9 +410,12 @@ const PERMS = [
 const NEW_ROLES = ['MANAGER', 'VIEWER'];
 /** หมวดที่นำเข้าจาก Excel/CSV ได้ และคอลัมน์ที่ใช้จับคู่แถวเดิม */
 const IMPORT_KEY = { product: 'sku', supplier: 'supplier_code', customer: 'customer_code', location: 'loc_code' };
-const SETTING_DEFAULTS = { over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, idle_min: 15, adjust_limit_qty: 0, adjust_limit_value: 0, reasons: '', require_pack: 0, docks: '' };
+/** ชนิดป้าย: แม่แบบ ZPL ตั้งแยกคลังได้ (zpl_<ชนิด>) ว่าง = ใช้ ZPL_DEFAULT */
+const LABEL_TYPES = [['LOCATION', 'ป้ายช่อง'], ['SIGN', 'ป้ายหัวแร็ค/ชั้น'], ['LPN', 'ป้าย LPN / พาเลท'], ['PRODUCT', 'ป้ายสินค้า (รหัสภายใน)'], ['PACKAGE', 'ป้ายกล่องตอนแพ็ค']];
+const ZPL_KEYS = LABEL_TYPES.map(([t]) => 'zpl_' + t);
+const SETTING_DEFAULTS = { over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, idle_min: 15, adjust_limit_qty: 0, adjust_limit_value: 0, reasons: '', require_pack: 0, docks: '', ...Object.fromEntries(ZPL_KEYS.map(k => [k, ''])) };
 /** ค่าที่ตั้งแยกคลังได้ (key@wh_id) ที่เหลือเป็นค่าทั้งระบบ แก้ได้เฉพาะ admin ที่ดูแลทุกคลัง */
-const WH_SETTINGS = ['over_receive_pct', 'loc_pattern', 'adjust_limit_qty', 'adjust_limit_value', 'reasons', 'require_pack', 'docks'];
+const WH_SETTINGS = ['over_receive_pct', 'loc_pattern', 'adjust_limit_qty', 'adjust_limit_value', 'reasons', 'require_pack', 'docks', ...ZPL_KEYS];
 const PIN_TRIES = 5, PIN_LOCK_MIN = 5;
 let LOC_PAT = 'ZRLS';
 
@@ -1203,6 +1206,8 @@ function createRepo(store) {
         if (!['ZRLS', 'RLS', 'ZRL'].includes(d.loc_pattern)) fail('BAD_VALUE', 'รูปแบบรหัสช่องไม่ถูกต้อง'); put(here('loc_pattern'), d.loc_pattern);
         ['adjust_limit_qty', 'adjust_limit_value'].forEach(k => { if (d[k] === undefined) return; const n = Number(d[k] === '' ? 0 : d[k]); if (!(n >= 0)) fail('BAD_VALUE', 'วงเงินปรับยอดต้องเป็นตัวเลขไม่ติดลบ'); put(here(k), r3(n)); });
         if (d.require_pack !== undefined) put(here('require_pack'), d.require_pack ? 1 : 0);
+        LABEL_TYPES.forEach(([t, l]) => { const k = 'zpl_' + t; if (d[k] === undefined) return; const z = String(d[k]).trim();
+          if (z && !(/^\^XA/i.test(z) && /\^XZ$/i.test(z))) fail('BAD_VALUE', `แม่แบบ ZPL ${l} ต้องขึ้นต้นด้วย ^XA และจบด้วย ^XZ`); if (z.length > 20000) fail('BAD_VALUE', `แม่แบบ ZPL ${l} ยาวเกิน 20,000 ตัวอักษร`); put(here(k), z); });
         if (d.docks !== undefined) {
           const ds = reasonList(d.docks); if (ds.length > 30) fail('BAD_VALUE', 'ประตู/ลานได้ไม่เกิน 30');
           ds.forEach((x, i) => { if (x.length > 20) fail('BAD_VALUE', `ประตู "${x.slice(0, 20)}…" ยาวเกิน 20 ตัว`); if (ds.findIndex(y => eq(y, x)) !== i) fail('BAD_VALUE', `ประตู "${x}" ซ้ำ`); });
@@ -2924,6 +2929,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') Sheet.close(
 
 const GLOBAL = {
   back: () => App.back(), closeSheet: () => Sheet.close(), go: d => App.go(d.to),
+  /* ปุ่มในแผ่นเป็นสำเนา กดแล้วสั่งปุ่มจริงที่ซ่อนอยู่ในแถบล่าง (ใช้ action ของหน้าจอเดิม) */
+  more: (d, el) => { const box = el.parentElement.querySelector('.more-items'), names = [...new Set([...box.querySelectorAll('[data-act]')].map(x => x.dataset.act))];
+    Sheet.open({ title: 'เพิ่มเติม', body: `<div class="btns">${box.innerHTML}</div>`, act: Object.fromEntries(names.map(n => [n, () => { Sheet.close(); return App.click(box.querySelector(`[data-act="${n}"]`)); }])) }); },
   kbd(d, el) { const f = el.closest('form'); if (!f.classList.contains('open')) Scanner.show(f, true); else { const i = f.querySelector('.scan'); if (i && i.value.trim()) f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); else Scanner.show(f, false); } },
   async pickWh() { const s = await Repo.session(); if (s.my_whs.length < 2) return Feedback.bad(`${App.user.full_name} ทำงานได้คลังเดียว ให้ผู้ดูแลเพิ่มคลังที่ ข้อมูลหลัก → ผู้ใช้`); const v = await Sheet.choose('เลือกคลัง', s.my_whs.map(w => ({ label: w.wh_name, sub: w.wh_code, icon: 'warehouse', on: w.wh_id === App.wh.wh_id, value: w }))); if (v) { App.wh = v; await switched(); } },
   async pickUser() { if (!await Sheet.confirm(App.user.full_name, `<p>${esc(App.user.username)} · ${esc(roleName(App.user.role))}</p>`, 'ออกจากระบบ / เปลี่ยนผู้ใช้', 'user')) return; await Repo.logout(); await App.enter(); }
@@ -2947,7 +2955,10 @@ const empty = (icon, t) => `<div class="empty">${ic(icon)}<span>${esc(t)}</span>
 const plate = (loc, icon) => `<div class="plate">${ic(icon || 'pin')}<b>${esc(loc)}</b></div>`;
 const prod = p => `<b class="wrap">${esc(p.product_name)}</b><div class="mute small mono wrap">${esc(p.sku)}</div>`;
 const kv = list => `<dl class="kv">${list.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
-const act = (...b) => `<div class="actions btns ${b.length === 2 ? 'two' : ''}">${b.join('')}</div>`;
+/** แถบปุ่มล่าง: เกิน 2 ปุ่มแสดงเฉพาะปุ่มหลัก (main ตัวแรก) ที่เหลือเก็บใน "เพิ่มเติม" ซึ่งเปิดเป็นแผ่นล่างจอ */
+const act = (...b) => { if (b.length < 3) return `<div class="actions btns ${b.length === 2 ? 'two' : ''}">${b.join('')}</div>`;
+  const i = Math.max(0, b.findIndex(x => /class="btn main/.test(x)));
+  return `<div class="actions btns more"><button class="btn" data-act="more" aria-haspopup="dialog">${ic('dots')}<span>เพิ่มเติม</span></button>${b[i]}<div class="more-items" hidden>${b.filter((_, j) => j !== i).join('')}</div></div>`; };
 const btn = (a, icon, label, o = {}) => `<button class="btn ${o.main === false ? '' : 'main'} ${o.red ? 'red' : ''}" data-act="${a}" ${o.id ? `id="${o.id}"` : ''} ${o.dis ? 'disabled' : ''}>${ic(icon)}<span>${label}</span></button>`;
 const lotTxt = l => !l || l.lot_no === 'NO-LOT' ? '' : `<span class="pill">${ic('tag')}<span class="mono">${esc(l.lot_no)}</span></span>`;
 const holdPill = l => l && l.is_hold ? `<span class="pill warn">${ic('alert')}กักกัน</span>` : '';
@@ -3008,7 +3019,7 @@ async function dockScreen() {
     const inp = (n, l, max, val) => `<label class="fld"><span>${l} <span class="mute">(ไม่บังคับ)</span></span><input name="${n}" maxlength="${max}" value="${esc(val || '')}" autocomplete="off"></label>`;
     Sheet.open({ title: a ? 'แก้นัดรถ' : 'นัดรถเข้าส่ง', body: `<label class="fld"><span>PO</span><select name="po_id">${opt('', 'ไม่มี PO (เลือกผู้จำหน่าย)', v.po_id)}${F.pos.map(p => opt(p.po_id, `${p.po_no} · ${p.supplier_name}`, v.po_id)).join('')}</select></label>
       <label class="fld" id="sup"><span>ผู้จำหน่าย</span><select name="supplier_id">${opt('', 'เลือก', v.supplier_id)}${F.suppliers.map(s => opt(s.supplier_id, s.supplier_name, v.supplier_id)).join('')}</select></label>
-      <div class="btns two"><label class="fld"><span>เวลานัด</span><input name="slot_at" type="datetime-local" value="${esc(v.slot_at.replace(' ', 'T').slice(0, 16))}"></label><label class="fld"><span>ใช้เวลา</span><select name="duration_min">${[30, 60, 90, 120, 180, 240].map(m => opt(m, m < 60 ? m + ' นาที' : m / 60 + ' ชม.', v.duration_min)).join('')}</select></label></div>
+      <label class="fld"><span>เวลานัด</span><input name="slot_at" type="datetime-local" value="${esc(v.slot_at.replace(' ', 'T').slice(0, 16))}"></label><label class="fld"><span>ใช้เวลา</span><select name="duration_min">${[30, 60, 90, 120, 180, 240].map(m => opt(m, m < 60 ? m + ' นาที' : m / 60 + ' ชม.', v.duration_min)).join('')}</select></label>
       ${F.docks.length ? `<label class="fld"><span>ประตู / ลาน</span><select name="dock">${F.docks.map(x => opt(x, x, v.dock)).join('')}</select></label>` : inp('dock', 'ประตู / ลาน', 20, v.dock)}
       <div class="btns two">${inp('vehicle_no', 'ทะเบียนรถ', 20, v.vehicle_no)}${inp('driver_name', 'คนขับ', 100, v.driver_name)}</div>${inp('note', 'หมายเหตุ', 200, v.note)}`,
       foot: btn('save', 'check', 'บันทึกนัด'), change: () => { $('#sup').style.display = sheetEl.querySelector('[name=po_id]').value ? 'none' : ''; },
@@ -3295,13 +3306,13 @@ async function packScreen(oid) {
     return `<div class="pane">${top_('แพ็ค ' + o.issue_no, o.customer_name || 'เบิกภายใน', 'back1')}<div class="card">${kv([['กล่อง', `<span class="big">${ps.length}</span>`], ['ชั่งได้รวม', pack_kg == null ? '-' : `<span class="mid">${fmt(pack_kg)}</span> กก.`], est_kg != null && ['ตามระบบ', `${est_all ? '' : 'อย่างน้อย '}${fmt(est_kg)} กก.`]])}</div>
       ${diff == null || !est_all || Math.abs(diff) <= 0.1 ? '' : diff > 0 ? `<div class="notice bad">${ic('alert')}<span>หนักกว่าระบบ ${fmt(Math.round(diff * 100))}% ตรวจว่ามีของเกินหรือของผิดในกล่อง</span></div>` : `<div class="notice">${ic('alert')}<span>ยังเบากว่าระบบ ${fmt(r3(est_kg - pack_kg))} กก. ถ้าแพ็คครบแล้วให้ตรวจว่าของขาดไหม</span></div>`}
       <div class="cards">${ps.map((p, i) => `<div class="card"><div class="row"><span class="wk">${ic('box')}</span><div class="grow"><b class="mono cut">${esc(p.pkg_no)}</b><div class="mute small">กล่อง ${i + 1}/${ps.length}${p.note ? ' · ' + esc(p.note) : ''}</div></div><b class="mid num">${p.weight_kg == null ? '' : fmt(p.weight_kg) + ' กก.'}</b>${done ? '' : `<button class="ico" data-act="del" data-id="${p.pkg_id}" aria-label="ลบ ${esc(p.pkg_no)}">${ic('x')}</button>`}</div></div>`).join('') || empty('box', 'ยังไม่มีกล่อง')}</div>
-      ${done ? '' : `<div class="btns two"><label class="fld"><span>น้ำหนักกล่องถัดไป (กก.)</span><input id="kg" inputmode="decimal" autocomplete="off"></label><label class="fld"><span>หมายเหตุ</span><input id="pn" maxlength="100" autocomplete="off" placeholder="เช่น แตกง่าย"></label></div>`}
+      ${done ? '' : `<label class="fld"><span>น้ำหนักกล่องถัดไป (กก.)</span><input id="kg" inputmode="decimal" autocomplete="off"></label><label class="fld"><span>หมายเหตุ</span><input id="pn" maxlength="100" autocomplete="off" placeholder="เช่น แตกง่าย"></label>`}
       ${act(...[!done && btn('add', 'plus', 'เพิ่มกล่อง'), ps.length && btn('lbl', 'printer', 'ป้ายกล่อง', { main: false })].filter(Boolean))}</div>`;
   };
   S.act = {
     async add() { const r = await Repo.addPackage({ issue_order_id: oid, weight_kg: $('#kg').value.trim(), note: $('#pn').value }, App.ctx, newKey('PKG')); Feedback.ok(`เพิ่ม ${r.pkg_no}`); await S.reload(); App.render(false); const k = $('#kg'); if (k) k.focus(); },
     async del(d) { await Repo.removePackage(+d.id, App.ctx, newKey('PKGD')); Feedback.ok('ลบกล่องแล้ว'); await S.reload(); App.render(false); },
-    lbl() { const { order: o, packages: ps } = S.d; exportLabels(`package_${o.issue_no}`, ps.map((p, i) => ({ label_type: 'PACKAGE', code: p.pkg_no, title: o.customer_name || 'เบิกภายใน', sub: `กล่อง ${i + 1}/${ps.length} · ${o.issue_no}${p.weight_kg != null ? ` · ${fmt(p.weight_kg)} กก.` : ''}${p.note ? ' · ' + p.note : ''}` }))); }
+    lbl() { const { order: o, packages: ps } = S.d; return exportLabels(`package_${o.issue_no}`, ps.map((p, i) => ({ label_type: 'PACKAGE', code: p.pkg_no, title: o.customer_name || 'เบิกภายใน', sub: `กล่อง ${i + 1}/${ps.length} · ${o.issue_no}${p.weight_kg != null ? ` · ${fmt(p.weight_kg)} กก.` : ''}${p.note ? ' · ' + p.note : ''}` }))); }
   };
   return S;
 }
@@ -3908,7 +3919,22 @@ async function reportScreen([name, pid]) {
      v_label_sign     : ข้อความหัวแร็ค/ชั้น AS title (ไม่มีบาร์โค้ด), 'SIGN' AS label_type
    และตาราง/คิว label_job (ใครสั่ง, ชนิด, รายการ, จำนวน) ถ้าต้องการให้ BarTender Integration หรือ Q-Label watch-folder ดึงงานอัตโนมัติ */
 const LABEL_COLS = ['label_type', 'code', 'title', 'subtitle', 'sku', 'uom', 'qty_per_base', 'lpn', 'loc_code', 'zone', 'rack', 'level', 'slot', 'wh_code', 'copies'].map(k => ({ k, l: k }));
-const exportLabels = (name, items) => { saveFile(`labels_${name}_${App.wh.wh_code}_${stamp()}.csv`, toCsv(LABEL_COLS, items.map(x => ({ wh_code: App.wh.wh_code, copies: 1, subtitle: x.sub || '', ...x }))), 'text/csv;charset=utf-8'); Feedback.ok(`ส่งออกข้อมูล ${items.length} ป้าย`); };
+/* ZPL: แม่แบบเริ่มต้นสำหรับ 203 dpi ป้าย 100×50 มม. ใช้แต่ฟิลด์ ASCII (ฟอนต์ ^A0 ในเครื่องไม่มีอักษรไทย)
+   แม่แบบเองออกแบบใน ZebraDesigner -> Print to file แล้ววางในตั้งค่าระบบ ใส่ {{ชื่อฟิลด์}} ตรงที่ต้องการข้อมูล */
+const ZPL_VARS = ['code', 'title', 'subtitle', 'sku', 'uom', 'qty_per_base', 'lpn', 'loc_code', 'zone', 'rack', 'level', 'slot', 'level_no', 'level_text', 'wh_code', 'copies'];
+const zplStd = head => `^XA^CI28^PW800^LL400\n^FO30,24^A0N,30,30^FD${head}^FS\n^FO50,64^BY3^BCN,180,N,N,N^FD{{code}}^FS\n^FO0,272^FB800,1,0,C^A0N,72,72^FD{{code}}^FS\n^PQ{{copies}}^XZ`;
+const ZPL_DEFAULT = { LOCATION: zplStd('LOCATION  {{wh_code}}'), LPN: zplStd('PALLET / LPN  {{wh_code}}'), PRODUCT: zplStd('{{sku}}  {{uom}}'), PACKAGE: zplStd('PACKAGE  {{wh_code}}'),
+  SIGN: '^XA^CI28^PW800^LL400\n^FO0,50^FB800,1,0,C^A0N,60,60^FD{{level_text}}^FS\n^FO0,150^FB800,1,0,C^A0N,170,150^FD{{rack}}^FS\n^PQ{{copies}}^XZ' };
+/** เติมข้อมูลลงแม่แบบ 1 ป้ายต่อ 1 ชุด ^XA..^XZ; ตัด ^ และ ~ ออกจากข้อมูลเพราะเป็นคำสั่ง ZPL */
+const toZpl = (rows, st) => rows.map(r => { const v = { ...r, level_no: r.level ? String(Number(r.level)) : '', level_text: r.level ? `LEVEL ${Number(r.level)}` : 'RACK' };
+  return ((st || {})['zpl_' + r.label_type] || ZPL_DEFAULT[r.label_type] || ZPL_DEFAULT.LOCATION).replace(/\{\{(\w+)\}\}/g, (m, k) => String(v[k] == null ? '' : v[k]).replace(/[\^~]/g, ' ')); }).join('\n');
+const LABEL_FMT = [{ value: 'csv', icon: 'download', label: 'CSV (ไฟล์ข้อมูล)', sub: 'BarTender / ZebraDesigner Pro / NiceLabel / Q-Label: ผูกฟิลด์ code กับบาร์โค้ดในแม่แบบป้าย' }, { value: 'zpl', icon: 'printer', label: 'ZPL (พร้อมพิมพ์)', sub: 'ส่งเข้าเครื่อง Zebra ตรง ตามแม่แบบ ZPL ในตั้งค่าระบบ' }];
+const labelFmt = () => Sheet.choose('ส่งออกป้ายเป็นแบบไหน?', LABEL_FMT);
+/** ส่งออกป้ายเป็น CSV หรือ ZPL (ไม่ส่ง fmt = ถามก่อน); คืน false ถ้าปิดไปโดยไม่เลือก */
+const exportLabels = async (name, items, fmt) => { fmt = fmt || await labelFmt(); if (!fmt) return false;
+  const rows = items.map(x => ({ wh_code: App.wh.wh_code, copies: 1, subtitle: x.sub || '', ...x })), file = `labels_${name}_${App.wh.wh_code}_${stamp()}`;
+  if (fmt === 'zpl') saveFile(file + '.zpl', toZpl(rows, App.settings), 'text/plain;charset=utf-8'); else saveFile(file + '.csv', toCsv(LABEL_COLS, rows), 'text/csv;charset=utf-8');
+  Feedback.ok(`ส่งออก ${fmt.toUpperCase()} ${items.length} ป้าย`); return true; };
 const locItem = l => { const q = parseLoc(l.loc_code) || {}; return { label_type: 'LOCATION', code: l.loc_code, loc_code: l.loc_code, zone: l.zone || '', rack: q.rack || '', level: q.level || '', slot: q.slot || '' }; };
 /* Code 128 ชุด B (ASCII 32–126): ความกว้างแท่ง/ช่องของค่า 0–105 และ stop (106) */
 const C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
@@ -3952,15 +3978,15 @@ async function labelsScreen([g]) {
     ${mode === 'lpn' ? `<div class="ask">สร้าง LPN ใหม่กี่ใบ?</div>${stepper(S.n, { min: 1, max: 500 })}<p class="mute">ระบบรันเลขต่อจากเดิม ไม่ซ้ำ แปะที่พาเลทแล้วยิงตอนรับของหรือย้ายของ</p>${act(btn('mk', 'plus', 'สร้างเลข LPN'))}`
       : mode === 'queue' ? `<div class="cards">${S.jobs.map(j => `<button class="card" data-act="job" data-id="${j.job_id}"><div class="row"><b class="grow wrap">${esc(j.title)}</b><span class="pill ${j.status === 'DONE' ? 'ok' : 'warn'}">${j.status === 'DONE' ? 'ส่งออกแล้ว' : 'รอส่งออก'}</span></div><div class="mute small">${esc(j.kind)} · ${j.n} ป้าย · ${when(j.created_at)}</div></button>`).join('') || empty('printer', 'ยังไม่มีคิว')}</div>`
       : !all.length ? need_('คลังนี้ยังไม่มี location', 'location')
-      : `${picker()}<p class="lpath">${path().map(esc).join(' › ')}</p>${kinds()}${xs.length ? labelList(xs) : empty('printer', 'ไม่มีป้ายในขอบเขตนี้')}<div class="actions btns two">${btn('queueSel', 'printer', 'เข้าคิว', { main: false })}${btn('csvSel', 'download', 'ส่งออก CSV')}</div>`}</div>`; };
+      : `${picker()}<p class="lpath">${path().map(esc).join(' › ')}</p>${kinds()}${xs.length ? labelList(xs) : empty('printer', 'ไม่มีป้ายในขอบเขตนี้')}<div class="actions btns two">${btn('queueSel', 'printer', 'เข้าคิว', { main: false })}${btn('csvSel', 'download', 'ส่งออกไฟล์')}</div>`}</div>`; };
   S.live = () => { const q = readQty(); if (q >= 1) S.n = q; };
   const queue = async (kind, title, items) => { await Repo.queueLabel({ kind, title, items }, App.ctx, newKey('QUE')); Feedback.ok('เข้าคิวแล้ว'); App.go('#/labels/queue'); };
   const picked = () => { const xs = items(); if (!xs.length) fail('REQUIRED', 'ไม่มีป้ายในขอบเขตนี้'); const ks = [...new Set(xs.map(x => x.label_type))]; return { xs, kind: ks.length === 1 ? ks[0] : 'LABEL', name: path().slice(1).join(' ') || 'ทั้งคลัง' }; };
   S.act = { m: d => App.go('#/labels/' + (d.m === 'loc' ? '' : d.m)),
     pk: d => { const ks = LP.map(x => x[0]), v = S.sel[d.k] === d.v ? '' : d.v; ks.slice(ks.indexOf(d.k)).forEach(k => delete S.sel[k]); if (v) S.sel[d.k] = v; App.render(false); },
     inc: d => { S.inc[d.k] = !S.inc[d.k]; App.render(false); },
-    csvSel: () => { const o = picked(); exportLabels(o.name.replace(/\s+/g, '_'), o.xs); }, queueSel: () => { const o = picked(); return queue(o.kind, `ป้าย ${o.name}`, o.xs); },
-    async job(d) { const o = await Repo.finishLabel(+d.id, App.ctx, newKey('LBL')); exportLabels(o.kind || 'label', o.items); if (o.status === 'DONE') { S.jobs = await Repo.labelJobs(App.ctx); App.render(false); } },
+    csvSel: () => { const o = picked(); return exportLabels(o.name.replace(/\s+/g, '_'), o.xs); }, queueSel: () => { const o = picked(); return queue(o.kind, `ป้าย ${o.name}`, o.xs); },
+    async job(d) { const f = await labelFmt(); if (!f) return; const o = await Repo.finishLabel(+d.id, App.ctx, newKey('LBL')); await exportLabels(o.kind || 'label', o.items, f); if (o.status === 'DONE') { S.jobs = await Repo.labelJobs(App.ctx); App.render(false); } },
     async mk() { const q = readQty(); if (!Number.isInteger(q) || q < 1) fail('BAD_QTY', 'จำนวนต้องเป็นจำนวนเต็ม'); const o = await Repo.newLpns(q, App.ctx, newKey('LPN'));
       App.printJob = { title: `LPN ใหม่ ${o.lpns.length} ใบ`, back: location.hash, items: o.lpns.map(code => ({ label_type: 'LPN', code, lpn: code, title: 'พาเลท', sub: App.wh.wh_name })), kind: 'lpn', note: `${o.lpns[0]} ถึง ${o.lpns[o.lpns.length - 1]}` }; App.go('#/print'); } };
   return S;
@@ -3969,7 +3995,7 @@ async function labelsScreen([g]) {
 async function printScreen() {
   const j = App.printJob; if (!j) { location.replace('#/receive'); fail('NOT_FOUND', 'ไม่มีข้อมูลป้าย'); }
   const S = { parent: j.back, copies: j.copies || 1 }, all = () => j.items.flatMap(x => Array(j.items.length === 1 ? S.copies : 1).fill(x));
-  S.html = () => `<div class="pane"><div>${top_(j.title, j.note)}<div class="notice">${ic('printer')}<span>ส่งออกข้อมูลแล้วเปิดใน BarTender หรือ Q-Label เพื่อพิมพ์ลงเครื่อง Zebra หรือเข้าคิวไว้ก่อน</span></div>${j.items.length === 1 ? `<div class="ask">กี่ใบ?</div>${stepper(S.copies, { min: 1, max: 999 })}` : ''}</div><div id="lb">${labelList(all())}</div><div class="actions">${btn('csv', 'download', 'ส่งออก CSV')}${btn('queue', 'printer', 'เข้าคิว', { main: false })}${btn('done', 'back', 'เสร็จ', { main: false })}</div></div>`;
+  S.html = () => `<div class="pane"><div>${top_(j.title, j.note)}<div class="notice">${ic('printer')}<span>ส่งออกเป็น CSV ให้ BarTender / ZebraDesigner Pro / Q-Label หรือ ZPL ส่งเข้าเครื่อง Zebra ตรง หรือเข้าคิวไว้ก่อน</span></div>${j.items.length === 1 ? `<div class="ask">กี่ใบ?</div>${stepper(S.copies, { min: 1, max: 999 })}` : ''}</div><div id="lb">${labelList(all())}</div>${act(btn('csv', 'download', 'ส่งออกไฟล์'), btn('queue', 'printer', 'เข้าคิว', { main: false }), btn('done', 'back', 'เสร็จ', { main: false }))}</div>`;
   S.live = () => { const q = readQty(); if (Number.isInteger(q) && q >= 1 && q <= 999 && q !== S.copies) { S.copies = q; $('#lb').innerHTML = labelList(all()); } };
   S.act = { csv: () => exportLabels(j.kind || 'label', all()), async queue() { await Repo.queueLabel({ kind: j.kind || 'label', title: j.title, items: all() }, App.ctx, newKey('QUE')); Feedback.ok('เข้าคิวแล้ว'); App.go('#/labels/queue'); }, done: () => App.go(j.back) };
   return S;
@@ -4134,6 +4160,19 @@ async function runSelfTest() {
     is([C128.length, new Set(C128).size, C128.slice(0, 106).every(p => sum(p) === 11), sum(C128[106]), C128[0], C128[33], C128[104]], [107, 107, true, 13, '212222', '111323', '211214'], 'ตาราง');
     is([w.slice(0, 6), w.slice(-13, -7), w.length, code128('ก'), barSvg('')], ['211214', C128[55], 6 * 9 + 7, null, ''], 'checksum (PJJ123C = 55)');
     is([/<path/.test(labelSvg({ label_type: 'LOCATION', code: 'A-01-02-03' })), /<path/.test(labelSvg({ label_type: 'SIGN', title: 'แร็ค A' }))], [true, false], 'ป้ายช่องมีบาร์โค้ด ป้ายหัวแร็คไม่มี');
+  });
+  await T('UI', 'แถบปุ่มล่างเกิน 2 ปุ่ม เหลือปุ่มหลัก + เพิ่มเติม', async () => {
+    const acts = h => [...h.replace(/<div class="more-items"[\s\S]*$/, '').matchAll(/data-act="(\w+)"/g)].map(m => m[1]), hid = h => [...(/<div class="more-items" hidden>([\s\S]*)<\/div><\/div>$/.exec(h) || [, ''])[1].matchAll(/data-act="(\w+)"/g)].map(m => m[1]);
+    const a = act(btn('v', 'scan', 'ตรวจ', { main: false }), btn('p', 'box', 'แพ็ค', { main: false }), btn('s', 'truck', 'ส่งออก')), two = act(btn('x', 'x', 'X', { main: false }), btn('y', 'check', 'Y'));
+    is([acts(a), hid(a), acts(two), hid(two), acts(act(btn('a', 'x', 'A', { main: false }), btn('b', 'x', 'B', { main: false }), btn('c', 'x', 'C', { main: false })))], [['more', 's'], ['v', 'p'], ['x', 'y'], [], ['more', 'a']], 'ปุ่มที่เห็น / ที่ซ่อน');
+  });
+  await T('Label', 'ส่งออก ZPL ตามแม่แบบ (เริ่มต้น / ของคลัง) ตัด ^ ~ ออกจากข้อมูล', async t => {
+    const z = toZpl([{ label_type: 'LOCATION', code: 'A-01-02', wh_code: 'WH1', copies: 1 }, { label_type: 'SIGN', rack: 'C-01', level: '03', copies: 2 }, { label_type: 'LPN', code: 'L^1~X', copies: 1 }], {});
+    is([(z.match(/\^XA/g) || []).length, z.includes('^FDA-01-02^FS'), z.includes('LOCATION  WH1'), z.includes('^FDLEVEL 3^FS'), z.includes('^FDC-01^FS'), z.includes('^PQ2'), z.includes('L 1 X'), /\{\{/.test(z)], [3, true, true, true, true, true, true, false], 'แม่แบบเริ่มต้น');
+    const base = { over_receive_pct: 0, loc_pattern: 'ZRLS' };
+    await t.no('BAD_VALUE', () => t.R.saveSettings({ ...base, zpl_LOCATION: '^FD{{code}}^FS' }, ADM, 'Z1'));
+    await t.R.saveSettings({ ...base, zpl_LOCATION: '^XA^FD{{loc_code}}|{{zone}}^FS^XZ' }, ADM, 'Z2'); const st = (await t.R.getSettings(ADM)).values;
+    is([toZpl([{ label_type: 'LOCATION', loc_code: 'B-02-01', zone: 'B' }], st), toZpl([{ label_type: 'LOCATION', code: 'X' }], (await t.R.getSettings({ user_id: 19, wh_id: 2 })).values).includes('^BCN')], ['^XA^FDB-02-01|B^FS^XZ', true], 'แม่แบบของคลัง (คลังอื่นยังใช้ค่าเริ่มต้น)');
   });
   await T('Label', 'เลือกป้ายตามขอบเขต โซน > แร็ค > ชั้น > ช่อง (ไม่มีป้ายพาเลท)', async t => {
     const all = (await t.R.listLocations(ADM)).map(l => ({ l, p: lpParts(l) })), rk = all.find(x => x.p.rack).p, inR = all.filter(x => x.p.rack === rk.rack), lvs = new Set(inR.map(x => x.p.level)).size;
@@ -4585,13 +4624,15 @@ async function settingsScreen() {
     <label class="tog"><span>ใบขายต้องแพ็คก่อนส่ง<br><span class="mute small">มีกล่องอย่างน้อย 1 กล่องจึงกดส่งออกได้</span></span><input type="checkbox" name="require_pack" ${Number(st.values.require_pack) ? 'checked' : ''}></label>
     <label class="fld"><span>ประตู / ลานรับของ สำหรับนัดรถ (บรรทัดละ 1 ประตู ว่าง = ไม่แยกประตู)</span><textarea name="docks" rows="2" placeholder="เช่น D1&#10;D2&#10;ลานหลัง">${esc(st.values.docks)}</textarea></label>
     <label class="fld"><span>เหตุผลปรับยอดเพิ่มเติมของคลังนี้ (บรรทัดละ 1 ข้อ)</span><textarea name="reasons" rows="3" placeholder="เช่น หมดอายุ&#10;ตัวอย่างให้ลูกค้า">${esc(st.values.reasons)}</textarea></label>
+    <h2>แม่แบบป้าย ZPL (เครื่องพิมพ์ Zebra)</h2><p class="mute small">ใช้ตอนกด ส่งออกไฟล์ → ZPL ว่าง = ใช้แม่แบบเริ่มต้น (203 dpi, 100×50 มม.) ทำแม่แบบเอง: ออกแบบใน ZebraDesigner → Print to file แล้วเปิดไฟล์ด้วย Notepad คัดลอกมาวาง เปลี่ยนข้อความตัวอย่างเป็น ${ZPL_VARS.map(k => `{{${k}}}`).join(' ')} ภาษาไทยต้องโหลดฟอนต์ TTF ลงเครื่องพิมพ์ แล้วใช้ ^A@N,40,40,E:ชื่อฟอนต์.TTF</p>
+    ${LABEL_TYPES.map(([t, l]) => `<details class="zpl"${st.values['zpl_' + t] ? ' open' : ''}><summary><b>${esc(l)}</b> <span class="mute small">${st.values['zpl_' + t] ? 'แม่แบบของคลังนี้' : 'ใช้แม่แบบเริ่มต้น'}</span></summary><textarea name="zpl_${t}" rows="6" spellcheck="false" placeholder="${esc(ZPL_DEFAULT[t])}">${esc(st.values['zpl_' + t])}</textarea></details>`).join('')}
     <div class="notice">${ic('scan')}<span>DataWedge บน TC52: สร้างโปรไฟล์ให้แอปนี้ ส่งแบบ Keystroke (ไม่ใช่ Intent), เปิด Basic data formatting แล้ว Send ENTER ท้ายบาร์โค้ด, ไม่ส่ง TAB, และอย่าให้โปรไฟล์อื่นยิงทับแอปนี้</span></div>
     ${st.global ? `<h2>ค่าทั้งระบบ (ทุกคลัง)</h2>
     <label class="tog"><span>ต้องเข้าระบบด้วย PIN</span><input type="checkbox" name="require_login" ${st.values.require_login === '1' ? 'checked' : ''}></label>
     <label class="fld"><span>ออกจากระบบอัตโนมัติเมื่อไม่ได้ใช้ (นาที, 0 = ไม่ออก)</span><input name="idle_min" inputmode="numeric" value="${esc(st.values.idle_min)}"></label>
     <h2>สิทธิ์รายตำแหน่ง</h2><p class="mute small">${esc(roleName('ADMIN'))} ทำได้ทุกอย่างเสมอ</p><div class="cards">${st.perms.map(p => `<div class="card"><b>${esc(p.l)}</b><div class="grid" style="margin-top:8px;gap:0 16px">${roles.map(r => `<label class="tog"><span style="line-height:1.25">${{ OPERATOR: 'พนักงาน', SUPERVISOR: 'คุมสต็อก', MANAGER: 'ผู้จัดการ', VIEWER: 'ผู้ดู' }[r]}<br><span class="mute small">${{ OPERATOR: 'Operator', SUPERVISOR: 'Controller', MANAGER: 'Manager', VIEWER: 'Viewer' }[r]}</span></span><input type="checkbox" data-perm="${p.k}" data-role="${r}" ${p.roles.includes(r) ? 'checked' : ''}></label>`).join('')}</div></div>`).join('')}</div>` : `<div class="notice">${ic('lock')}ค่าทั้งระบบและสิทธิ์รายตำแหน่ง แก้ได้เฉพาะผู้ดูแลที่ดูแลทุกคลัง</div>`}
     ${act(btn('save', 'check', 'บันทึก'))}</div>`;
-  S.act = { async save() { const v = n => mainEl.querySelector(`[name=${n}]`), d = { over_receive_pct: v('over_receive_pct').value, loc_pattern: v('loc_pattern').value, adjust_limit_qty: v('adjust_limit_qty').value.trim(), adjust_limit_value: v('adjust_limit_value').value.trim(), reasons: v('reasons').value, require_pack: v('require_pack').checked, docks: v('docks').value };
+  S.act = { async save() { const v = n => mainEl.querySelector(`[name=${n}]`), d = { over_receive_pct: v('over_receive_pct').value, loc_pattern: v('loc_pattern').value, adjust_limit_qty: v('adjust_limit_qty').value.trim(), adjust_limit_value: v('adjust_limit_value').value.trim(), reasons: v('reasons').value, require_pack: v('require_pack').checked, docks: v('docks').value, ...Object.fromEntries(ZPL_KEYS.map(k => [k, v(k).value])) };
     if (st.global) { d.perms = {}; st.perms.forEach(p => { d.perms[p.k] = roles.filter(r => mainEl.querySelector(`[data-perm="${p.k}"][data-role="${r}"]`).checked); }); d.require_login = v('require_login').checked; d.idle_min = v('idle_min').value.trim(); }
     await Repo.saveSettings(d, App.ctx, newKey('SET')); Feedback.ok('บันทึกแล้ว'); await App.enter('#/master'); } };
   return S;
