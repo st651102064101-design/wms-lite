@@ -1,5 +1,6 @@
 services:
   wms:
+    image: wms-lite:latest
     build:
       context: .
       dockerfile: server/Dockerfile
