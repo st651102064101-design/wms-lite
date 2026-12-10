@@ -410,7 +410,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.17';
+const APP_VER = '2026.12.10.18';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3241,10 +3241,13 @@ const Update = {
     try {
       const t = await (await fetch(location.pathname + '?u=' + Date.now(), { cache: 'no-store' })).text(), v = (t.match(/APP_VER = '([^']+)'/) || [])[1];
       if (!v || !newerVer(v, APP_VER) || v === this.asked || sheetEl.classList.contains('show')) return; this.asked = v;
+      /* เปิดจากเซิร์ฟเวอร์ของคลัง (no-store) ไม่ต้องถามผู้ใช้: ข้อมูลอยู่ที่เซิร์ฟเวอร์ รีโหลดเองตอนเปิดแอป หรือตอนกลับมาหน้าหลัก (ไม่ขัดจังหวะงานที่กำลังทำ) */
+      if (API) { const go = () => location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash);
+        if (!this.started) return go(); this.pending = go; return; }
       if (await Sheet.confirm('มีเวอร์ชันใหม่', `<p>ตอนนี้ ${APP_VER} → ใหม่ ${esc(v)}</p><p class="mute">ข้อมูลในเครื่องไม่หาย</p>`, 'อัปเดตเลย', 'download')) location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash);
     } catch (e) { /* ออฟไลน์หรือดึงไม่ได้: ใช้เวอร์ชันเดิมต่อ */ }
   },
-  start() { this.check(); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.check(); }); setInterval(() => this.check(), 30 * 60e3); }
+  start() { this.check().then(() => { this.started = true; }); window.addEventListener('hashchange', () => { if (this.pending && /^#\/(todo|work|stock|report|me)$/.test(location.hash)) this.pending(); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.check(); }); setInterval(() => this.check(), 30 * 60e3); }
 };
 /** รายการปุ่ม + ของหน้า: S.fab = [{ l, i, run }] หรือฟังก์ชันที่คืนรายการ (ค่าเท็จถูกตัด เช่น ไม่มีสิทธิ์) */
 const fabOf = s => ((s && (typeof s.fab === 'function' ? s.fab() : s.fab)) || []).filter(Boolean);
