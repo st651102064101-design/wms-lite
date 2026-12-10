@@ -173,6 +173,7 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 .wk{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--c-bg);color:var(--c)}
 .role-lite header #btnSet{display:none}
 #net{position:fixed;left:0;right:0;top:0;height:var(--vvh,100%);z-index:60;display:flex;background:rgba(17,24,32,.55);align-items:flex-end;justify-content:center}#net[hidden]{display:none}
+#qpill{position:fixed;right:10px;bottom:calc(70px + var(--sab));z-index:40;background:#b45309;color:#fff;border:0;border-radius:99px;padding:8px 14px;font-weight:700}#qpill[hidden]{display:none}#qpill.bad{background:#b91c1c}
 #net>div{background:var(--bg);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(16px + var(--sab));display:flex;flex-direction:column;gap:12px}
 #sheet{position:fixed;left:0;right:0;top:0;height:var(--vvh,100%);z-index:40;display:none;background:rgba(17,24,32,.55);align-items:flex-end;justify-content:center}#sheet.show{display:flex}
 #sheet>section{background:var(--bg);width:100%;max-height:92%;border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden}
@@ -410,7 +411,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.18';
+const APP_VER = '2026.12.10.19';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2782,15 +2783,54 @@ const Net = {
   show(html) { if (!this.el) { this.el = document.createElement('div'); this.el.id = 'net'; this.el.setAttribute('role', 'alertdialog'); document.body.appendChild(this.el); } this.el.innerHTML = `<div>${html}</div>`; this.el.hidden = false; },
   hide() { if (this.el) this.el.hidden = true; },
   wait(n) { this.show(`<h2>ต่อเซิร์ฟเวอร์ไม่ได้</h2><p class="mute">กำลังลองใหม่ (${n}/3) ไม่ต้องกดอะไร ของที่กรอกไว้ยังอยู่</p>`); },
-  ask() {
+  ask(canQueue) {
     if (this.ask_) return this.ask_;
     return this.ask_ = new Promise(res => {
-      this.show(`<h2>ต่อเซิร์ฟเวอร์ไม่ได้</h2><p>ของที่กรอกไว้ยังอยู่ ไปจุดที่ Wi-Fi แรงกว่าแล้วกด "ลองอีกครั้ง" ระบบส่งรายการเดิมซ้ำให้โดยไม่บันทึกซ้ำ</p><div class="btns two"><button class="btn" data-net="0">${ic('x')}<span>ยกเลิก</span></button><button class="btn main" data-net="1">${ic('reset')}<span>ลองอีกครั้ง</span></button></div>`);
-      this.el.querySelectorAll('[data-net]').forEach(b => b.onclick = () => { this.ask_ = null; this.wait(1); res(b.dataset.net === '1'); });
+      this.show(`<h2>ต่อเซิร์ฟเวอร์ไม่ได้</h2><p>ของที่กรอกไว้ยังอยู่ ไปจุดที่ Wi-Fi แรงกว่าแล้วกด "ลองอีกครั้ง" ระบบส่งรายการเดิมซ้ำให้โดยไม่บันทึกซ้ำ</p>${canQueue ? `<p class="mute small">หรือกด "ทำต่อไปก่อน" ระบบเก็บรายการไว้ในเครื่องนี้แล้วส่งให้เองเมื่อมีเน็ต</p>` : ''}<div class="btns ${canQueue ? '' : 'two'}"><button class="btn" data-net="0">${ic('x')}<span>ยกเลิก</span></button>${canQueue ? `<button class="btn" data-net="2">${ic('inbox')}<span>ทำต่อไปก่อน</span></button>` : ''}<button class="btn main" data-net="1">${ic('reset')}<span>ลองอีกครั้ง</span></button></div>`);
+      this.el.querySelectorAll('[data-net]').forEach(b => b.onclick = () => { this.ask_ = null; const v = b.dataset.net; if (v === '1') this.wait(1); res(+v); });
       this.el.querySelector('[data-net="1"]').focus();
     });
   }
 };
+/** คิวออฟไลน์: รายการบันทึกที่ส่งไม่ได้เพราะไม่มีเน็ต เก็บในเครื่องแล้วส่งตามลำดับเมื่อเน็ตกลับมา (ส่งซ้ำปลอดภัยด้วย idempotency key)
+    เซิร์ฟเวอร์เป็นคนตัดสินเมื่อชนกัน: ที่ถูกปฏิเสธไปอยู่ในรายการ "ส่งไม่ผ่าน" ให้หัวหน้าแก้ */
+const QKEY = 'wmslite_q', QXKEY = 'wmslite_qx', QUEUEABLE = ['addReceiptLine', 'receive', 'pick', 'packItem', 'move', 'movePallet'];
+const Q = {
+  get(k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* เต็ม/ไม่มี: ข้าม */ } this.paint(); },
+  items() { return this.get(QKEY); }, bad() { return this.get(QXKEY); },
+  add(m, a) { const q = this.items(); if (!q.some(x => x.a[x.a.length - 1] === a[a.length - 1])) q.push({ m, a, t: Date.now() }); this.set(QKEY, q); },
+  stub() { return new Proxy({ queued: true }, { get: (o, k) => k in o ? o[k] : typeof k !== 'string' || k === 'then' ? undefined : '(รอส่ง)' }); },
+  paint() {
+    if (typeof document === 'undefined' || !document.body) return;
+    let el = document.getElementById('qpill'); const n = this.items().length, x = this.bad().length;
+    if (!n && !x) { if (el) el.hidden = true; return; }
+    if (!el) { el = document.createElement('button'); el.id = 'qpill'; el.onclick = () => Q.info(); document.body.appendChild(el); }
+    el.hidden = false; el.className = x ? 'bad' : ''; el.textContent = x ? `ส่งไม่ผ่าน ${x}` : `รอส่ง ${n} รายการ`;
+  },
+  info() {
+    const q = this.items(), x = this.bad();
+    Sheet.open({ title: 'รายการที่รอส่ง', body: `${q.length ? `<p>รอส่ง ${q.length} รายการ ส่งให้เองเมื่อมีเน็ต</p>` : ''}${x.map(e => `<div class="card"><b>${esc(e.m)}</b><p class="mute small">${esc(e.err)}</p></div>`).join('')}`,
+      foot: `<button class="btn main" data-act="qsend">${ic('reset')}<span>ส่งตอนนี้</span></button>${x.length ? `<button class="btn" data-act="qclear">${ic('trash')}<span>ลบที่ไม่ผ่าน</span></button>` : ''}`,
+      act: { qsend: () => { Sheet.close(); Q.flush(); }, qclear: () => { Q.set(QXKEY, []); Sheet.close(); } } });
+  },
+  busy: false,
+  async flush() {
+    if (this.busy || !API) return; this.busy = true;
+    try {
+      for (;;) {
+        const q = this.items(); if (!q.length) break; const e = q[0]; let r;
+        try { r = await fetch(API + '/call', { method: 'POST', headers: { 'content-type': 'application/json', 'x-device': apiDev }, body: JSON.stringify({ m: e.m, a: e.a }) }); } catch (er) { break; }
+        if ([502, 503, 504].includes(r.status)) break;
+        const j = await r.json().catch(() => ({}));
+        if (j.error && j.error.code === 'LOGIN') break;   // ยังไม่ได้เข้าระบบ: รอไว้
+        this.set(QKEY, this.items().slice(1));
+        if (j.error || !r.ok) this.set(QXKEY, this.bad().concat([{ ...e, err: (j.error && j.error.message) || `ผิดพลาด (${r.status})` }]));
+      }
+    } finally { this.busy = false; this.paint(); }
+  }
+};
+if (typeof window !== 'undefined' && API) { window.addEventListener('online', () => Q.flush()); setInterval(() => Q.flush(), 20000); setTimeout(() => { Q.paint(); Q.flush(); }, 1500); }
 function remoteRepo(base) {
   let first = null;
   const call = async (m, a) => {
@@ -2799,7 +2839,9 @@ function remoteRepo(base) {
     for (let n = 0; ; n++) {
       try { r = await fetch(base + '/call', { method: 'POST', headers: { 'content-type': 'application/json', 'x-device': apiDev }, body: JSON.stringify({ m, a }) }); if (![502, 503, 504].includes(r.status)) break; } catch (e) { r = null; }
       if (n < 3) { Net.wait(n + 1); await new Promise(ok => setTimeout(ok, 1000 * (n + 1))); continue; }
-      if (!await Net.ask()) { Net.hide(); fail('OFFLINE', OFFLINE_MSG); }
+      const cq = QUEUEABLE.includes(m) && typeof a[a.length - 1] === 'string', c = await Net.ask(cq);
+      if (c === 2) { Net.hide(); Q.add(m, a); return Q.stub(); }
+      if (!c) { Net.hide(); fail('OFFLINE', OFFLINE_MSG); }
       n = -1;
     }
     Net.hide();
