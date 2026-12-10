@@ -393,6 +393,7 @@ const SAMPLE_USERS = [
   { user_id: 23, username: 'kanya', full_name: 'กันยา ยกของ', role: 'OPERATOR', wh: 2, also: [1], role_at: { 1: 'SUPERVISOR' } }, { user_id: 24, username: 'napa', full_name: 'นภา ฝ่ายขาย', role: 'VIEWER', wh: 2 }];
 function migrate(db) {
   ADDED_TABLES.forEach(t => { if (db && !Array.isArray(db[t])) db[t] = []; });
+  if (db && Array.isArray(db.product)) db.product.forEach(p => { if (p.pick_rule === 'FEFO') p.pick_rule = 'FIFO'; });   // ไม่ใช้ FEFO แล้ว จ่ายตามลำดับรับ (FIFO) เท่านั้น
   const us = db && db.app_user;
   if (Array.isArray(us) && us.some(u => u.username === 'somchai') && us.some(u => u.username === 'suda')) SAMPLE_USERS.forEach(x => {
     if (us.some(u => eq(u.username, x.username))) return;
@@ -409,7 +410,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.16';
+const APP_VER = '2026.12.10.17';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -463,7 +464,7 @@ const CHECKS = {
   issue_allocation: { alloc_status: ['OPEN', 'PICKED', 'RELEASED'] },
   inventory_transaction: { txn_type: ['RECEIVE', 'PICK', 'MOVE', 'SPLIT', 'RETURN', 'ADJUST'] },
   barcode_log: { action: ['LINK', 'ADD', 'CHANGE', 'REMOVE'] },
-  product: { pick_rule: ['FIFO', 'FEFO'] },
+  product: { pick_rule: ['FIFO'] },
   purchase_order: { po_status: ['OPEN', 'PARTIAL', 'CLOSED', 'CANCELLED'], po_type: ['PO', 'NOPO', 'RETURN', 'TRANSFER'] },
   product_barcode: { source: ['SUPPLIER', 'INTERNAL', 'GS1'] },
   count_task: { status: ['OPEN', 'COUNTED', 'POSTED', 'CANCELLED'] },
@@ -502,7 +503,6 @@ const ENT = {
     { n: 'owner_id', l: 'เจ้าของสินค้า (3PL, ว่าง = ของบริษัท)', ref: 'owner', int: 1 },
     { n: 'barcode', l: 'บาร์โค้ด', max: 40, code: 1 }, { n: 'base_uom', l: 'หน่วยฐาน', max: 10, req: 1, code: 1, def: 'EA' },
     { n: 'is_lot_tracked', l: 'ติดตาม Lot', bit: 1 }, { n: 'is_serial_tracked', l: 'ติดตาม S/N', bit: 1 },
-    { n: 'pick_rule', l: 'ลำดับการจ่าย', req: 1, opts: [['FIFO', 'FIFO (รับก่อนจ่ายก่อน)'], ['FEFO', 'FEFO (หมดอายุก่อนจ่ายก่อน)']], def: 'FIFO' },
     { n: 'require_qc', l: 'รับแล้วเข้าช่อง QC ก่อน', bit: 1 }, { n: 'unit_cost', l: 'ต้นทุนต่อหน่วยฐาน', num: 1 }, { n: 'reorder_qty', l: 'จุดสั่งซื้อ: เหลือต่ำกว่านี้ให้สั่ง (หน่วยฐาน)', num: 1 },
     { n: 'weight_kg', l: 'น้ำหนักต่อหน่วยฐาน (กก.)', num: 1 }, { n: 'volume_l', l: 'ปริมาตรต่อหน่วยฐาน (ลิตร)', num: 1 }] },
   supplier: { title: 'ผู้จำหน่าย', icon: 'factory', pk: 'supplier_id', name: r => r.supplier_name, sub: r => r.supplier_code, fields: [
@@ -638,7 +638,7 @@ async function demoDb() {
   const sell = async (ctx, boss, d) => { const o = await R.saveMaster('issue_order', { required_at: at(1, 10), ...d }, boss, K()); await R.allocate({ issue_order_id: o.id, versions: ver() }, ctx, K());
     for (const a of db().issue_allocation.filter(x => x.issue_order_id === o.id && x.alloc_status === 'OPEN')) await R.pick({ alloc_id: a.alloc_id, qty_base: a.alloc_qty_base, versions: ver() }, ctx, K()); return o.id; };
   const ship = (ctx, id, x = {}) => R.ship({ issue_order_id: id, ...x }, ctx, K());
-  /* ต้นทุน จุดสั่งซื้อ และสินค้าใหม่: ของฝาก 3PL, มีวันหมดอายุ (FEFO), ของค้างนาน */
+  /* ต้นทุน จุดสั่งซื้อ และสินค้าใหม่: ของฝาก 3PL, มีวันหมดอายุ (วันหมดอายุ), ของค้างนาน */
   await R.saveMaster('owner', { owner_code: 'ACME', owner_name: 'บริษัท แอคมี่ คอสเมติก จำกัด', contact: 'คุณวรรณ 081-234-5678' }, SUP, K());
   await R.importMaster('product', [
     { sku: 'SKU-ZB-0001', unit_cost: '1890', reorder_qty: '40', weight_kg: '0.35' }, { sku: 'SKU-LBL-100', unit_cost: '85', weight_kg: '0.6' }, { sku: 'SKU-BOX-003', unit_cost: '12', reorder_qty: '100', weight_kg: '0.25' },
@@ -1220,11 +1220,11 @@ function createRepo(store) {
     });
   }
   /** R8: เฉพาะยอดพร้อมใช้ในคลังเดียวกัน lot เก่าสุดก่อน ข้าม location/พาเลทที่ปิดใช้งาน */
-  /** + FEFO (สินค้าตั้งเป็น FEFO: หมดอายุก่อนจ่ายก่อน) / ข้าม lot หมดอายุ / ข้ามช่องกักกัน-QC / ข้ามช่องที่กำลังนับ */
-  const fifoRows = (db, product_id, here) => { const fefo = (get(db, 'product', 'product_id', product_id) || {}).pick_rule === 'FEFO', t = today(), ex = l => l.expiry_date || '9999-12-31';
+  /** FIFO ตามวันรับของ lot / ข้าม lot หมดอายุ / ข้ามช่องกักกัน-QC / ข้ามช่องที่กำลังนับ */
+  const fifoRows = (db, product_id, here) => { const t = today();
     return db.inventory.filter(i => i.product_id === product_id && here(i) && r3(i.on_hand_qty - i.allocated_qty) > 0)
     .map(i => fullRow(db, i)).filter(f => f.location.is_active && !f.location.is_hold && !locked(db, f.location_id) && (!f.pallet || f.pallet.is_active) && !(f.lot.expiry_date && f.lot.expiry_date < t))
-    .sort((a, b) => (fefo ? ex(a.lot).localeCompare(ex(b.lot)) : 0) || a.lot.received_at.localeCompare(b.lot.received_at) || a.lot_id - b.lot_id || a.location.loc_code.localeCompare(b.location.loc_code) || a.stock_id - b.stock_id); };
+    .sort((a, b) => a.lot.received_at.localeCompare(b.lot.received_at) || a.lot_id - b.lot_id || a.location.loc_code.localeCompare(b.location.loc_code) || a.stock_id - b.stock_id); };
   const issueOf = (db, id, ctx) => {
     const o = need(db, 'issue_order', 'issue_order_id', id, 'ใบเบิก');
     if (o.wh_id !== ctx.wh_id) fail('WRONG_WH', `${o.issue_no} เป็นของคลังอื่น`);
@@ -1728,7 +1728,6 @@ function createRepo(store) {
         if (!lot) { lot = { lot_id: nextId(db, 'lot', 'lot_id'), product_id: p.product_id, lot_no, received_at: now(), expiry_date: null }; db.lot.push(lot); }
         if (d.expiry_date) { const e = String(d.expiry_date).slice(0, 10); if (!/^\d{4}-\d{2}-\d{2}$/.test(e) || isNaN(toDate(e))) fail('BAD_DATE', 'วันหมดอายุไม่ถูกต้อง');
           if (lot.expiry_date && lot.expiry_date !== e) fail('LOT_EXP', `Lot ${lot.lot_no} หมดอายุ ${lot.expiry_date} อยู่แล้ว ไม่ตรงกับที่ใส่`); lot.expiry_date = e; }
-        if (p.pick_rule === 'FEFO' && !lot.expiry_date) fail('NEED_EXP', `${p.sku} จ่ายแบบ FEFO ต้องใส่วันหมดอายุ`);
         const pallet = !damage && d.lpn ? palletFor(db, d.lpn, loc) : null;
         let gr = draftOf(db, po.po_id, ctx);
         if (!gr) { gr = { gr_id: nextId(db, 'goods_receipt', 'gr_id'), gr_no: nextNo(db, 'goods_receipt', 'gr_no', 'GR'), po_id: po.po_id, wh_id: ctx.wh_id, gr_status: 'DRAFT', received_at: now(), received_by: user.user_id }; db.goods_receipt.push(gr); }
@@ -2321,7 +2320,6 @@ function createRepo(store) {
         (UNIQUE[ent] || []).filter(c => c[0] !== E.pk && c.every(k => k in v || k === 'wh_id')).forEach(c => dup(c, label(c[c.length - 1])));
         if (ent === 'issue_order' && v.order_type === 'SALES' && !v.customer_id) fail('REQUIRED', 'ใบขายต้องเลือกลูกค้า');
         if (ent === 'issue_order') { if (v.order_type === 'TRANSFER') { if (!v.to_wh_id) fail('REQUIRED', 'ใบโอนต้องเลือกคลังปลายทาง'); if (v.to_wh_id === (old ? old.wh_id : ctx.wh_id)) fail('BAD_VALUE', 'คลังปลายทางต้องไม่ใช่คลังเดียวกัน'); v.customer_id = null; } else v.to_wh_id = null; }
-        if (ent === 'product' && v.pick_rule === 'FEFO' && !v.is_lot_tracked) fail('BAD_VALUE', 'FEFO ต้องติดตาม Lot (วันหมดอายุเก็บราย Lot)');
         if (ent === 'product_location') { const l = need(db, 'location', 'location_id', v.location_id, 'ช่อง'); if (l.wh_id !== (old ? old.wh_id : ctx.wh_id)) fail('WRONG_WH', 'ช่องอยู่คนละคลัง'); if (v.max_qty != null && v.min_qty != null && v.max_qty < v.min_qty) fail('BAD_VALUE', 'เติมจนถึงต้องไม่น้อยกว่าจุดเติม'); }
         if (E.doc && old && old[E.doc] !== 'OPEN') fail('DOC_STATUS', 'แก้ได้เฉพาะใบที่ยัง OPEN');
         if (ent === 'purchase_order' && old && db.goods_receipt.some(g => g.po_id === id && g.gr_status === 'DRAFT')) fail('DOC_STATUS', 'กำลังรับของอยู่ แก้ PO ไม่ได้');
@@ -3410,7 +3408,7 @@ async function receiveScreen([id]) {
   const poCard = p => `<a class="card ${p.po_id === poId ? 'on' : ''}" href="#/receive/${p.po_id}"><div class="row"><b class="mono grow cut" style="font-size:20px">${esc(p.po_no)}</b>${typePill(p)}${p.has_draft ? `<span class="pill warn">${ic('edit')}ร่าง</span>` : ''}${ic('next')}</div><div class="mute cut">${esc(p.supplier_name)}</div><div class="row" style="margin-top:8px"><div class="bar"><i style="width:${p.pct}%"></i></div><b class="num">${p.pct}%</b></div></a>`;
   const typePill = p => p.po_type === 'PO' ? '' : `<span class="pill warn">${{ NOPO: 'ไม่มี PO', RETURN: 'รับคืน', TRANSFER: 'รับโอน' }[p.po_type]}</span>`;
   const listHtml = () => `<h1>รับเข้า</h1>${poId ? '' : Scanner.box('ยิงเลข PO')}<div class="cards">${list.map(poCard).join('') || empty('inbox', 'ไม่มี PO ค้างรับ')}<a class="card" href="#/receive/extra"><span class="row">${ic('dots')}<span class="grow"><b>งานอื่น</b><br><span class="mute small">นัดรถ · ใบที่ยืนยันแล้ว</span></span></span></a></div>`;
-  const order = p => ['scan', ...(p.is_serial_tracked ? [] : ['qty']), ...(p.is_lot_tracked && !S.R.lotFixed ? ['lot'] : []), ...(p.pick_rule === 'FEFO' && !S.R.expFixed ? ['exp'] : []), ...(p.is_serial_tracked ? ['serial'] : []), 'loc'];
+  const order = p => ['scan', ...(p.is_serial_tracked ? [] : ['qty']), ...(p.is_lot_tracked && !S.R.lotFixed ? ['lot'] : []), ...(p.is_serial_tracked ? ['serial'] : []), 'loc'];
   const adhoc = () => S.d && S.d.po.adhoc, fromIssue = () => S.d && S.d.po.ref_issue_id;
   const nextStep = async () => { const o = order(S.R.product), n = o[o.indexOf(App.cur) + 1]; if (n === 'loc') { if (S.R.disposition !== 'DAMAGE' && !S.R.loc) { S.R.loc = await Repo.suggestLocation(S.R.product.product_id, App.ctx); S.R.suggested = !!S.R.loc; } S.key = newKey('RCVL'); } App.step(n); };
   const remain = () => fromIssue() ? r3(S.R.line.remain_base) : adhoc() ? 1e9 : r3(S.R.line.remain_base + (S.R.line.tol_base || 0)), uom = () => S.d.uoms.find(u => u.product_id === S.R.product.product_id && u.uom_code === S.R.uom);
@@ -4714,12 +4712,8 @@ async function runSelfTest() {
   await T('GS1', 'อ่าน GS1-128: GTIN / Lot / วันหมดอายุ / S/N / SSCC', async t => { const G = '\x1d';
     is(gs1('0108850000001002' + '17271231' + '10LOT-X' + G + '21SN9'), { gtin: '08850000001002', lot: 'LOT-X', expiry: '2027-12-31', serial: 'SN9', qty: null, sscc: null }, 'แยกช่อง'); is(gs1('8850000001002'), null, 'EAN ธรรมดา');
     const x = await t.R.resolve(']C10108850000001002' + '10LOT-Y', OP); is([x.product.product_id, x.gs1.lot], [1002, 'LOT-Y'], 'จับคู่ GTIN-14 กับ EAN-13'); is(gs1('00' + '123456789012345678').sscc, '123456789012345678', 'SSCC'); });
-  await T('FEFO', 'FEFO จองตามวันหมดอายุ, ข้าม lot หมดอายุ และช่องกักกัน', async t => { const d = t.db(); d.product.find(p => p.product_id === 1002).pick_rule = 'FEFO'; d.lot.find(l => l.lot_id === 2002).expiry_date = '2027-01-01'; t.store.save(d);
-    await t.R.allocate({ issue_order_id: 10, versions: t.ver() }, OP, 'A'); is(t.db().issue_allocation.filter(a => a.issue_order_id === 10 && a.line_no === 1).map(a => a.stock_id), [3, 2], 'lot หมดก่อนจ่ายก่อน');
-    const e = t.db(); e.lot.find(l => l.lot_id === 2001).expiry_date = '2020-01-01'; e.location.find(l => l.location_id === 201).is_hold = 1; t.store.save(e); is((await t.R.getIssue(11, OP)).lines[0].available_base > 0, true, 'สินค้าอื่นไม่กระทบ');
-    is(((await t.R.getIssue(10, OP)).lines[0].available_base), 0, 'หมดอายุ + กักกัน = ไม่มีของพร้อมใช้'); });
-  await T('FEFO', 'FEFO: รับเข้าต้องใส่วันหมดอายุ และ lot เดิมห้ามวันไม่ตรง', async t => { const d = t.db(); d.product.find(p => p.product_id === 1002).pick_rule = 'FEFO'; t.store.save(d); const a = (x, k) => t.R.addReceiptLine({ po_id: 4, product_id: 1002, uom_code: 'ROLL', qty: 1, location_id: 102, ...x }, OP, k);
-    await t.no('NEED_EXP', () => a({ lot_no: 'LZ' }, 'A')); await a({ lot_no: 'LZ', expiry_date: '2028-01-31' }, 'B'); await t.no('LOT_EXP', () => a({ lot_no: 'LZ', expiry_date: '2028-02-01' }, 'C')); await a({ lot_no: 'LZ' }, 'D'); });
+  await T('FIFO', 'จองข้าม lot หมดอายุและช่องกักกัน', async t => { const e = t.db(); e.lot.find(l => l.lot_id === 2001).expiry_date = '2020-01-01'; e.lot.find(l => l.lot_id === 2002).expiry_date = '2020-01-01'; e.location.find(l => l.location_id === 201).is_hold = 1; t.store.save(e);
+    is(((await t.R.getIssue(10, OP)).lines[0].available_base), 0, 'หมดอายุ + กักกัน = ไม่มีของพร้อมใช้'); is((await t.R.getIssue(11, OP)).lines[0].available_base > 0, true, 'สินค้าอื่นไม่กระทบ'); });
   await T('PO', 'รับเกิน PO ได้ตามเปอร์เซ็นต์ที่ตั้ง (รายผู้ขาย)', async t => { const d = t.db(); d.supplier[0].over_receive_pct = 10; t.store.save(d); await t.no('OVER_PO', () => t.R.addReceiptLine({ po_id: 4, ...LBL, qty: 56, location_id: 102 }, OP, 'A'));
     const { post } = await t.recv([{ ...LBL, qty: 55 }]); await post(); const p = t.db().po_line.find(l => l.po_id === 4 && l.line_no === 2); is(p.received_qty, 55, 'รับ 55 จาก 50'); });
   await T('PO', 'รับเข้าด้วย RFID: ต้องเปิด PO ก่อน แท็กที่อยู่ในคลังแล้วไม่ใช่ของเข้าใหม่', async t => {
