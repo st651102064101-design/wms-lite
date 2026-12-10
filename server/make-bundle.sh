@@ -15,8 +15,11 @@ for ARCH in amd64 arm64; do
 done
 # คืน wms-lite:latest เป็นของสถาปัตยกรรมเครื่องนี้ ให้ docker compose บนเครื่องนี้ใช้ต่อ
 case "$(uname -m)" in arm64|aarch64) docker tag "wms-lite:$VER-arm64" wms-lite:latest ;; *) docker tag "wms-lite:$VER-amd64" wms-lite:latest ;; esac
-cp server/bundle/docker-compose.yml server/bundle/install.sh server/bundle/backup.sh server/bundle/install.bat server/bundle/backup.bat "server/bundle/อ่านก่อน.txt" "$OUT/"
-chmod +x "$OUT/install.sh" "$OUT/backup.sh"
+cp server/bundle/docker-compose.yml server/bundle/*.sh server/bundle/*.bat "server/bundle/อ่านก่อน.txt" "$OUT/"
+chmod +x "$OUT"/*.sh
+# แอปบนปืน (repo box-tracking-demo-, สาขา inventory-items-pda) ถ้า build ไว้ในเครื่องนี้
+APK=../box-tracking-demo-mobile/rfid_html_app/app/build/outputs/apk/debug/app-debug.apk
+if [ -f "$APK" ]; then cp "$APK" "$OUT/wms-lite-pda.apk"; else echo "คำเตือน: ไม่มี $APK ชุดนี้จะไม่มีแอปบนปืน"; fi
 (cd dist && rm -f "wms-lite-$VER.zip" && zip -qr "wms-lite-$VER.zip" "wms-lite-$VER")
 echo "เสร็จ: $OUT และ dist/wms-lite-$VER.zip"
 ls -lh "$OUT" "dist/wms-lite-$VER.zip"

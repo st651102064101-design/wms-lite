@@ -1,14 +1,62 @@
 @echo off
 chcp 65001 >nul
 rem สำรองข้อมูลทั้งหมด (ฐานข้อมูล ไฟล์แนบ ค่าลับของ PIN) เป็นไฟล์เดียว หยุดเซิร์ฟเวอร์ไม่กี่วินาทีระหว่างคัดลอก
+rem แล้วคัดลอกไปเก็บนอกเครื่อง (แฟลชไดรฟ์ / NAS) ตามโฟลเดอร์ในไฟล์ backup-to.txt
+rem backup.bat = สำรองแล้วรอกดปุ่ม   backup.bat auto = ใช้กับ Task Scheduler ไม่รอกดปุ่ม
+rem เก็บในเครื่อง 14 ไฟล์ล่าสุด ที่ปลายทาง 30 ไฟล์ล่าสุด บันทึกผลใน backups\backup.log
+setlocal
 cd /d "%~dp0"
+set "MODE=%~1"
+set "DEST="
+if exist backup-to.txt for /f "usebackq delims=" %%d in (`powershell -NoProfile -Command "(Get-Content -LiteralPath backup-to.txt -TotalCount 1).Trim()"`) do set "DEST=%%d"
 if not exist backups mkdir backups
 for /f %%t in ('powershell -NoProfile -Command "Get-Date -Format yyyyMMdd-HHmmss"') do set ts=%%t
-docker compose stop
-tar czf "backups\wms-data-%ts%.tar.gz" data
+set "f=wms-data-%ts%.tar.gz"
+docker compose stop >nul 2>&1
+if errorlevel 1 goto :nodocker
+tar czf "backups\%f%" data
 set rc=%errorlevel%
-docker compose start
-if not %rc%==0 (echo สำรองไม่สำเร็จ & pause & exit /b 1)
-echo สำรองแล้ว: backups\wms-data-%ts%.tar.gz
-echo คัดลอกไฟล์นี้ไปเก็บนอกเครื่อง (แฟลชไดรฟ์ / NAS)
-pause
+docker compose start >nul 2>&1
+if not "%rc%"=="0" goto :tarfail
+call :log สำรองแล้ว: backups\%f%
+powershell -NoProfile -Command "Get-ChildItem -LiteralPath 'backups' -Filter 'wms-data-*.tar.gz' | Sort-Object Name -Descending | Select-Object -Skip 14 | Remove-Item"
+if "%DEST%"=="" goto :nodest
+if not exist "%DEST%\*" goto :missing
+copy /y "backups\%f%" "%DEST%\%f%.part" >nul
+if errorlevel 1 goto :copyfail
+move /y "%DEST%\%f%.part" "%DEST%\%f%" >nul
+if errorlevel 1 goto :copyfail
+call :log คัดลอกไปนอกเครื่องแล้ว: %DEST%\%f%
+powershell -NoProfile -Command "Get-ChildItem -LiteralPath $env:DEST -Filter 'wms-data-*.tar.gz' | Sort-Object Name -Descending | Select-Object -Skip 30 | Remove-Item"
+echo กู้คืน: หยุดเซิร์ฟเวอร์ แตกไฟล์ทับโฟลเดอร์ data แล้วเปิดใหม่ ดู อ่านก่อน.txt
+goto :done
+
+:nodest
+echo ยังไม่ได้ตั้งที่เก็บนอกเครื่อง: ใส่โฟลเดอร์ปลายทาง เช่น E:\wms-backup ในไฟล์ backup-to.txt
+goto :done
+:nodocker
+call :log สำรองไม่สำเร็จ: หยุดเซิร์ฟเวอร์ไม่ได้ - เปิด Docker Desktop อยู่ไหม
+goto :fail
+:tarfail
+if exist "backups\%f%" del "backups\%f%"
+call :log สำรองไม่สำเร็จ: tar ออกด้วยรหัส %rc%
+goto :fail
+:missing
+call :log คัดลอกไม่สำเร็จ: ไม่เจอโฟลเดอร์ %DEST% - เสียบแฟลชไดรฟ์ / ต่อ NAS หรือยัง
+goto :fail
+:copyfail
+if exist "%DEST%\%f%.part" del "%DEST%\%f%.part"
+call :log คัดลอกไม่สำเร็จ: เขียนลง %DEST% ไม่ได้
+goto :fail
+
+:log
+echo %*
+>>backups\backup.log echo %date% %time% %*
+exit /b 0
+
+:done
+if /i not "%MODE%"=="auto" pause
+exit /b 0
+:fail
+if /i not "%MODE%"=="auto" pause
+exit /b 1
