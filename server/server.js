@@ -101,13 +101,22 @@ function upgradePin(user_id, pin) {
   if (u && /^[0-9a-f]{8}$/.test(u.pin_hash || '') && u.pin_hash === core.legacyPinHash(String(pin || ''))) { u.pin_hash = serverPinHash(String(pin || '')); store.save(db); }
 }
 const filePath = k => path.join(FILES, k);
-function pruneFiles(minAgeMs) {
+// ไฟล์ที่ข้อมูลไม่อ้างถึงแล้ว (ลบไฟล์แนบ / รีเซ็ต / นำเข้า / ส่งขึ้นแต่แนบไม่สำเร็จ) เปลี่ยนชื่อเป็น .gone แล้วเก็บไว้เท่าอายุไฟล์สำรอง
+// กู้ไฟล์สำรองย้อนหลัง (นำเข้า JSON) แล้วรูปกลับมาเอง; ระหว่างนั้นเปิดดูไม่ได้เพราะ GET ต้องมี attachment
+const GRACE_MS = 3600e3;   // เวลาระหว่าง PUT กับ addAttachment
+function pruneFiles() {
   try {
     if (text == null) store.load();
-    const keep = new Set((JSON.parse(text).attachment || []).map(a => a.file_key)), old = Date.now() - minAgeMs;
-    for (const f of fs.readdirSync(FILES)) if (!keep.has(f) && fs.statSync(filePath(f)).mtimeMs < old) fs.unlinkSync(filePath(f));
+    const keep = new Set((JSON.parse(text).attachment || []).map(a => a.file_key)), t = Date.now();
+    for (const f of fs.readdirSync(FILES)) {
+      const p = filePath(f), age = t - fs.statSync(p).mtimeMs;
+      if (f.endsWith('.gone')) { if (keep.has(f.slice(0, -5))) fs.renameSync(p, p.slice(0, -5)); else if (age > KEEP_BACKUPS * 864e5) fs.unlinkSync(p); }
+      else if (f.endsWith('.part')) { if (age > GRACE_MS) fs.unlinkSync(p); }
+      else if (!keep.has(f) && age > GRACE_MS) { fs.renameSync(p, p + '.gone'); fs.utimesSync(p + '.gone', new Date(), new Date()); }
+    }
   } catch (e) { console.error('pruneFiles', e); }
 }
+const fileOf = k => { const p = filePath(k); if (!fs.existsSync(p) && fs.existsSync(p + '.gone')) fs.renameSync(p + '.gone', p); return fs.existsSync(p) ? p : null; };
 
 async function call(dev, m, a) {
   // เมธอดขึ้นต้นด้วย _ เป็นตัวช่วยภายในที่รับ db ตรง ๆ และไม่ตรวจสิทธิ์เอง ห้ามเรียกจากเครื่อง
@@ -124,14 +133,11 @@ async function call(dev, m, a) {
   }
   if (m === 'addAttachment') {
     const d = a[0] && typeof a[0] === 'object' ? a[0] : {}, k = String(d.file_key || '');
-    const st = FILE_KEY.test(k) && fs.existsSync(filePath(k)) ? fs.statSync(filePath(k)) : null;
+    const p = FILE_KEY.test(k) && fileOf(k), st = p ? fs.statSync(p) : null;
     if (!st) throw err('BAD_FILE', 'ยังไม่ได้ส่งตัวไฟล์ขึ้นเซิร์ฟเวอร์');
     a[0] = { ...d, size_bytes: st.size };
   }
-  const result = await repo[m](...a);
-  if (m === 'removeAttachment' && result && FILE_KEY.test(result.file_key || '')) fs.rmSync(filePath(result.file_key), { force: true });
-  if (m === 'reset' || m === 'clear' || m === 'importJson') pruneFiles(10 * 6e4);
-  return result;
+  return repo[m](...a);
 }
 
 function backup() {
@@ -141,7 +147,7 @@ function backup() {
     if (!fs.existsSync(f)) fs.writeFileSync(f, text);
     fs.readdirSync(dir).filter(x => /^wms-\d{4}-\d{2}-\d{2}\.json$/.test(x)).sort().reverse().slice(KEEP_BACKUPS).forEach(x => fs.unlinkSync(path.join(dir, x)));
   } catch (e) { console.error('backup', e); }
-  pruneFiles(3600e3);
+  pruneFiles();
   dropDevs.run(new Date(Date.now() - DROP_DEVICE_DAYS * 864e5).toISOString());
 }
 
@@ -154,7 +160,7 @@ function fileRoute(req, res, key) {
   if (req.method === 'GET') {
     return serial(async () => {
       enterDevice(dev); const s = await loggedIn(), a = (JSON.parse(text).attachment || []).find(x => x.file_key === key);
-      if (!a || !fs.existsSync(filePath(key))) throw err('NOT_FOUND', 'ไม่พบไฟล์');
+      if (!a || !fileOf(key)) throw err('NOT_FOUND', 'ไม่พบไฟล์');
       if (!(s.my_whs || []).some(w => w.wh_id === a.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้');
       return a;
     }).then(a => { res.writeHead(200, { 'content-type': a.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }); fs.createReadStream(filePath(key)).pipe(res); }, e => { if (!e.code) console.error(e); fail(e); });
@@ -167,7 +173,7 @@ function fileRoute(req, res, key) {
     if (!size) return send(res, 400, { error: { code: 'BAD_FILE', message: 'ไฟล์ว่าง' } });
     serial(async () => {
       enterDevice(dev); await loggedIn();
-      if (fs.existsSync(filePath(key))) throw err('DUPLICATE', 'ไฟล์นี้ส่งไว้แล้ว');
+      if (fs.existsSync(filePath(key)) || fs.existsSync(filePath(key) + '.gone')) throw err('DUPLICATE', 'ไฟล์นี้ส่งไว้แล้ว');
       const tmp = filePath(key) + '.part'; fs.writeFileSync(tmp, Buffer.concat(parts)); fs.renameSync(tmp, filePath(key));
     }).then(() => send(res, 200, { ok: true }), e => { if (!e.code) console.error(e); fail(e); });
   });

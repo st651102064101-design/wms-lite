@@ -399,7 +399,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.11';
+const APP_VER = '2026.12.10.12';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -439,6 +439,7 @@ const SETTING_DEFAULTS = { over_receive_pct: 0, loc_pattern: 'ZRLS', require_log
 /** ค่าที่ตั้งแยกคลังได้ (key@wh_id) ที่เหลือเป็นค่าทั้งระบบ แก้ได้เฉพาะ admin ที่ดูแลทุกคลัง */
 const WH_SETTINGS = ['over_receive_pct', 'loc_pattern', 'adjust_limit_qty', 'adjust_limit_value', 'reasons', 'require_pack', 'docks', ...ZPL_KEYS];
 const PIN_TRIES = 5, PIN_LOCK_MIN = 5;
+/** รูปแบบรหัสช่องของคลังที่หน้าจอเปิดอยู่ ตั้งใน App.enter เท่านั้น: Repo ห้ามใช้/ตั้ง (บนเซิร์ฟเวอร์ใช้ร่วมหลายเครื่องหลายคลัง) ให้ส่ง setting(db, 'loc_pattern', wh_id) เข้า parseLoc เอง */
 let LOC_PAT = 'ZRLS';
 
 const CHECKS = {
@@ -669,6 +670,10 @@ async function demoDb() {
   await R.saveMaster('product_location', { product_id: 1002, location_id: 301, min_qty: 30, max_qty: 60 }, SUP2, K());
   await R.saveMaster('purchase_order', { po_no: 'PO-DEMO-W2', supplier_id: 2, ordered_at: day(-1), ordered_by: 21, lines: [{ product_id: 1003, uom_code: 'CTN', ordered_qty: 4 }] }, SUP2, K());
   await R.saveMaster('issue_order', { order_type: 'SALES', issue_no: 'SO-DEMO-W2', customer_id: 1, required_at: at(2, 10), lines: [{ product_id: 1002, uom_code: 'ROLL', required_qty: 3 }] }, SUP2, K());
+  /* สาขา 2: ชั้นวางรุ่นเก่าค้าง 180 วัน (ย้อนวันที่ทีหลัง) และผูกบาร์โค้ดกล่อง */
+  const pOld2 = await po(OP2, 'PO-DEMO-W2-OLD', 2, [{ product_id: OLD, uom_code: 'EA', ordered_qty: 3 }]); const gOld2 = await recv(OP2, pOld2, [{ product_id: OLD, uom_code: 'EA', qty: 3, location_id: 301 }]);
+  edit(d => { const old = '2026-06-12 14:00:00'; d.goods_receipt.find(x => x.gr_no === gOld2.gr_no).received_at = old; d.lot.filter(l => l.product_id === OLD && d.inventory.some(i => i.lot_id === l.lot_id && i.location_id === 301)).forEach(l => { l.received_at = old; }); d.inventory_transaction.filter(t => t.product_id === OLD && t.to_location_id === 301).forEach(t => { t.created_at = old; }); d.purchase_order.find(x => x.po_id === pOld2).ordered_at = '2026-06-08 09:00:00'; });
+  await R.linkBarcode({ product_id: 1003, uom_code: 'CTN', barcode: '18850000001031' }, OP2, K());
   const out = db(); out._idem = {}; out._session = { user_id: 12, wh_id: 1, logged: 0 }; return out;
 }
 
@@ -1217,7 +1222,7 @@ function createRepo(store) {
     async session() {
       const db = read(), lastOf = db._session.wh_of || {}, users = db.app_user.filter(u => u.is_active).map(({ pin_hash, ...u }) => { const ws = whsOf(db, u); return { ...u, work_whs: ws, last_wh: lastOf[u.user_id] || null, role_at: Object.fromEntries(ws.map(w => [w, roleAt(db, u, w)])) }; }), whs = db.warehouse.filter(w => w.is_active);
       const u0 = users.find(u => u.user_id === db._session.user_id) || users[0], raw = u0 && db.app_user.find(u => u.user_id === u0.user_id), mine = raw ? whsOf(db, raw) : [], my = whs.filter(w => mine.includes(w.wh_id)), wh = my.find(w => w.wh_id === db._session.wh_id) || my[0] || whs[0];
-      const user = u0 && wh ? { ...u0, base_role: u0.role, role: roleAt(db, u0, wh.wh_id) } : u0, settings = settingsOf(db, wh && wh.wh_id); LOC_PAT = settings.loc_pattern || 'ZRLS';
+      const user = u0 && wh ? { ...u0, base_role: u0.role, role: roleAt(db, u0, wh.wh_id) } : u0, settings = settingsOf(db, wh && wh.wh_id);
       return { users, warehouses: whs, my_whs: my, user, wh, settings, has_owner: db.owner.some(o => o.is_active), last: db._session.last || null, logged: !!db._session.logged || settings.require_login === '0',
         perms: raw ? Object.fromEntries(PERMS.map(p => [p[0], can(db, user, p[0])])) : {} };
     },
@@ -1269,7 +1274,7 @@ function createRepo(store) {
           if (d.idle_min !== undefined) { const m = Number(d.idle_min); if (!(Number.isInteger(m) && m >= 0 && m <= 240)) fail('BAD_VALUE', 'ออกจากระบบอัตโนมัติ 0-240 นาที'); put('idle_min', m); }
           Object.entries(d.perms || {}).forEach(([k, roles]) => { if (PERMS.some(p => p[0] === k)) put('perm.' + k, roles.filter(x => ROLES.includes(x) && x !== 'ADMIN').join(',')); }); if (d.perms) put('perm._roles', ROLES.join(','));
         }
-        LOC_PAT = d.loc_pattern; return {};
+        return {};
       });
     },
     async resolve(code, ctx, want) { return resolve(read(), code, ctx, want); },
@@ -2584,6 +2589,18 @@ const REASONS = { COUNT: ['นับสต็อก', 'count'], DAMAGE: ['เส
 /** เหตุผลที่คลังตั้งเอง เก็บใน ledger เป็น "C:ข้อความ" ลบออกจากรายการแล้วประวัติยังอ่านได้ */
 const reasonList = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const reasonTxt = c => c === 'GR_REV' ? 'ยกเลิกใบรับ' : String(c || '').startsWith('C:') ? c.slice(2) : (REASONS[c] || [c || ''])[0];
+/** SGTIN-96 (หัว 0x30, 24 หลัก) และ SGTIN-198 (หัว 0x36, 50 หลักขึ้นไป) → GTIN-14 ตามตาราง partition ของ GS1 EPC TDS: [บิตรหัสบริษัท, หลักรหัสบริษัท]
+ *  58 บิตแรกเหมือนกันทั้งสองแบบ (หัว 8, filter 3, partition 3, บริษัท+สินค้า 44) ต่างกันแค่ serial; ไม่ใช่ SGTIN คืน '' */
+const SGTIN_PART = [[40, 12], [37, 11], [34, 10], [30, 9], [27, 8], [24, 7], [20, 6]];
+const gtinCheck = s => { let t = 0; for (let i = 0; i < s.length; i++) t += Number(s[s.length - 1 - i]) * (i % 2 ? 1 : 3); return String((10 - t % 10) % 10); };
+function sgtinGtin(epc) {
+  const h = String(epc || '').toUpperCase(); if (!/^30[0-9A-F]{22}$/.test(h) && !/^36[0-9A-F]{48,62}$/.test(h)) return '';
+  const b = BigInt('0x' + h.slice(0, 16)), part = Number((b >> 50n) & 7n); if (part > 6) return '';
+  const [cb, cd] = SGTIN_PART[part], ib = 44 - cb, mask = n => (1n << BigInt(n)) - 1n;
+  const cs = ((b >> BigInt(6 + ib)) & mask(cb)).toString().padStart(cd, '0'), is = ((b >> 6n) & mask(ib)).toString().padStart(13 - cd, '0');
+  if (cs.length > cd || is.length > 13 - cd) return '';
+  const body = is[0] + cs + is.slice(1); return body + gtinCheck(body);
+}
 /* ==core-end== */
 /** หน้าที่เซิร์ฟเวอร์ส่งมาจะมี window.WMS_API: ทุกเมธอดของ Repo ไปทำที่เซิร์ฟเวอร์ (ไม่มีโหมดข้อมูลในเครื่องปน) เปิดจาก GitHub Pages ยังเก็บในเครื่องเหมือนเดิม */
 const API = (typeof window !== 'undefined' && window.WMS_API) || '';
@@ -2974,7 +2991,7 @@ const App = {
     if (!API) DB.check(); if (window.indexedDB) Repo.fileKeys().then(k => Files.prune(k)).catch(() => {}); Update.start();
   },
   /** อ่านผู้ใช้/คลัง แล้วเข้าหน้าปัจจุบัน ถ้ายังไม่มีให้ไปหน้าตั้งค่าเริ่มต้นก่อน */
-  async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
+  async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; LOC_PAT = this.settings.loc_pattern || 'ZRLS'; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
   get ready() { return !!(this.user && this.wh); },
   can(k) { return !!this.perms[k]; },
   header() { $('#btnWh').innerHTML = `${ic('warehouse')}<span class="cut">${esc(this.wh.wh_name)}</span>${ic('down')}`; $('#btnUser').innerHTML = `<span>${esc(this.user.full_name)}</span>${ic('user')}`; },
@@ -4396,7 +4413,7 @@ async function runSelfTest() {
   await T('Report', 'สต็อกการ์ดคงเหลือเท่ากับยอดจริง และยอดยกมาถูก', async t => { for (const p of [1001, 1002, 1003]) { const a = await t.R.report('card', { product_id: p }, VW), on = sum(t.db().inventory.filter(i => i.product_id === p), i => i.on_hand_qty); is(a.kpi[3][1], on, 'คงเหลือ ' + p); const b = await t.R.report('card', { product_id: p, from: '2026-09-10 00:00:00' }, VW); is(r3(b.kpi[0][1] + b.kpi[1][1] - b.kpi[2][1]), on, 'ยกมา+เข้า-ออก ' + p); } });
   await T('Demo', 'ข้อมูลตัวอย่างสอดคล้อง และทุกรายงานมีข้อมูล', async t => { t.store.save(await demoDb()); const from = dt(new Date(Date.now() - 29 * 864e5)).slice(0, 10) + ' 00:00:00', MG2 = { user_id: 20, wh_id: 2 };
     for (const k of Object.keys(REPORTS)) { const a = await t.R.report(k, { from, product_id: 1002, days: 90 }, MGR); if (!a.rows.length) throw new Error(k + ' ไม่มีแถว'); }
-    for (const k of ['stock', 'expiry', 'replen', 'po', 'issue', 'shipped', 'adjust']) { const a = await t.R.report(k, { from, product_id: 1002, days: 90 }, MG2); if (!a.rows.length) throw new Error('สาขา 2 ' + k + ' ไม่มีแถว'); }
+    for (const k of ['stock', 'expiry', 'replen', 'po', 'issue', 'shipped', 'adjust', 'dead', 'barcode', 'aging']) { const a = await t.R.report(k, { from, product_id: 1002, days: 90 }, MG2); if (!a.rows.length) throw new Error('สาขา 2 ' + k + ' ไม่มีแถว'); }
     is([(await t.R.session()).has_owner, (await t.R.report('dash', {}, SUP)).kpi.every(k => k[1] > 0)], [true, true], 'มีเจ้าของสินค้า และ KPI ครบ'); });
   await T('Report', 'ทุกรายงานเปิดได้ และแยกตามคลัง', async t => { await t.R.linkBarcode({ product_id: 1001, uom_code: 'BOX', barcode: 'BOX-007' }, OP, 'BC'); for (const k of Object.keys(REPORTS).filter(k => !['reorder', 'expiry', 'dead', 'replen', 'shipped'].includes(k))) { const a = await t.R.report(k, { product_id: 1002 }, VW); if (!a.rows.length) throw new Error(k + ' ไม่มีแถว'); } is((await t.R.report('stock', {}, { user_id: 24, wh_id: 2 })).rows.length, 0, 'คลัง 2'); const rk = await t.R.report('rack', {}, VW), lv = n => (rk.racks.find(k => k.name === n) || { levels: [] }).levels.map(l => l.level); is([lv('C-01'), lv('A-01'), rk.others.map(x => x.code).includes('RCV-01'), rk.racks.find(k => k.name === 'A-01').used], [['03', '02', '01'], ['03', '02'], true, 1], 'ชั้นบนอยู่บน และรหัส 3 ท่อนขึ้นเป็นแร็ค'); is((await t.R.report('po', {}, VW)).rows.filter(x => x.no === 'PO-2026-0003').map(x => x.left), [60, 48], 'ค้างรับ'); });
   await T('Report', 'CSV: ใส่เครื่องหมายคำพูดและกันสูตร', async () => { is(toCsv([{ k: 'a', l: 'ก' }], [{ a: '=1+1' }, { a: 'x"y,z' }, { a: -5 }]), '\uFEFF"ก"\r\n"\'=1+1"\r\n"x""y,z"\r\n"-5"', 'CSV'); });
@@ -4421,8 +4438,11 @@ async function runSelfTest() {
     is(r.lines.every(l => l.remain_base > 0), true, 'ไม่โชว์รายการที่รับครบ');
   });
   const sgtin = (gtin, serial) => { const g = gtin.padStart(14, '0'), comp = BigInt(g.slice(1, 8)), item = BigInt(g[0] + g.slice(8, 13)); return ((0x30n << 88n) | (1n << 85n) | (5n << 82n) | (comp << 58n) | (item << 38n) | BigInt(serial)).toString(16).toUpperCase().padStart(24, '0'); };
-  await T('PO', 'แท็ก SGTIN-96 ถอดเป็น GTIN-14 ได้ แท็กแบบอื่นไม่ถอด', async () => {
-    is([sgtinGtin(sgtin('4006381333931', 7)), sgtinGtin(sgtin('14006381333938', 99)), sgtinGtin('E2000000000000000B07'), sgtinGtin('A10001000013880000000000')], ['04006381333931', '14006381333938', '', ''], 'ถอดรหัส');
+  const sgtin198 = (gtin, serial) => { const g = gtin.padStart(14, '0'), comp = BigInt(g.slice(1, 8)), item = BigInt(g[0] + g.slice(8, 13)), ser = [...serial].reduce((a, c) => (a << 7n) | BigInt(c.charCodeAt(0)), 0n) << BigInt(7 * (20 - serial.length));
+    return ((((0x36n << 190n) | (1n << 187n) | (5n << 184n) | (comp << 160n) | (item << 140n) | ser) << 2n)).toString(16).toUpperCase().padStart(50, '0'); };
+  await T('PO', 'แท็ก SGTIN-96 / SGTIN-198 ถอดเป็น GTIN-14 ได้ แท็กแบบอื่นไม่ถอด', async () => {
+    is([sgtinGtin(sgtin('4006381333931', 7)), sgtinGtin(sgtin('14006381333938', 99)), sgtinGtin('E2000000000000000B07'), sgtinGtin('A10001000013880000000000')], ['04006381333931', '14006381333938', '', ''], 'ถอดรหัส 96');
+    const t198 = sgtin198('4006381333931', 'AB-12'); is([t198.length, sgtinGtin(t198), sgtinGtin(t198 + '00'), sgtinGtin('36' + '0'.repeat(20))], [50, '04006381333931', '04006381333931', ''], 'ถอดรหัส 198 (50 หลัก / 52 หลักตามหน่วยความจำแท็ก)');
   });
   await T('PO', 'รับเข้าด้วย RFID: แท็ก SGTIN จับคู่สินค้าในใบเอง ไม่อยู่ในใบบอกรหัสสินค้า', async t => {
     const r = await t.R.receiveRead(4, [sgtin('8850000001002', 1), sgtin('18850000001000', 2), 'E2000000000000000B07'], OP);
@@ -4729,10 +4749,10 @@ async function runSelfTest() {
     const keep = LOC_PAT;
     await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'RLS', require_login: 1, perms: {} }, ADM, 'A');
     const o = await t.R.createRack({ zone: 'D', rack_from: 1, rack_to: 1, levels: 2, slots: 2, max_pallet: 1 }, SUP, 'B');
-    is([o.made, t.db().location.some(l => l.loc_code === 'D01-02-02'), parseLoc('D01-02-02')], [4, true, { zone: 'D', rack: 'D01', level: '02', slot: '02' }], 'RLS');
+    is([o.made, t.db().location.some(l => l.loc_code === 'D01-02-02'), parseLoc('D01-02-02', 'RLS'), LOC_PAT], [4, true, { zone: 'D', rack: 'D01', level: '02', slot: '02' }, keep], 'RLS (Repo ไม่แตะ LOC_PAT)');
     await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRL', require_login: 1, perms: {} }, ADM, 'C');
     const z = await t.R.createRack({ zone: 'E', rack_from: 1, rack_to: 1, levels: 2, slots: 3 }, SUP, 'D');
-    is([z.made, parseLoc('E-01-02')], [2, { zone: 'E', rack: 'E-01', level: '02', slot: '' }], 'ZRL');
+    is([z.made, parseLoc('E-01-02', 'ZRL'), (await t.R.session()).settings.loc_pattern, LOC_PAT], [2, { zone: 'E', rack: 'E-01', level: '02', slot: '' }, 'ZRL', keep], 'ZRL');
     await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, perms: {} }, ADM, 'E'); LOC_PAT = keep;
   });
   await T('Label', 'คิวพิมพ์: เข้าคิวแล้วส่งออกจึงเป็น DONE', async t => {
@@ -4895,17 +4915,6 @@ async function verifyScreen(oid) {
   return S;
 }
 
-/** SGTIN-96 (หัว 0x30) → GTIN-14 ตามตาราง partition ของ GS1 EPC TDS: [บิตรหัสบริษัท, หลักรหัสบริษัท] ไม่ใช่ SGTIN คืน '' */
-const SGTIN_PART = [[40, 12], [37, 11], [34, 10], [30, 9], [27, 8], [24, 7], [20, 6]];
-const gtinCheck = s => { let t = 0; for (let i = 0; i < s.length; i++) t += Number(s[s.length - 1 - i]) * (i % 2 ? 1 : 3); return String((10 - t % 10) % 10); };
-function sgtinGtin(epc) {
-  const h = String(epc || '').toUpperCase(); if (!/^30[0-9A-F]{22}$/.test(h)) return '';
-  const b = BigInt('0x' + h), part = Number((b >> 82n) & 7n); if (part > 6) return '';
-  const [cb, cd] = SGTIN_PART[part], ib = 44 - cb, mask = n => (1n << BigInt(n)) - 1n;
-  const cs = ((b >> BigInt(38 + ib)) & mask(cb)).toString().padStart(cd, '0'), is = ((b >> 38n) & mask(ib)).toString().padStart(13 - cd, '0');
-  if (cs.length > cd || is.length > 13 - cd) return '';
-  const body = is[0] + cs + is.slice(1); return body + gtinCheck(body);
-}
 /** แท็กที่ยังไม่ผูกกล่องซ่อนไว้ก่อน (แท็กของคนอื่น/ของที่ยังไม่ลงทะเบียนรอบตัว) กดแสดงได้ */
 const knownOnly = (tags, isNew) => Rfid.onlyKnown ? tags.filter(t => !isNew(t)) : tags;
 const unknownBtn = n => n ? `<button class="btn thin" data-act="rfAll">${ic('radio')}${Rfid.onlyKnown ? `แสดงแท็กที่ยังไม่ผูก (${fmt(n)})` : `ซ่อนแท็กที่ยังไม่ผูก (${fmt(n)})`}</button>` : '';
