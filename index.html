@@ -413,7 +413,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.20';
+const APP_VER = '2026.12.10.21';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1295,7 +1295,7 @@ function createRepo(store) {
       const db = read(), lastOf = db._session.wh_of || {}, users = db.app_user.filter(u => u.is_active).map(({ pin_hash, ...u }) => { const ws = whsOf(db, u); return { ...u, work_whs: ws, last_wh: lastOf[u.user_id] || null, role_at: Object.fromEntries(ws.map(w => [w, roleAt(db, u, w)])) }; }), whs = db.warehouse.filter(w => w.is_active);
       const u0 = users.find(u => u.user_id === db._session.user_id) || users[0], raw = u0 && db.app_user.find(u => u.user_id === u0.user_id), mine = raw ? whsOf(db, raw) : [], my = whs.filter(w => mine.includes(w.wh_id)), wh = my.find(w => w.wh_id === db._session.wh_id) || my[0] || whs[0];
       const user = u0 && wh ? { ...u0, base_role: u0.role, role: roleAt(db, u0, wh.wh_id) } : u0, settings = settingsOf(db, wh && wh.wh_id);
-      return { users, warehouses: whs, my_whs: my, user, wh, settings, has_owner: db.owner.some(o => o.is_active), last: db._session.last || null, logged: !!db._session.logged || settings.require_login === '0',
+      return { users, warehouses: whs, my_whs: my, user, wh, settings, has_owner: db.owner.some(o => o.is_active), has_expiry: db.lot.some(l => l.expiry_date), last: db._session.last || null, logged: !!db._session.logged || settings.require_login === '0',
         perms: raw ? Object.fromEntries(PERMS.map(p => [p[0], can(db, user, p[0])])) : {} };
     },
     /** จำคลังล่าสุดแยกรายคน (wh_of) และคนล่าสุดของเครื่อง (last) ไว้ใน _session ซึ่งอยู่ในเครื่องเท่านั้น */
@@ -3275,7 +3275,7 @@ const App = {
     if (!API) DB.check(); if (window.indexedDB) Repo.fileKeys().then(k => Files.prune(k)).catch(() => {}); Update.start();
   },
   /** อ่านผู้ใช้/คลัง แล้วเข้าหน้าปัจจุบัน ถ้ายังไม่มีให้ไปหน้าตั้งค่าเริ่มต้นก่อน */
-  async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; LOC_PAT = this.settings.loc_pattern || 'ZRLS'; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
+  async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; LOC_PAT = this.settings.loc_pattern || 'ZRLS'; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; this.hasExpiry = !!s.has_expiry; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
   get ready() { return !!(this.user && this.wh); },
   can(k) { return !!this.perms[k]; },
   header() { $('#btnWh').innerHTML = `${ic('warehouse')}<span class="cut">${esc(this.wh.wh_name)}</span>${ic('down')}`; $('#btnUser').innerHTML = `<span>${esc(this.user.full_name)}</span>${ic('user')}`; },
@@ -4513,7 +4513,7 @@ async function reportScreen([name, pid]) {
     ${dated ? `<div class="seg">${[[1, 'วันนี้'], [7, '7 วัน'], [30, '30 วัน'], [0, 'ทั้งหมด']].map(([n, l]) => `<button data-act="days" data-n="${n}" aria-pressed="${S.days === n}">${l}</button>`).join('')}</div>` : ''}${ranged ? `<div class="seg">${[30, 60, 90, 180].map(n => `<button data-act="days" data-n="${n}" aria-pressed="${S.days === n}">${name === 'dead' ? 'นิ่ง ' : ''}${n} วัน</button>`).join('')}</div>` : ''}${S.d.kpi.length ? `<div class="kpi">${S.d.kpi.map(([l, v]) => `<div><b class="mid">${typeof v === 'number' ? fmt(v) : esc(v)}</b><span>${l}</span></div>`).join('')}</div>` : ''}
     ${name === 'rack' ? rack() : `${name === 'card' ? '' : Scanner.box('ค้นหา', { icon: 'search', value: S.q, id: 'rq' })}<div id="rt">${table()}</div>${act(btn('csv', 'download', 'ส่งออก CSV', { dis: !S.d.rows.length, main: !matchMedia('(max-width:700px)').matches }))}`}`;
   const kpiHtml = d => d && d.kpi.length ? `<div class="kpi">${d.kpi.map(([l, v]) => { const h = !name && KPI_LINK[l], x = `<b class="mid">${typeof v === 'number' ? fmt(v) : esc(v)}</b><span>${l}</span>`; return h ? `<a href="${h}">${x}</a>` : `<div>${x}</div>`; }).join('')}</div>` : '';
-  S.html = () => split(`<h1>รายงาน</h1>${!name ? kpiHtml(S.d) : ''}${REPORT_GROUPS.map(([g, ks]) => { const t = ks.filter(k => (k !== 'whs' || (App.whs || []).length > 1) && (k !== 'owner' || App.hasOwner)).map(k => `<a class="card tile ${k === name ? 'on' : ''}" href="#/report/${k}">${ic(REPORTS[k][1])}${REPORTS[k][0]}</a>`).join(''); return t ? `<h2 class="rgrp">${g}</h2><div class="grid">${t}</div>` : ''; }).join('')}`, R ? detail() : empty('chart', 'เลือกรายงาน'), !!R);
+  S.html = () => split(`<h1>รายงาน</h1>${!name ? kpiHtml(S.d) : ''}${REPORT_GROUPS.map(([g, ks]) => { const t = ks.filter(k => (k !== 'whs' || (App.whs || []).length > 1) && (k !== 'owner' || App.hasOwner) && (k !== 'expiry' || App.hasExpiry || name === 'expiry')).map(k => `<a class="card tile ${k === name ? 'on' : ''}" href="#/report/${k}">${ic(REPORTS[k][1])}${REPORTS[k][0]}</a>`).join(''); return t ? `<h2 class="rgrp">${g}</h2><div class="grid">${t}</div>` : ''; }).join('')}`, R ? detail() : empty('chart', 'เลือกรายงาน'), !!R);
   S.after = () => { const i = $('#rq'); if (i) i.dataset.keep = 1; };
   S.live = async e => { if (!e) return; if (e.target.id === 'rq') { S.q = e.target.value; if (name === 'rack') findIn(); else $('#rt').innerHTML = table(); } if (e.target.id === 'rp') { S.pid = Number(e.target.value) || null; await S.reload(); App.render(false); } };
   S.scan = async code => { if (name === 'card') { const x = await Repo.resolve(code, App.ctx, 'product'); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่รู้จักสินค้า ${code}`); S.pid = x.product.product_id; Feedback.tick(); await S.reload(); return App.render(false); } S.q = code; const i = $('#rq'); if (i) i.value = code; if (name === 'rack') findIn(); else { const rt = $('#rt'); if (rt) rt.innerHTML = table(); } if (i) i.select(); };
@@ -5079,6 +5079,7 @@ async function runSelfTest() {
     await R.pick({ alloc_id: 2, qty_base: 2, versions: t.ver() }, OP, 'F'); await R.cancelIssue({ issue_order_id: 8 }, SUP, 'G');
     is(tot(1002), [b8[0], r3(b8[1] - open8)], 'ไม่มี S/N: ยอดคงเหลือเท่าเดิม ยอดจองหาย');
   });
+  await T('Report', 'รายงานใกล้หมดอายุซ่อนเองเมื่อไม่มี lot ไหนมีวันหมดอายุ', async t => { is((await t.R.session()).has_expiry, true, 'มี lot ที่มีวันหมดอายุ'); const d = t.db(); d.lot.forEach(l => { l.expiry_date = null; }); t.store.save(d); is((await t.R.session()).has_expiry, false, 'ไม่มี → ซ่อน'); });
   await T('Pack', 'สอนแท็ก: แท็กที่ไม่รู้จักถูกคืนให้สอน แล้วกวาดลงกล่องตามจำนวนต่อแท็ก ลงซ้ำ/เกินที่หยิบไม่ได้', async t => {
     const { R } = t; await R.pick({ alloc_id: 2, qty_base: 2, versions: t.ver() }, OP, 'A');
     const b = await R.addPackage({ issue_order_id: 8 }, OP, 'B'), E1 = 'E2801160600002054B5E0001', E2 = 'E2801160600002054B5E0002', E3 = 'E2801160600002054B5E0003';
