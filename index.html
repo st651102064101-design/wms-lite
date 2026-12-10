@@ -212,6 +212,14 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
   nav a svg.i{width:22px;height:22px}.pane{padding:8px 12px 0}h1{font-size:20px}header #btnSet{display:none}
 }
 @media (min-width:768px){
+  body.gate main{display:flex;overflow:auto}
+  body.gate main>.pin{flex:none;height:auto;max-height:none;max-width:440px;margin:auto;justify-content:center;gap:20px;padding:28px 32px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);overflow:visible}
+  body.gate .pin-top b{font-size:26px}.pad{flex:none;grid-template-rows:repeat(4,76px);gap:12px}.pad .btn{font-size:28px}
+  body.gate main>.pane{max-width:560px;width:100%;margin:auto;padding:28px 32px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);height:auto;max-height:100%;overflow:auto}
+  .kbhint{display:block}
+}
+.kbhint{display:none;text-align:center;font-size:14px;color:var(--mute,#5D6874)}
+@media (min-width:768px){
   #app{grid-template:var(--head) minmax(0,1fr)/108px minmax(0,1fr);grid-template-areas:"head head" "nav main"}
   nav{grid-auto-flow:row;grid-template-columns:1fr;grid-auto-rows:min-content;border-top:0;border-right:1px solid var(--line)}
   header #btnSet{display:none}nav a{height:92px;border-top:0;border-left:5px solid transparent}nav a[aria-current]{border-left-color:var(--c)}
@@ -413,7 +421,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.24';
+const APP_VER = '2026.12.10.25';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5424,7 +5432,7 @@ async function setupScreen() {
    ===================================================================== */
 async function loginScreen() {
   const s = await Repo.session(), S = { u: null, pin: '' };
-  const pad = () => `<div class="pin"><div class="pin-top"><button class="ico" data-act="who" aria-label="เปลี่ยนคน">${ic('back')}</button><div class="grow"><b class="cut">${esc(S.u.full_name)}</b>${S.wh && (S.u.work_whs || []).length > 1 ? `<div class="mute small cut">เข้า ${esc(whName(S.wh))}</div>` : ''}<div class="pin-dots" aria-label="PIN ${S.pin.length} หลัก">${Array.from({ length: Math.max(4, S.pin.length) }, (_, i) => `<i class="${i < S.pin.length ? 'on' : ''}"></i>`).join('')}</div></div></div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn" data-act="n" data-n="${n}">${n}</button>`).join('')}<button class="btn" data-act="del" aria-label="ลบ">${ic('back')}</button><button class="btn" data-act="n" data-n="0">0</button><button class="btn main" data-act="go" aria-label="เข้าระบบ">${ic('check')}</button></div></div>`;
+  const pad = () => `<div class="pin"><div class="pin-top"><button class="ico" data-act="who" aria-label="เปลี่ยนคน">${ic('back')}</button><div class="grow"><b class="cut">${esc(S.u.full_name)}</b>${S.wh && (S.u.work_whs || []).length > 1 ? `<div class="mute small cut">เข้า ${esc(whName(S.wh))}</div>` : ''}<div class="pin-dots" aria-label="PIN ${S.pin.length} หลัก">${Array.from({ length: Math.max(4, S.pin.length) }, (_, i) => `<i class="${i < S.pin.length ? 'on' : ''}"></i>`).join('')}</div></div></div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn" data-act="n" data-n="${n}">${n}</button>`).join('')}<button class="btn" data-act="del" aria-label="ลบ">${ic('back')}</button><button class="btn" data-act="n" data-n="0">0</button><button class="btn main" data-act="go" aria-label="เข้าระบบ">${ic('check')}</button></div><div class="kbhint">พิมพ์ PIN ด้วยคีย์บอร์ดได้ · Enter เข้าระบบ · Backspace ลบ · Esc เปลี่ยนคน</div></div>`;
   /* คนเยอะ (หลายคลัง) เปิดเฉพาะคลังที่เครื่องนี้ใช้ล่าสุด คลังอื่นพับไว้ ค้นหาแล้วกางทุกกลุ่มที่เจอ */
   /* คนที่ทำได้หลายคลังขึ้นทุกกลุ่มที่ทำงานได้ แตะในกลุ่มไหนเข้าคลังนั้น และบอกคลังที่ใช้ล่าสุด */
   const whName = id => (s.warehouses.find(w => w.wh_id === id) || {}).wh_name || '';
@@ -5434,7 +5442,15 @@ async function loginScreen() {
   const lu = s.last && s.users.find(u => u.user_id === s.last.user_id), lw = lu && (s.warehouses.find(w => w.wh_id === s.last.wh_id) || {}).wh_name;
   const lastCard = () => lu ? `<p class="mute small" style="margin-top:12px">เข้าล่าสุดในเครื่องนี้ · ${esc(when(s.last.at))}</p><button class="card last" data-act="u" data-id="${lu.user_id}"><div class="row">${ic('user')}<div class="grow"><b>${esc(lu.full_name)}</b><div class="mute small">${esc(roleName(lu.role))}${lw ? ' · ' + esc(lw) : ''}</div></div>${ic('next')}</div></button>` : '';
   S.html = () => S.u ? pad() : `<div class="pane" style="max-width:480px"><h1>เข้าระบบ</h1>${lastCard()}${s.users.length > 8 ? `<input id="lq" class="lq" type="search" placeholder="ค้นหาชื่อ" autocomplete="off" value="${esc(S.q || '')}" aria-label="ค้นหาชื่อ">` : ''}<div id="llist">${list()}</div><p class="mute small" style="text-align:center;margin-top:16px">WMS Lite ${APP_VER}</p></div>`;
-  S.after = () => { const i = $('#lq'); if (i) i.dataset.keep = 1; };
+  S.after = () => { const i = $('#lq'); if (i) { i.dataset.keep = 1; if (!S.u && !S.q && innerWidth >= 768) i.focus(); } };
+  /* คีย์บอร์ด (PC): หน้าเลือกคน Enter = เลือกคนแรกที่เจอ / คนล่าสุด; หน้า PIN พิมพ์ตัวเลข Enter เข้า Backspace ลบ Esc กลับ */
+  document.addEventListener('keydown', e => {
+    if (App.screen !== S || e.ctrlKey || e.metaKey || e.altKey || sheetEl.classList.contains('show')) return;
+    if (S.u) {
+      if (/^\d$/.test(e.key)) { e.preventDefault(); S.act.n({ n: e.key }); } else if (e.key === 'Backspace') { e.preventDefault(); S.act.del(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (S.pin.length >= 4) S.act.go().catch(er => App.error(er)); } else if (e.key === 'Escape') S.act.who();
+    } else if (e.key === 'Enter') { const b = document.querySelector('#llist [data-act=u]') || document.querySelector('button.card.last[data-act=u]'); if (b) { e.preventDefault(); b.click(); } }
+  });
   S.live = e => { if (e && e.target.id === 'lq') { S.q = e.target.value; $('#llist').innerHTML = list(); } };
   S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); S.u = u; S.wh = d.wh ? +d.wh : null; S.pin = ''; App.render(); }, who: () => { S.u = null; App.render(); },
     n: d => { if (S.pin.length < 6) S.pin += d.n; App.render(false); }, del: () => { S.pin = S.pin.slice(0, -1); App.render(false); },
