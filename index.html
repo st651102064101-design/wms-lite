@@ -413,7 +413,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.23';
+const APP_VER = '2026.12.10.24';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2966,6 +2966,39 @@ const when = s => { const d = toDate(s), t = `${pad(d.getHours())}:${pad(d.getMi
 /* =====================================================================
    8) FEEDBACK: แถบสี + เสียง + สั่น
    ===================================================================== */
+/* ===== ภาษา (I18N): ข้อความในโปรแกรมเป็นภาษาไทย เลือก English ได้ที่หน้า "ฉัน" =====
+   แปลตอนวาดหน้าจอ: ข้อความที่ตรงกับพจนานุกรมหรือรูปแบบประโยคจะถูกแปล ที่ไม่มีในพจนานุกรมแสดงเป็นไทยตามเดิม (เพิ่มคำใน EN ได้โดยไม่ต้องแก้หน้าจอ) */
+const LANG_KEY = 'wmslite_lang';
+const EN = {"งาน": "Work", "สต็อก": "Stock", "ฉัน": "Me", "รอหัวหน้า": "For approval", "รายงาน": "Reports", "ข้อมูลหลัก": "Master data", "งานของฉัน": "My tasks", "งานอื่น": "Other tasks", "งานหน้างาน": "Floor tasks", "งานของหัวหน้า": "Supervisor tasks", "ถัดไป": "Next", "บันทึก": "Save", "ยกเลิก": "Cancel", "ยืนยัน": "Confirm", "ตกลง": "OK", "ปิด": "Close", "กลับ": "Back", "ลบ": "Delete", "เพิ่ม": "Add", "แก้": "Edit", "สร้าง": "Create", "ค้นหา": "Search", "เลือก": "Select", "รับทราบ": "Got it", "เพิ่มเติม": "More", "ลองอีกครั้ง": "Try again", "ทำต่อไปก่อน": "Continue for now", "ต่อเซิร์ฟเวอร์ไม่ได้": "Can't reach the server", "ส่งตอนนี้": "Send now", "ลบที่ไม่ผ่าน": "Delete rejected", "รายการที่รอส่ง": "Waiting to send", "ส่งไม่ผ่าน": "Rejected", "เข้าระบบ": "Sign in", "ออกจากระบบ": "Sign out", "ออกจากระบบ / เปลี่ยนผู้ใช้": "Sign out / switch user", "เปลี่ยนคลัง": "Change warehouse", "เปลี่ยนผู้ใช้": "Switch user", "ค้นหาชื่อ": "Search name", "เลือกคลัง": "Choose warehouse", "วิธีใช้": "How to use", "ชื่อ": "Name", "ตำแหน่ง": "Role", "เวอร์ชัน": "Version", "รับเข้า": "Receive", "รับ": "Receive", "รับของ": "Receive goods", "เริ่มรับของ": "Start receiving", "ยืนยันรับ": "Confirm receipt", "รับเสร็จ": "Receiving done", "ทิ้งร่าง": "Discard draft", "สรุปการรับ": "Receipt summary", "ใบรับที่ยืนยันแล้ว": "Confirmed receipts", "หยิบ": "Pick", "เริ่มหยิบ": "Start picking", "จองไว้ก่อน": "Reserve first", "จองเพิ่ม": "Reserve more", "ยกเลิกใบงาน": "Cancel order", "ยกเลิกใบ": "Cancel document", "สรุปการหยิบ": "Pick summary", "แพ็ค": "Pack", "ลงกล่อง": "Put in box", "ปิดกล่อง": "Close box", "เปิดกล่องใหม่": "Open new box", "ไปส่งออก": "Go to dispatch", "กวาดแท็ก": "Sweep tags", "ใส่จำนวน": "Enter quantity", "ใส่ที่เหลือทั้งหมด": "Put all remaining", "ป้ายกล่อง": "Box labels", "ใบแนบกล่อง": "Packing list", "กวาดแท็กลงกล่อง": "Sweep tags into box", "แท็กที่อ่านได้": "Tags read", "เริ่มอ่าน": "Start reading", "ส่งออก": "Dispatch", "ส่งออกไฟล์": "Export file", "ส่งออก CSV": "Export CSV", "ส่งออกแล้ว": "Dispatched", "ตรวจก่อนส่ง": "Check before dispatch", "พร้อมส่ง": "Ready to ship", "แพ็คแล้ว": "Packed", "ส่งแล้ว": "Shipped", "ย้าย": "Move", "ย้ายทั้งพาเลท": "Move whole pallet", "ยืนยันย้าย": "Confirm move", "สรุปการย้าย": "Move summary", "ย้ายของ": "Move goods", "นับสต็อก": "Stock count", "นับช่อง": "Count location", "บันทึกผลนับ": "Post count", "ยกเลิกใบนับ": "Cancel count", "บันทึกจำนวน": "Save quantity", "กำลังนับ": "Counting", "นับครบ": "Counted", "ยังไม่นับ": "Not counted", "ปรับยอด": "Adjust", "ยืนยันปรับ": "Confirm adjust", "สรุปปรับยอด": "Adjust summary", "คำขอปรับยอด": "Adjust request", "อนุมัติ": "Approve", "ไม่อนุมัติ": "Reject", "รออนุมัติ": "Pending approval", "อนุมัติแล้ว": "Approved", "ส่งขออนุมัติ": "Submit for approval", "ยิงสินค้า": "Scan item", "ยิงอะไรก็ได้": "Scan anything", "พิมพ์เอง": "Type it", "กดไก · ยิงอะไรก็ได้": "Trigger · scan anything", "ยิง S/N": "Scan S/N", "ยิง LPN": "Scan LPN", "ยิง Lot": "Scan lot", "ยิงเลข PO": "Scan PO number", "ยิงเลขใบงาน": "Scan order number", "สินค้า": "Product", "หน่วย": "Unit", "จำนวน": "Quantity", "ช่อง": "Location", "คลัง": "Warehouse", "กล่อง": "Box", "พาเลท": "Pallet", "รายการ": "Items", "สถานะ": "Status", "หมายเหตุ": "Note", "เหตุผล": "Reason", "ค้นหาสินค้า": "Search products", "เบิกภายใน": "Internal issue", "เบิก/ขาย": "Issue/Sales", "ใบงาน": "Order", "เลยกำหนด": "Overdue", "ร่าง": "Draft", "ว่าง": "Empty", "ครบแล้ว": "Complete", "ครบ": "Complete", "ขาด": "Short", "จองแล้ว": "Reserved", "รอจอง": "Awaiting reservation", "กำลังหยิบ": "Picking", "วันนี้": "Today", "พรุ่งนี้": "Tomorrow", "เมื่อวาน": "Yesterday", "ม.ค.": "Jan", "ก.พ.": "Feb", "มี.ค.": "Mar", "เม.ย.": "Apr", "พ.ค.": "May", "มิ.ย.": "Jun", "ก.ค.": "Jul", "ส.ค.": "Aug", "ก.ย.": "Sep", "ต.ค.": "Oct", "พ.ย.": "Nov", "ธ.ค.": "Dec", "นัดรถเข้าส่ง": "Dock appointments", "นัดรถ": "Appointment", "รถถึงแล้ว": "Truck arrived", "ไม่มา": "No-show", "ยกเลิกนัด": "Cancel appointment", "บันทึกนัด": "Save appointment", "แก้นัด": "Edit appointment", "ทะเบียนรถ": "Plate no.", "คนขับ": "Driver", "ประตู": "Door", "ขนส่ง": "Carrier", "เลขพัสดุ": "Tracking no.", "ภาพรวม": "Overview", "ภาพรวมทุกคลัง": "All warehouses", "แยกเจ้าของสินค้า": "By owner", "สต็อกคงเหลือ": "Stock on hand", "มูลค่าคงคลัง": "Inventory value", "สรุปรับ-จ่าย": "In/out summary", "ถึงจุดสั่งซื้อ": "Reorder point", "ใกล้หมดอายุ": "Near expiry", "สินค้าค้างสต็อก": "Dead stock", "จัดกลุ่ม ABC / รอบนับ": "ABC / count cycle", "ของอยู่ระหว่างขนส่ง": "In transit", "จุดเติม": "Replenish", "สต็อกการ์ด": "Stock card", "อายุสต็อก": "Stock aging", "PO ค้างรับ": "Open POs", "ใบงานค้าง": "Open orders", "ประวัติปรับยอด": "Adjust history", "ประวัติบาร์โค้ด": "Barcode history", "รับเข้า / ส่งออก": "Inbound / Outbound", "ตรวจสอบย้อนหลัง": "Audit", "เลือกรายงาน": "Choose a report", "PO ค้าง": "Open POs", "ใบงานเลยกำหนด": "Overdue orders", "ช่องกำลังนับ": "Locations being counted", "ถึงจุดเติม": "At replenish point", "ไม่มีรายการ": "No items", "ทั้งหมด": "All", "7 วัน": "7 days", "30 วัน": "30 days", "60 วัน": "60 days", "90 วัน": "90 days", "180 วัน": "180 days", "ตั้งค่าระบบ": "System settings", "ตั้งค่าระบบ / สิทธิ์": "System settings / permissions", "ฟีเจอร์เสริม": "Optional features", "เชื่อมระบบอื่น (ERP / 3PL)": "Connect other systems (ERP / 3PL)", "ค่าทั้งระบบ (ทุกคลัง)": "System-wide (all warehouses)", "สิทธิ์รายตำแหน่ง": "Permissions by role", "สิทธิ์เฉพาะคนนี้": "Permissions for this user", "ตามตำแหน่ง": "By role", "ให้ทำได้": "Allow", "ห้ามทำ": "Deny", "ต้องเข้าระบบด้วย PIN": "Require PIN sign-in", "ใช้งาน": "Active", "ภาษา": "Language", "ภาษา / Language": "Language", "ข้อมูล": "Data", "ส่งออก JSON": "Export JSON", "นำเข้า JSON": "Import JSON", "รีเซ็ต": "Reset", "รีเซ็ตข้อมูลตัวอย่าง": "Reset sample data", "ป้ายช่อง": "Location label", "ข้อมูลป้าย": "Label data", "ข้อมูลป้าย / LPN": "Label data / LPN", "สร้างเลข LPN": "Generate LPN", "คิวพิมพ์": "Print queue", "เข้าคิว": "Queue", "เข้าคิวแล้ว": "Queued", "ผังแร็ค": "Rack map", "สร้างแร็ค": "Create rack", "เขียนแท็ก": "Write tag", "เรดาร์": "Radar", "แท็กที่ยังไม่รู้จัก": "Unknown tags", "ไฟล์แนบ": "Attachments", "ถ่ายรูป": "Take photo", "เลือกไฟล์": "Choose file", "ลบไฟล์": "Delete file", "ผู้จำหน่าย": "Supplier", "ลูกค้า": "Customer", "โซน": "Zone", "ทุกโซน": "All zones", "ราคาต่อหน่วย": "Unit price", "บาร์โค้ดเพิ่มเติม": "Extra barcodes", "หน่วยแปลง": "Unit conversions", "บันทึกแล้ว": "Saved", "ลบรายการ": "Delete item", "ลบไฟล์แล้ว": "File deleted", "ยกเลิกแล้ว": "Cancelled", "ยังไม่มีข้อมูล": "No data yet", "ไม่พบ": "Not found", "ไม่มีงานค้าง": "No open tasks", "ไม่มีเรื่องรอตัดสินใจ": "Nothing waiting for a decision", "คลังนี้ยังไม่มีช่องเก็บ": "This warehouse has no storage locations yet", "ยังไม่มีช่อง": "No locations yet", "ยังว่าง ยิงของลงกล่องนี้": "Empty — scan items into this box", "แพ็คครบแล้ว กดส่งออกได้": "Packing complete — you can dispatch", "ไม่มีแท็กลงกล่อง": "No tags put in the box", "แท็กเหล่านี้ลงกล่องแล้ว": "These tags are already in a box", "เกิดข้อผิดพลาด ลองอีกครั้ง": "Something went wrong, try again", "ต่อวิทยุไม่ได้": "Can't connect the RFID radio", "หัวอ่านไม่ตอบ": "Reader not responding", "ใช้ซ้ำ": "Reuse", "ไม่มีแท็ก": "No tag", "ยังไม่เจอ": "Not found yet", "เจอ": "Found", "ยังไม่ผูกกล่อง": "Not linked to a box", "รับโอน": "Transfer in", "รับคืน": "Return", "คืน": "Return", "เสียหาย": "Damaged", "พร้อมใช้": "Available", "หมดอายุ": "Expired", "ขาดแคลน": "Shortage", "กลุ่ม": "Group", "มูลค่า": "Value", "ส่วนต่าง": "Difference", "รวม": "Total", "ลำดับ": "No.", "ขนาด": "Size", "ชื่อสินค้า": "Product name"};
+const EN_PAT = [
+  [/^รถถึงแล้ว (.+)$/, 'Truck arrived $1'], [/^รถเข้า (.+)$/, 'Truck due $1'],
+  [/^[\u0E00-\u0E7F ]+ \/ ([A-Za-z ]+)(?: · .+)?$/, '$1'], [/^เก็บที่เซิร์ฟเวอร์กลาง รวมไฟล์แนบ$/, 'Stored on the central server, attachments included'], [/^ข้อมูลหลัก \(.+\)$/, 'Master data (warehouses, locations, products, partners, users)'],
+  [/^รอส่ง (\d+) รายการ$/, 'Waiting to send: $1'], [/^ส่งไม่ผ่าน (\d+)$/, 'Rejected: $1'], [/^รับ (.+)$/, 'Receive $1'], [/^หยิบ (.+)$/, 'Pick $1'], [/^แพ็ค (.+)$/, 'Pack $1'],
+  [/^เหลือ (.+)$/, 'Left $1'], [/^(\d+) กล่อง$/, '$1 boxes'], [/^(\d+) ชิ้น$/, '$1 pcs'], [/^ปิดกล่อง (.+)$/, 'Close box $1'], [/^ยกเลิก (.+)$/, 'Cancel $1'], [/^ค้นหา(.+)$/, 'Search $1'],
+  [/^แท็กที่ยังไม่รู้จัก (\d+) อัน$/, '$1 unknown tags'], [/^เปิด (.+)$/, 'Open $1'], [/^(\d+) วัน$/, '$1 days'], [/^(\d+) รายการ$/, '$1 items'], [/^ค้างรับ (\d+) รายการ$/, '$1 lines still to receive']
+];
+const I18N = {
+  lang: 'th',
+  init() { try { this.lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'th'; } catch (e) { this.lang = 'th'; } document.documentElement.lang = this.lang; if (this.lang === 'en') this.watch(); },
+  set(l) { try { localStorage.setItem(LANG_KEY, l); } catch (e) { /* ใช้ต่อไม่ได้ ก็ยังเป็นไทย */ } location.reload(); },
+  tr(s) {
+    const t = s.trim(); if (!t || !/[\u0E00-\u0E7F]/.test(t)) return s;
+    let r = EN[t]; if (r === undefined) for (const [re, to] of EN_PAT) { if (re.test(t)) { r = t.replace(re, to); break; } }
+    if (r === undefined) { const parts = t.split(/\s*·\s*/); if (parts.length > 1) { const x = parts.map(p => EN[p] !== undefined ? EN[p] : p); if (x.some((p, i) => p !== parts[i])) r = x.join(' · '); } }
+    return r === undefined ? s : s.replace(t, r);
+  },
+  node(n) {
+    if (n.nodeType === 3) { const v = this.tr(n.nodeValue); if (v !== n.nodeValue) n.nodeValue = v; return; }
+    if (n.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.tagName) || n.closest && n.closest('[data-i18n-skip]')) return;
+    for (const a of ['placeholder', 'aria-label', 'title']) { const v = n.getAttribute(a); if (v) { const x = this.tr(v); if (x !== v) n.setAttribute(a, x); } }
+    for (const c of n.childNodes) this.node(c);
+  },
+  watch() {
+    const run = n => { this.busy = true; try { this.node(n); } finally { this.busy = false; } };
+    new MutationObserver(ms => { if (this.busy) return; for (const m of ms) { if (m.type === 'characterData') run(m.target); else m.addedNodes.forEach(run); } }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    run(document.body);
+  }
+};
 const Feedback = {
   ctx: null, timer: 0, ft: 0,
   /** กรอบสีทั้งจอ: มองจากหางตาก็รู้ว่าผ่านหรือไม่ผ่าน ไม่ต้องอ่านข้อความ */
@@ -4016,8 +4049,9 @@ function meScreen() {
   const link = (href, icon, title) => `<a class="card" href="${href}"><div class="row"><span class="wk">${ic(icon)}</span><b class="grow">${title}</b>${ic('next')}</div></a>`;
   S.html = () => `<div class="pane"><h1>ฉัน</h1><div class="card">${kv([['ชื่อ', esc(App.user.full_name)], ['ตำแหน่ง', esc(roleName(App.user.role)) + (App.user.base_role && App.user.base_role !== App.user.role ? `<div class="mute small">เฉพาะคลังนี้ · ตำแหน่งหลัก ${esc(roleName(App.user.base_role))}</div>` : '')], ['คลัง', esc(App.wh.wh_name)], ['เวอร์ชัน', APP_VER]])}</div>${usageCard()}
     <div class="cards">${link('#/help', 'clipboard', 'วิธีใช้')}${App.can('master') ? link('#/master', 'gear', 'ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า ผู้ใช้)') : ''}${App.can('label') ? link('#/labels', 'printer', 'ข้อมูลป้าย / LPN') : ''}${App.can('receive') ? link('#/grlist', 'clipboard', 'ใบรับที่ยืนยันแล้ว') : ''}</div>
+    <div class="seg" role="group" aria-label="ภาษา / Language"><button class="btn thin" data-act="lang" data-l="th" aria-pressed="${I18N.lang === 'th'}">ไทย</button><button class="btn thin" data-act="lang" data-l="en" aria-pressed="${I18N.lang === 'en'}">English</button></div>
     <div class="btns"><button class="btn" data-act="pickWh">${ic('warehouse')}เปลี่ยนคลัง</button><button class="btn red" data-act="out">${ic('user')}ออกจากระบบ</button></div></div>`;
-  S.act = { async out() { await Repo.logout(); await App.enter(); } };
+  S.act = { lang(d) { I18N.set(d.l); }, async out() { await Repo.logout(); await App.enter(); } };
   return S;
 }
 
@@ -5660,6 +5694,7 @@ const Bars = {
   }
 };
 document.addEventListener('scroll', e => Bars.scroll(e), true);
+I18N.init();
 App.start();
 </script>
 </body>
