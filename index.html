@@ -384,7 +384,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.6';
+const APP_VER = '2026.12.10.7';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2954,28 +2954,21 @@ const Update = {
   },
   start() { this.check(); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.check(); }); setInterval(() => this.check(), 30 * 60e3); }
 };
-/** เมนูลัดของปุ่ม + ลอย: ขึ้นเฉพาะที่ตำแหน่ง (ตามคลังปัจจุบัน) ทำได้ */
-const QUICK = [
-  { p: 'doc', l: 'สร้าง PO', i: 'clipboard', ent: 'purchase_order' }, { p: 'doc', l: 'สร้างใบเบิก / ขาย', i: 'outbox', ent: 'issue_order' },
-  { p: 'receive', l: 'รับสินค้า', i: 'inbox', to: '#/receive' }, { p: 'issue', l: 'หยิบ / ส่งออก', i: 'hand', to: '#/issue' },
-  { p: 'move', l: 'ย้าย / จัดเก็บ', i: 'rack', to: '#/move' }, { p: 'count', l: 'ตรวจนับ', i: 'count', to: '#/count' },
-  { p: 'doc', l: 'นัดรถ', i: 'truck', to: '#/dock' }, { p: 'label', l: 'ข้อมูลป้าย', i: 'printer', to: '#/labels' },
-  { p: 'master', l: 'เพิ่มสินค้า', i: 'box', ent: 'product' }
-];
-/** ปุ่ม + ลอยทุกหน้า กดแล้วเมนูกางขึ้น ปุ่ม + เดิมของหน้า (เพิ่มข้อมูลหลัก, นัดรถ) ย้ายมาเป็นรายการแรกที่อยู่ติดปุ่ม */
+/** รายการปุ่ม + ของหน้า: S.fab = [{ l, i, run }] หรือฟังก์ชันที่คืนรายการ (ค่าเท็จถูกตัด เช่น ไม่มีสิทธิ์) */
+const fabOf = s => ((s && (typeof s.fab === 'function' ? s.fab() : s.fab)) || []).filter(Boolean);
+const newDoc = ent => () => openForm(ent, null, () => App.route());
+/** ปุ่ม + ลอย เฉพาะหน้าที่มีงานสร้าง/เริ่มใหม่ มีงานเดียวกดแล้วทำเลย หลายงานกดแล้วเมนูกางขึ้น ปุ่ม .fab เดิมของหน้า (เพิ่มข้อมูลหลัก, นัดรถ) ใช้เป็นรายการแรก */
 const Dial = {
   list: [], bound: false,
   items() {
     if (!App.ready || !App.logged || !App.user) return [];
-    const sec = (location.hash || '').slice(2).split('/')[0], deny = DENY[App.user.role] || [], pf = mainEl.querySelector('.fab:not(#gfab)');
-    const page = pf ? [{ l: pf.getAttribute('aria-label') || 'เพิ่ม', i: 'plus', run: () => App.click(pf) }] : [];
-    return page.concat(QUICK.filter(q => App.can(q.p) && !page.some(x => x.l === q.l) && !(q.to && (q.to === '#/' + sec || deny.includes(q.to.slice(2)))))
-      .map(q => ({ ...q, run: q.ent ? () => openForm(q.ent, null, () => App.route()) : () => App.go(q.to) })));
+    const pf = mainEl.querySelector('.fab:not(#gfab)');
+    return (pf ? [{ l: pf.getAttribute('aria-label') || 'เพิ่ม', i: 'plus', run: () => App.click(pf) }] : []).concat(fabOf(App.screen));
   },
   sync() {
     const b = $('#gfab'), d = $('#dial');
     if (!this.bound) { this.bound = true; b.innerHTML = ic('plus'); d.addEventListener('click', e => { const x = e.target.closest('[data-dial]'), it = x && this.list[x.dataset.dial]; this.close(); if (it) Promise.resolve().then(it.run).catch(err => App.error(err)); }); }
-    this.close(); b.hidden = !this.items().length;
+    this.close(); const it = this.items(); b.hidden = !it.length; b.setAttribute('aria-label', it.length === 1 ? it[0].l : 'เมนูลัด');
     const a = [...mainEl.querySelectorAll('.actions')].pop(); document.documentElement.style.setProperty('--actb', (a ? a.offsetHeight : 0) + 'px');
   },
   open() {
@@ -2984,7 +2977,7 @@ const Dial = {
     d.classList.add('on'); const dl = d.firstChild; dl.scrollTop = dl.scrollHeight; b.classList.add('on'); b.setAttribute('aria-expanded', 'true');
   },
   close() { const b = $('#gfab'); $('#dial').classList.remove('on'); b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); },
-  toggle() { $('#dial').classList.contains('on') ? this.close() : this.open(); }
+  toggle() { if ($('#dial').classList.contains('on')) return this.close(); const it = this.items(); return it.length === 1 ? it[0].run() : this.open(); }
 };
 const GLOBAL = {
   back: () => App.back(), closeSheet: () => Sheet.close(), go: d => App.go(d.to), fab: () => Dial.toggle(),
@@ -3056,11 +3049,10 @@ async function startReceiveReturn() {
 }
 function receiveExtra() {
   const S = { parent: '#/receive' };
-  const card = (act, icon, title, sub, t) => `<button class="card" data-act="${act}" ${t ? `data-t="${t}"` : ''}><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></button>`;
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'รับเข้า')}<div class="cards"><a class="card" href="#/dock"><span class="row">${ic('truck')}<span class="grow"><b>นัดรถเข้าส่ง</b><br><span class="mute small">ตารางรถเข้า เช็กอินรถถึง</span></span></span></a>${App.can('doc') ? card('newPO', 'plus', 'สร้าง PO', 'เปิดใบสั่งซื้อใหม่') : ''}${App.can('adhoc') ? card('ret', 'reset', 'รับคืนจากลูกค้า', 'ของที่ขายไปแล้วส่งกลับ') + card('wd', 'hand', 'รับคืนจากใบเบิก', 'ของที่เบิกไปซ่อมหรือยืมใช้') : ''}<a class="card" href="#/grlist"><span class="row">${ic('clipboard')}<span class="grow"><b>ใบรับที่ยืนยันแล้ว</b><br><span class="mute small">ดูหรือยกเลิกใบที่รับไปแล้ว</span></span></span></a></div></div>`;
-  S.act = { newPO: () => openForm('purchase_order', null, () => App.route()), ret: () => startReceiveReturn(), wd: () => startIssueReturn() };
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'รับเข้า')}<div class="cards"><a class="card" href="#/dock"><span class="row">${ic('truck')}<span class="grow"><b>นัดรถเข้าส่ง</b><br><span class="mute small">ตารางรถเข้า เช็กอินรถถึง</span></span></span></a><a class="card" href="#/grlist"><span class="row">${ic('clipboard')}<span class="grow"><b>ใบรับที่ยืนยันแล้ว</b><br><span class="mute small">ดูหรือยกเลิกใบที่รับไปแล้ว</span></span></span></a></div></div>`;
   return S;
 }
+const RETURN_FAB = () => App.can('adhoc') ? [{ l: 'รับคืนจากลูกค้า', i: 'reset', run: () => startReceiveReturn() }, { l: 'รับคืนจากใบเบิก', i: 'hand', run: () => startIssueReturn() }] : [];
 /** นัดรถเข้าส่ง (#/dock): ตารางรายวัน เช็กอินรถถึง แล้วเริ่มรับตาม PO */
 async function dockScreen() {
   const S = { parent: '#/receive', off: 0 }, ST = { BOOKED: ['นัดไว้', 'c'], ARRIVED: ['รถถึงแล้ว', 'warn'], DONE: ['รับเสร็จ', 'ok'], NO_SHOW: ['ไม่มา', 'bad'], CANCELLED: ['ยกเลิก', ''] };
@@ -3106,12 +3098,12 @@ async function dockScreen() {
 async function receiveScreen([id]) {
   if (id === 'extra') return receiveExtra();
   const list = await Repo.listPO(App.ctx), poId = id ? Number(id) : null;
-  const S = { parent: App.up('#/receive'), R: {}, lastLot: {}, stack: ['scan'] };
+  const S = { parent: App.up('#/receive'), R: {}, lastLot: {}, stack: ['scan'], fab: () => poId ? [] : [App.can('doc') && { l: 'สร้าง PO', i: 'clipboard', run: newDoc('purchase_order') }, ...RETURN_FAB()] };
   S.reload = async () => { S.d = poId ? await Repo.getPO(poId, App.ctx) : null; S.key = newKey('RCV'); };
   await S.reload();
   const poCard = p => `<a class="card ${p.po_id === poId ? 'on' : ''}" href="#/receive/${p.po_id}"><div class="row"><b class="mono grow cut" style="font-size:20px">${esc(p.po_no)}</b>${typePill(p)}${p.has_draft ? `<span class="pill warn">${ic('edit')}ร่าง</span>` : ''}${ic('next')}</div><div class="mute cut">${esc(p.supplier_name)}</div><div class="row" style="margin-top:8px"><div class="bar"><i style="width:${p.pct}%"></i></div><b class="num">${p.pct}%</b></div></a>`;
   const typePill = p => p.po_type === 'PO' ? '' : `<span class="pill warn">${{ NOPO: 'ไม่มี PO', RETURN: 'รับคืน', TRANSFER: 'รับโอน' }[p.po_type]}</span>`;
-  const listHtml = () => `<h1>รับเข้า</h1>${poId ? '' : Scanner.box('ยิงเลข PO')}<div class="cards">${list.map(poCard).join('') || empty('inbox', 'ไม่มี PO ค้างรับ')}<a class="card" href="#/receive/extra"><span class="row">${ic('dots')}<span class="grow"><b>งานอื่น</b><br><span class="mute small">${['นัดรถ', App.can('doc') && 'สร้าง PO', App.can('adhoc') && 'รับคืน', 'ใบที่ยืนยันแล้ว'].filter(Boolean).join(' · ')}</span></span></span></a></div>`;
+  const listHtml = () => `<h1>รับเข้า</h1>${poId ? '' : Scanner.box('ยิงเลข PO')}<div class="cards">${list.map(poCard).join('') || empty('inbox', 'ไม่มี PO ค้างรับ')}<a class="card" href="#/receive/extra"><span class="row">${ic('dots')}<span class="grow"><b>งานอื่น</b><br><span class="mute small">นัดรถ · ใบที่ยืนยันแล้ว</span></span></span></a></div>`;
   const order = p => ['scan', ...(p.is_serial_tracked ? [] : ['qty']), ...(p.is_lot_tracked && !S.R.lotFixed ? ['lot'] : []), ...(p.pick_rule === 'FEFO' && !S.R.expFixed ? ['exp'] : []), ...(p.is_serial_tracked ? ['serial'] : []), 'loc'];
   const adhoc = () => S.d && S.d.po.adhoc, fromIssue = () => S.d && S.d.po.ref_issue_id;
   const nextStep = async () => { const o = order(S.R.product), n = o[o.indexOf(App.cur) + 1]; if (n === 'loc') { if (S.R.disposition !== 'DAMAGE' && !S.R.loc) { S.R.loc = await Repo.suggestLocation(S.R.product.product_id, App.ctx); S.R.suggested = !!S.R.loc; } S.key = newKey('RCVL'); } App.step(n); };
@@ -3290,9 +3282,8 @@ async function issueExtra() {
   const list = await Repo.listIssue(App.ctx), wave = list.filter(o => ['ALLOCATED', 'PICKING'].includes(o.issue_status));
   const S = { parent: '#/issue', list };
   const card = (act, icon, title, sub) => `<button class="card" data-act="${act}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></button>`;
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'เบิก/ขาย')}<div class="cards">${App.can('doc') ? card('newIssue', 'plus', 'สร้างใบงาน', 'เปิดใบเบิก ขาย หรือโอน') : ''}${wave.length > 1 ? card('wave', 'hand', 'หยิบรวมหลายใบ', `${wave.length} ใบที่จองแล้ว หยิบรอบเดียว`) : ''}</div></div>`;
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'เบิก/ขาย')}<div class="cards">${wave.length > 1 ? card('wave', 'hand', 'หยิบรวมหลายใบ', `${wave.length} ใบที่จองแล้ว หยิบรอบเดียว`) : empty('hand', 'ต้องมีใบที่จองแล้วอย่างน้อย 2 ใบจึงหยิบรวมได้')}</div></div>`;
   S.act = {
-    newIssue: () => openForm('issue_order', null, () => App.route()),
     wave() {
       const sel = new Set(wave.map(o => o.issue_order_id));
       Sheet.open({ title: 'หยิบรวมหลายใบ', body: `<p class="mute">เลือกใบงานที่จะหยิบรอบเดียว ระบบเรียงทางเดินตามช่อง</p><div class="cards">${wave.map(o => `<label class="tog card"><span><b class="mono">${esc(o.issue_no)}</b><br><span class="mute small">${esc(o.customer_name || 'เบิกภายใน')} · ${when(o.required_at)}</span></span><input type="checkbox" data-w="${o.issue_order_id}" checked></label>`).join('')}</div>`,
@@ -3305,13 +3296,13 @@ async function issueExtra() {
 async function issueScreen([id, mode]) {
   if (id === 'extra') return issueExtra();
   if (id && id[0] === 'w' && mode === 'pick') return pickScreen(id.slice(1).split('-').map(Number));
-  const oid = id ? Number(id) : null; if (oid && mode === 'pick') return pickScreen([oid]); if (oid && mode === 'verify') return verifyScreen(oid); if (oid && mode === 'pack') return packScreen(oid);
-  const S = { parent: App.up('#/issue') };
+  const oid = id ? Number(id) : null;   if (oid && mode === 'pick') return pickScreen([oid]); if (oid && mode === 'verify') return verifyScreen(oid); if (oid && mode === 'pack') return packScreen(oid);
+  const S = { parent: App.up('#/issue'), fab: () => oid ? [] : [App.can('doc') && { l: 'สร้างใบงาน เบิก / ขาย / โอน', i: 'outbox', run: newDoc('issue_order') }] };
   S.reload = async () => { S.list = await Repo.listIssue(App.ctx); S.d = oid ? await Repo.getIssue(oid, App.ctx) : null; S.key = newKey('ISS'); };
   await S.reload();
   const type = t => t === 'SALES' ? `<span class="pill">${ic('truck')}SALES</span>` : t === 'TRANSFER' ? `<span class="pill warn">${ic('move')}TRANSFER</span>` : `<span class="pill">${ic('hand')}WITHDRAW</span>`;
   const card = o => `<a class="card ${o.issue_order_id === oid ? 'on' : ''} ${o.overdue ? 'late' : ''}" href="#/issue/${o.issue_order_id}"><div class="row"><b class="mono grow cut" style="font-size:20px">${esc(o.issue_no)}</b>${stPill(o.issue_status)}</div><div class="cut">${esc(o.customer_name || 'เบิกภายใน')}</div><div class="pills">${type(o.order_type)}<span class="pill ${o.overdue ? 'bad' : ''}">${ic(o.overdue ? 'alert' : 'clock')}${o.overdue ? 'เลยกำหนด ' : ''}${when(o.required_at)}</span></div></a>`;
-  const listHtml = () => `<h1>เบิก/ขาย</h1>${oid ? '' : Scanner.box('ยิงเลขใบงาน')}<div class="cards">${S.list.map(card).join('') || empty('outbox', 'ไม่มีใบงานค้าง')}${moreCard('#/issue/extra', App.can('doc') ? 'สร้างใบงาน · หยิบรวมหลายใบ' : 'หยิบรวมหลายใบ')}</div>`;
+  const listHtml = () => `<h1>เบิก/ขาย</h1>${oid ? '' : Scanner.box('ยิงเลขใบงาน')}<div class="cards">${S.list.map(card).join('') || empty('outbox', 'ไม่มีใบงานค้าง')}${moreCard('#/issue/extra', 'หยิบรวมหลายใบ')}</div>`;
   const detail = () => {
     const { order: o, lines } = S.d, st = o.issue_status, short = lines.some(l => l.short_base > 0), more = short && lines.some(l => l.short_base > 0 && l.available_base > 0), b = [];
     if (st === 'OPEN') b.push(btn('reserve', 'mark', 'จอง'));
@@ -3459,11 +3450,11 @@ async function workScreen() {
 async function todoScreen() {
   const S = { parent: '#/todo' };
   S.reload = async () => { S.w = await Repo.work(App.ctx); }; await S.reload();
-  const quick = () => [App.can('doc') && `<button class="btn thin" data-act="po">${ic('plus')}สร้าง PO</button>`, App.can('doc') && `<button class="btn thin" data-act="iss">${ic('plus')}สร้างใบงาน</button>`, App.can('count_post') && `<a class="btn thin" href="#/count">${ic('count')}เปิดใบนับ</a>`, App.can('adhoc') && `<a class="btn thin" href="#/receive/extra">${ic('reset')}รับคืน</a>`].filter(Boolean);
-  S.html = () => { const q = quick(), n = S.w.mine.length; return `<div class="pane"><h1>รอหัวหน้า</h1>${Scanner.box('ยิงอะไรก็ได้')}<div class="cards">${S.w.boss.map(workCard).join('') || empty('check', 'ไม่มีเรื่องรอตัดสินใจ')}</div>
-    <a class="card" href="#/work"><div class="row"><span class="wk">${ic('clipboard')}</span><div class="grow"><b>งานหน้างาน</b><div class="mute small">${n ? `${n} งานรอพนักงาน` : 'ไม่มีงานค้าง'}</div></div>${ic('next')}</div></a>${q.length ? `<div class="btns two">${q.join('')}</div>` : ''}</div>`; };
+  S.html = () => { const n = S.w.mine.length; return `<div class="pane"><h1>รอหัวหน้า</h1>${Scanner.box('ยิงอะไรก็ได้')}<div class="cards">${S.w.boss.map(workCard).join('') || empty('check', 'ไม่มีเรื่องรอตัดสินใจ')}</div>
+    <a class="card" href="#/work"><div class="row"><span class="wk">${ic('clipboard')}</span><div class="grow"><b>งานหน้างาน</b><div class="mute small">${n ? `${n} งานรอพนักงาน` : 'ไม่มีงานค้าง'}</div></div>${ic('next')}</div></a></div>`; };
   S.scan = goScan;
-  S.act = { po: () => openForm('purchase_order', null, () => App.route()), iss: () => openForm('issue_order', null, () => App.route()) };
+  S.fab = () => [App.can('doc') && { l: 'สร้าง PO', i: 'clipboard', run: newDoc('purchase_order') }, App.can('doc') && { l: 'สร้างใบงาน เบิก / ขาย / โอน', i: 'outbox', run: newDoc('issue_order') },
+    App.can('count_post') && { l: 'เปิดใบนับ', i: 'count', run: () => App.go('#/count') }, ...RETURN_FAB()];
   return S;
 }
 function meScreen() {
@@ -4237,10 +4228,8 @@ async function runSelfTest() {
   await T('UI', 'เทียบเวอร์ชันแจ้งอัปเดตแบบตัวเลข', async () => {
     is([newerVer('2026.12.10.10', '2026.12.10.9'), newerVer('2026.12.10.4', '2026.12.10.4'), newerVer('2026.12.9.9', '2026.12.10.1'), newerVer('2027.1.1.1', '2026.12.31.9')], [true, false, false, true], 'newerVer');
   });
-  await T('UI', 'เมนูลัดปุ่ม + ลอย: ทุกรายการมีสิทธิ์ หน้า หรือฟอร์มจริง', async () => {
-    const perms = PERMS.map(p => p[0]);
-    is(QUICK.filter(q => !perms.includes(q.p) || (q.to ? !ROUTES[q.to.slice(2)] : !ENT[q.ent])).map(q => q.l), [], 'อ้างถึงของที่มีอยู่');
-    is(QUICK.filter(q => q.to && DENY.VIEWER.includes(q.to.slice(2)) && PERMS.find(p => p[0] === q.p)[2].includes('VIEWER')).length, 0, 'ผู้ดูข้อมูลไม่เห็นหน้าที่เข้าไม่ได้');
+  await T('UI', 'ปุ่ม + เป็นของแต่ละหน้า: ไม่มีรายการ = ไม่แสดง, ตัดรายการที่ไม่มีสิทธิ์', async () => {
+    is([fabOf(null), fabOf({}), fabOf({ fab: [] }), fabOf({ fab: () => [false, { l: 'ก' }, null] }).map(x => x.l), fabOf({ fab: [{ l: 'ข' }] }).length], [[], [], [], ['ก'], 1], 'fabOf');
   });
   await T('UI', 'แถบปุ่มล่างเกิน 2 ปุ่ม เหลือปุ่มหลัก + เพิ่มเติม', async () => {
     const acts = h => [...h.replace(/<div class="more-items"[\s\S]*$/, '').matchAll(/data-act="(\w+)"/g)].map(m => m[1]), hid = h => [...(/<div class="more-items" hidden>([\s\S]*)<\/div><\/div>$/.exec(h) || [, ''])[1].matchAll(/data-act="(\w+)"/g)].map(m => m[1]);
