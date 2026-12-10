@@ -5,7 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { randomBytes, scryptSync } = require('node:crypto');
+const { randomBytes, scryptSync, timingSafeEqual, createHash } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 const PORT = Number(process.env.PORT) || 8790;
@@ -179,6 +179,46 @@ function fileRoute(req, res, key) {
   });
 }
 
+// ===== จุดเชื่อมระบบอื่น (ERP / 3PL) =====
+// ตั้งรหัส API ในตั้งค่าระบบ (ว่าง = ปิด): GET /api/feed?since=<txn_id> ดึงความเคลื่อนไหวสต็อก, POST /api/inbound ส่งข้อมูลหลักเข้า
+// และทุกครั้งที่มีการบันทึกที่เครื่องหน้างาน ระบบ POST แจ้งไป webhook_url (ส่งไม่สำเร็จข้ามไป ไม่กระทบงานหน้างาน)
+const settingOf = k => { try { const r = (JSON.parse(text).app_setting || []).find(x => x.key === k); return r ? String(r.value) : ''; } catch (e) { return ''; } };
+const tokenOk = req => {
+  const want = settingOf('api_token'), got = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!want || !got) return false; const a = createHash('sha256').update(want).digest(), b = createHash('sha256').update(got).digest(); return timingSafeEqual(a, b);
+};
+function feed(url) {
+  const db = JSON.parse(text), since = Math.max(0, Number(url.searchParams.get('since')) || 0), lim = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit')) || 200));
+  const by = (t, k, v) => (db[t] || []).find(x => x[k] === v) || {}, loc = id => id ? by('location', 'location_id', id).loc_code || null : null;
+  const rows = (db.inventory_transaction || []).filter(t => t.txn_id > since).sort((a, b) => a.txn_id - b.txn_id).slice(0, lim).map(t => {
+    const p = by('product', 'product_id', t.product_id), l = by('lot', 'lot_id', t.lot_id), sn = t.serial_id ? by('serial', 'serial_id', t.serial_id).serial_no : null;
+    const ref = t.ref_doc_type === 'GR' ? by('goods_receipt', 'gr_id', t.ref_doc_id).gr_no : t.ref_doc_type === 'ISSUE' ? by('issue_order', 'issue_order_id', t.ref_doc_id).issue_no : null;
+    return { txn_id: t.txn_id, at: t.created_at, type: t.txn_type, sku: p.sku || null, lot: l.lot_no && l.lot_no !== 'NO-LOT' ? l.lot_no : null, serial: sn, qty: t.qty_base, uom: p.base_uom || null, from: loc(t.from_location_id), to: loc(t.to_location_id), reason: t.reason_code || null, ref_type: t.ref_doc_type || null, ref_no: ref || null };
+  });
+  return { rows, next: rows.length ? rows[rows.length - 1].txn_id : since };
+}
+const hook = (m, a, result) => {
+  const u = settingOf('webhook_url'); if (!u || typeof fetch !== 'function') return;
+  const key = typeof a[a.length - 1] === 'string' ? a[a.length - 1] : null; if (!key || PUBLIC.has(m)) return;   // เฉพาะคำสั่งบันทึก (มี idempotency key)
+  const body = JSON.stringify({ event: m, at: stamp(), key, result: result && typeof result === 'object' ? Object.fromEntries(Object.entries(result).filter(([, v]) => v == null || ['string', 'number', 'boolean'].includes(typeof v))) : null });
+  fetch(u, { method: 'POST', headers: { 'content-type': 'application/json', 'x-wms-event': m }, body, signal: AbortSignal.timeout(5000) }).catch(e => console.error('webhook', e.message));
+};
+const INBOUND = new Set(['product', 'supplier', 'customer', 'location']);
+function inbound(req, res) {
+  let size = 0; const parts = [];
+  req.on('data', c => { size += c.length; if (size > MAX_BODY) { send(res, 413, { error: { code: 'TOO_LARGE', message: 'ข้อมูลใหญ่เกิน' } }); req.destroy(); } else parts.push(c); });
+  req.on('end', () => {
+    if (res.writableEnded) return;
+    let b; try { b = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch (e) { return send(res, 400, { error: { code: 'BAD_JSON', message: 'ข้อมูลไม่ใช่ JSON' } }); }
+    if (!INBOUND.has(b.entity) || !Array.isArray(b.rows)) return send(res, 400, { error: { code: 'BAD_VALUE', message: 'ต้องระบุ entity (product/supplier/customer/location) และ rows' } });
+    serial(async () => {
+      cur = ''; if (text == null) store.load(); const db = JSON.parse(text), u = db.app_user.find(x => x.role === 'ADMIN' && x.is_active), wh = db.warehouse.find(w => w.is_active);
+      if (!u || !wh) throw err('NOT_FOUND', 'ไม่มีผู้ดูแลระบบ'); const key = String(req.headers['idempotency-key'] || '').slice(0, 40) || 'API-' + createHash('sha256').update(JSON.stringify(b)).digest('hex').slice(0, 32);
+      return repo.importMaster(b.entity, b.rows, { user_id: u.user_id, wh_id: wh.wh_id }, key);
+    }).then(r => send(res, 200, { result: r }), e => { if (!e.code) console.error(e); send(res, 400, { error: { code: e.code || 'SERVER', message: e.code ? e.message : 'เซิร์ฟเวอร์ทำงานผิดพลาด' } }); });
+  });
+}
+
 const page = () => fs.readFileSync(HTML, 'utf8').replace('<script>\n\'use strict\';', '<script>window.WMS_API = \'/api\';</script>\n<script>\n\'use strict\';');
 const send = (res, code, body, type = 'application/json; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
 
@@ -186,6 +226,11 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return send(res, 200, page(), 'text/html; charset=utf-8');
   if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, ver: core.APP_VER });
+  if (url.pathname === '/api/feed' || url.pathname === '/api/inbound') {
+    if (!tokenOk(req)) return send(res, 401, { error: { code: 'LOGIN', message: 'รหัส API ไม่ถูกต้องหรือยังไม่ได้เปิดการเชื่อม' } });
+    if (url.pathname === '/api/feed') return req.method === 'GET' ? serial(async () => { cur = ''; if (text == null) store.load(); return feed(url); }).then(r => send(res, 200, r), e => { console.error(e); send(res, 500, { error: { code: 'SERVER', message: 'เซิร์ฟเวอร์ทำงานผิดพลาด' } }); }) : send(res, 405, { error: { code: 'NOT_FOUND', message: 'ใช้ GET' } });
+    return req.method === 'POST' ? inbound(req, res) : send(res, 405, { error: { code: 'NOT_FOUND', message: 'ใช้ POST' } });
+  }
   const fm = url.pathname.match(/^\/api\/file\/([^/]+)$/);
   if (fm) return fileRoute(req, res, fm[1]);
   if (req.method !== 'POST' || url.pathname !== '/api/call') return send(res, 404, { error: { code: 'NOT_FOUND', message: 'ไม่พบหน้า' } });
@@ -197,7 +242,7 @@ const server = http.createServer((req, res) => {
     let dev = String(req.headers['x-device'] || ''), fresh = false;
     if (!/^[0-9a-f]{48}$/.test(dev) || !getDev.get(dev)) { dev = randomBytes(24).toString('hex'); putDev.run(dev, '{}', stamp()); fresh = true; }
     serial(() => call(dev, body.m, body.a))
-      .then(result => send(res, 200, { result, ...(fresh ? { dev } : {}) }))
+      .then(result => { send(res, 200, { result, ...(fresh ? { dev } : {}) }); hook(body.m, Array.isArray(body.a) ? body.a : [], result); })
       .catch(e => { if (!e.code) console.error(e); send(res, 200, { error: { code: e.code || 'SERVER', message: e.code ? e.message : 'เซิร์ฟเวอร์ทำงานผิดพลาด' }, ...(fresh ? { dev } : {}) }); });
   });
 });
