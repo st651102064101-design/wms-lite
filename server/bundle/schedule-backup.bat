@@ -9,6 +9,8 @@ set "AT=%~1"
 if "%AT%"=="" set "AT=22:00"
 schtasks /create /tn "WMS Lite backup" /tr "\"%~dp0backup.bat\" auto" /sc daily /st %AT% /f
 if errorlevel 1 goto :err
+rem ใช้แบตก็รัน และถ้าเครื่องปิดอยู่ตอนถึงเวลา ให้รันทันทีที่เปิดเครื่อง (ตั้งไม่ได้ก็ยังใช้ได้ตามเวลาปกติ)
+powershell -NoProfile -Command "Set-ScheduledTask -TaskName 'WMS Lite backup' -Settings (New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable)" >nul 2>&1
 echo.
 echo ตั้งแล้ว: สำรองทุกวันเวลา %AT% - เครื่องต้องเปิดอยู่ ล็อกอินค้างไว้ และเปิด Docker Desktop
 if exist backup-to.txt (

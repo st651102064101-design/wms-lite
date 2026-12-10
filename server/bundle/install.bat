@@ -17,8 +17,13 @@ goto :wait
 :ok
 echo.
 echo พร้อมใช้งาน ให้ปืน / เครื่องในวงแลนเปิด http://[ไอพีเครื่องนี้]:8790/
-echo ไอพีของเครื่องนี้:
-ipconfig | findstr /C:"IPv4"
+echo ที่อยู่สำหรับปืน:
+set "shown="
+for /f "usebackq delims=" %%a in (`powershell -NoProfile -Command "Get-NetIPConfiguration | Where-Object { $_.IPv4DefaultGateway } | ForEach-Object { $_.IPv4Address.IPAddress }"`) do (
+  echo   http://%%a:8790/
+  set "shown=1"
+)
+if not defined shown ipconfig | findstr /C:"IPv4"
 echo ผู้ใช้ตัวอย่างทุกคน PIN 1234
 echo ถ้าปืนเปิดไม่ได้: อนุญาตพอร์ต 8790 ใน Windows Firewall (ดู อ่านก่อน.txt)
 pause
