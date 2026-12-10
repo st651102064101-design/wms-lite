@@ -384,7 +384,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.4';
+const APP_VER = '2026.12.10.5';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2888,7 +2888,7 @@ const App = {
     DB.onWarn = u => Feedback.bad(`พื้นที่เก็บข้อมูลในเครื่อง${usageTxt(u)} เต็มแล้วจะบันทึกไม่ได้ ดูที่หน้าฉัน`);
     DB.load(); if (DB.fresh) { DB.fresh = false; try { DB.save(await demoDb()); } catch (e) { console.error(e); } }   // เปิดครั้งแรก: ข้อมูลตัวอย่างครบทุกรายงาน
     window.addEventListener('hashchange', () => this.route()); window.addEventListener('popstate', () => this.pop()); await this.enter();
-    DB.check(); if (window.indexedDB) Repo.fileKeys().then(k => Files.prune(k)).catch(() => {});
+    DB.check(); if (window.indexedDB) Repo.fileKeys().then(k => Files.prune(k)).catch(() => {}); Update.start();
   },
   /** อ่านผู้ใช้/คลัง แล้วเข้าหน้าปัจจุบัน ถ้ายังไม่มีให้ไปหน้าตั้งค่าเริ่มต้นก่อน */
   async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
@@ -2939,6 +2939,21 @@ document.addEventListener('click', e => { if (e.target === sheetEl) return Sheet
 document.addEventListener('input', e => { if (sheetEl.contains(e.target)) { if (Sheet.change) Sheet.change(e); } else if (App.screen && App.screen.live) App.screen.live(e); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') Sheet.close(); });
 
+/** เลขเวอร์ชันเทียบทีละส่วนแบบตัวเลข (2026.12.10.10 ใหม่กว่า 2026.12.10.9) */
+const newerVer = (a, b) => { const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); return false; };
+/* GitHub Pages ให้เบราว์เซอร์แคชหน้าไว้ ~10 นาที เปิดแอปค้างไว้จะไม่เห็นเวอร์ชันใหม่ จึงดึงหน้าแบบไม่ใช้แคชมาเทียบ APP_VER ตอนเปิดและตอนกลับมาที่แอป */
+const Update = {
+  asked: '',
+  async check() {
+    if (!/^https?:$/.test(location.protocol) || navigator.onLine === false) return;
+    try {
+      const t = await (await fetch(location.pathname + '?u=' + Date.now(), { cache: 'no-store' })).text(), v = (t.match(/APP_VER = '([^']+)'/) || [])[1];
+      if (!v || !newerVer(v, APP_VER) || v === this.asked || sheetEl.classList.contains('show')) return; this.asked = v;
+      if (await Sheet.confirm('มีเวอร์ชันใหม่', `<p>ตอนนี้ ${APP_VER} → ใหม่ ${esc(v)}</p><p class="mute">ข้อมูลในเครื่องไม่หาย</p>`, 'อัปเดตเลย', 'download')) location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash);
+    } catch (e) { /* ออฟไลน์หรือดึงไม่ได้: ใช้เวอร์ชันเดิมต่อ */ }
+  },
+  start() { this.check(); document.addEventListener('visibilitychange', () => { if (!document.hidden) this.check(); }); setInterval(() => this.check(), 30 * 60e3); }
+};
 /** เมนูลัดของปุ่ม + ลอย: ขึ้นเฉพาะที่ตำแหน่ง (ตามคลังปัจจุบัน) ทำได้ */
 const QUICK = [
   { p: 'doc', l: 'สร้าง PO', i: 'clipboard', ent: 'purchase_order' }, { p: 'doc', l: 'สร้างใบเบิก / ขาย', i: 'outbox', ent: 'issue_order' },
@@ -4218,6 +4233,9 @@ async function runSelfTest() {
     is([C128.length, new Set(C128).size, C128.slice(0, 106).every(p => sum(p) === 11), sum(C128[106]), C128[0], C128[33], C128[104]], [107, 107, true, 13, '212222', '111323', '211214'], 'ตาราง');
     is([w.slice(0, 6), w.slice(-13, -7), w.length, code128('ก'), barSvg('')], ['211214', C128[55], 6 * 9 + 7, null, ''], 'checksum (PJJ123C = 55)');
     is([/<path/.test(labelSvg({ label_type: 'LOCATION', code: 'A-01-02-03' })), /<path/.test(labelSvg({ label_type: 'SIGN', title: 'แร็ค A' }))], [true, false], 'ป้ายช่องมีบาร์โค้ด ป้ายหัวแร็คไม่มี');
+  });
+  await T('UI', 'เทียบเวอร์ชันแจ้งอัปเดตแบบตัวเลข', async () => {
+    is([newerVer('2026.12.10.10', '2026.12.10.9'), newerVer('2026.12.10.4', '2026.12.10.4'), newerVer('2026.12.9.9', '2026.12.10.1'), newerVer('2027.1.1.1', '2026.12.31.9')], [true, false, false, true], 'newerVer');
   });
   await T('UI', 'เมนูลัดปุ่ม + ลอย: ทุกรายการมีสิทธิ์ หน้า หรือฟอร์มจริง', async () => {
     const perms = PERMS.map(p => p[0]);
