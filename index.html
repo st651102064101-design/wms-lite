@@ -123,6 +123,10 @@ body.gate main>.pin{flex:1 1 auto;max-height:100%;overflow:hidden}
 .pad .btn svg.i{width:28px;height:28px}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{min-height:100px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;font-weight:700;font-size:18px}.tile svg.i{width:32px;height:32px;color:var(--c)}.tile.on svg.i{color:inherit}
 .fab{position:sticky;bottom:16px;margin:auto 0 16px auto;width:72px;height:72px;border-radius:50%;border:0;background:var(--c);color:#fff;display:grid;place-items:center;box-shadow:0 4px 14px rgba(17,24,32,.35);z-index:3}.fab svg.i{width:34px;height:34px;stroke-width:3}
+#gfab{position:relative;grid-area:main;align-self:end;justify-self:end;width:64px;height:64px;margin:0 14px calc(var(--actb,0px) + 14px) 0;z-index:6}#gfab[hidden],body.gate #gfab{display:none}#app:not(:has(main .actions)) #gfab{margin-bottom:14px}#gfab svg.i{transition:transform .2s}#gfab.on svg.i{transform:rotate(45deg)}
+main .fab:not(#gfab){display:none}#app:has(#gfab:not([hidden])) main::after{content:'';flex:0 0 84px}#app:has(#gfab:not([hidden])) main :has(+ .actions){margin-bottom:84px}#app:has(main .actions) main::after{display:none}
+#dial{position:fixed;inset:0;z-index:5;background:rgba(17,24,32,.4);display:none}#dial.on{display:block}#dial .dl{position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:10px;max-height:calc(100% - 90px);overflow:auto;padding:4px}
+#dial button{display:flex;align-items:center;gap:12px;min-height:54px;padding:0 10px 0 18px;border:0;border-radius:99px;background:#fff;color:var(--ink);font:inherit;font-size:18px;font-weight:700;box-shadow:0 2px 10px rgba(17,24,32,.25);white-space:nowrap}#dial button svg.i{width:36px;height:36px;padding:6px;border-radius:50%;background:var(--soft);color:var(--c)}
 
 .fld{display:block}.fld>span{display:block;font-weight:600;margin-bottom:4px}.btns.two>.fld,.lpg>.fld{display:flex;flex-direction:column;justify-content:flex-end}
 .fld input,.fld select,.ln input,.ln select{width:100%;height:56px;border:2px solid var(--line);border-radius:var(--r);background:#fff;padding:0 12px;font-size:18px}
@@ -211,7 +215,9 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
   <header><button id="btnWh" data-act="pickWh" aria-label="เปลี่ยนคลัง"></button><a id="btnSet" href="#/master" aria-label="ข้อมูลหลัก"></a><button id="btnUser" data-act="pickUser" aria-label="เปลี่ยนผู้ใช้"></button></header>
   <main id="main" tabindex="-1"></main>
   <nav id="nav" aria-label="เมนูหลัก"></nav>
+  <button id="gfab" class="fab" data-act="fab" aria-label="เมนูลัด" aria-expanded="false" hidden></button>
 </div>
+<div id="dial"></div>
 <div id="sheet"></div>
 <div id="toast" role="status" aria-live="assertive"></div>
 <script>
@@ -378,7 +384,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.3';
+const APP_VER = '2026.12.10.4';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2905,7 +2911,7 @@ const App = {
   },
   render(top) {
     const s = this.screen; mainEl.innerHTML = s.html(); if (top !== false) { mainEl.scrollTop = 0; const d = mainEl.querySelector('.detail'); if (d) d.scrollTop = 0; }
-    if (s.after) s.after(); Scanner.focus();
+    if (s.after) s.after(); Dial.sync(); Scanner.focus();
   },
   /* ขั้นของ wizard ผูกกับปุ่มย้อนกลับของเครื่อง: ย้อนทีละขั้น ไม่หลุดออกทั้งงาน
      ห้ามใช้ history.go(-n) / history.back(): เมื่อประวัติเต็ม 50 รายการ Chrome อาจกระโดดออกนอกแอป
@@ -2933,8 +2939,40 @@ document.addEventListener('click', e => { if (e.target === sheetEl) return Sheet
 document.addEventListener('input', e => { if (sheetEl.contains(e.target)) { if (Sheet.change) Sheet.change(e); } else if (App.screen && App.screen.live) App.screen.live(e); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') Sheet.close(); });
 
+/** เมนูลัดของปุ่ม + ลอย: ขึ้นเฉพาะที่ตำแหน่ง (ตามคลังปัจจุบัน) ทำได้ */
+const QUICK = [
+  { p: 'doc', l: 'สร้าง PO', i: 'clipboard', ent: 'purchase_order' }, { p: 'doc', l: 'สร้างใบเบิก / ขาย', i: 'outbox', ent: 'issue_order' },
+  { p: 'receive', l: 'รับสินค้า', i: 'inbox', to: '#/receive' }, { p: 'issue', l: 'หยิบ / ส่งออก', i: 'hand', to: '#/issue' },
+  { p: 'move', l: 'ย้าย / จัดเก็บ', i: 'rack', to: '#/move' }, { p: 'count', l: 'ตรวจนับ', i: 'count', to: '#/count' },
+  { p: 'doc', l: 'นัดรถ', i: 'truck', to: '#/dock' }, { p: 'label', l: 'ข้อมูลป้าย', i: 'printer', to: '#/labels' },
+  { p: 'master', l: 'เพิ่มสินค้า', i: 'box', ent: 'product' }
+];
+/** ปุ่ม + ลอยทุกหน้า กดแล้วเมนูกางขึ้น ปุ่ม + เดิมของหน้า (เพิ่มข้อมูลหลัก, นัดรถ) ย้ายมาเป็นรายการแรกที่อยู่ติดปุ่ม */
+const Dial = {
+  list: [], bound: false,
+  items() {
+    if (!App.ready || !App.logged || !App.user) return [];
+    const sec = (location.hash || '').slice(2).split('/')[0], deny = DENY[App.user.role] || [], pf = mainEl.querySelector('.fab:not(#gfab)');
+    const page = pf ? [{ l: pf.getAttribute('aria-label') || 'เพิ่ม', i: 'plus', run: () => App.click(pf) }] : [];
+    return page.concat(QUICK.filter(q => App.can(q.p) && !page.some(x => x.l === q.l) && !(q.to && (q.to === '#/' + sec || deny.includes(q.to.slice(2)))))
+      .map(q => ({ ...q, run: q.ent ? () => openForm(q.ent, null, () => App.route()) : () => App.go(q.to) })));
+  },
+  sync() {
+    const b = $('#gfab'), d = $('#dial');
+    if (!this.bound) { this.bound = true; b.innerHTML = ic('plus'); d.addEventListener('click', e => { const x = e.target.closest('[data-dial]'), it = x && this.list[x.dataset.dial]; this.close(); if (it) Promise.resolve().then(it.run).catch(err => App.error(err)); }); }
+    this.close(); b.hidden = !this.items().length;
+    const a = [...mainEl.querySelectorAll('.actions')].pop(); document.documentElement.style.setProperty('--actb', (a ? a.offsetHeight : 0) + 'px');
+  },
+  open() {
+    const b = $('#gfab'), r = b.getBoundingClientRect(), d = $('#dial'); this.list = this.items(); if (!this.list.length) return;
+    d.innerHTML = `<div class="dl" style="right:${innerWidth - r.right}px;bottom:${innerHeight - r.top + 12}px">${this.list.map((x, n) => `<button data-dial="${n}">${esc(x.l)}${ic(x.i)}</button>`).reverse().join('')}</div>`;
+    d.classList.add('on'); b.classList.add('on'); b.setAttribute('aria-expanded', 'true');
+  },
+  close() { const b = $('#gfab'); $('#dial').classList.remove('on'); b.classList.remove('on'); b.setAttribute('aria-expanded', 'false'); },
+  toggle() { $('#dial').classList.contains('on') ? this.close() : this.open(); }
+};
 const GLOBAL = {
-  back: () => App.back(), closeSheet: () => Sheet.close(), go: d => App.go(d.to),
+  back: () => App.back(), closeSheet: () => Sheet.close(), go: d => App.go(d.to), fab: () => Dial.toggle(),
   /* ปุ่มในแผ่นเป็นสำเนา กดแล้วสั่งปุ่มจริงที่ซ่อนอยู่ในแถบล่าง (ใช้ action ของหน้าจอเดิม) */
   more: (d, el) => { const box = el.parentElement.querySelector('.more-items'), names = [...new Set([...box.querySelectorAll('[data-act]')].map(x => x.dataset.act))];
     Sheet.open({ title: 'เพิ่มเติม', body: `<div class="btns">${box.innerHTML}</div>`, act: Object.fromEntries(names.map(n => [n, () => { Sheet.close(); return App.click(box.querySelector(`[data-act="${n}"]`)); }])) }); },
@@ -4180,6 +4218,11 @@ async function runSelfTest() {
     is([C128.length, new Set(C128).size, C128.slice(0, 106).every(p => sum(p) === 11), sum(C128[106]), C128[0], C128[33], C128[104]], [107, 107, true, 13, '212222', '111323', '211214'], 'ตาราง');
     is([w.slice(0, 6), w.slice(-13, -7), w.length, code128('ก'), barSvg('')], ['211214', C128[55], 6 * 9 + 7, null, ''], 'checksum (PJJ123C = 55)');
     is([/<path/.test(labelSvg({ label_type: 'LOCATION', code: 'A-01-02-03' })), /<path/.test(labelSvg({ label_type: 'SIGN', title: 'แร็ค A' }))], [true, false], 'ป้ายช่องมีบาร์โค้ด ป้ายหัวแร็คไม่มี');
+  });
+  await T('UI', 'เมนูลัดปุ่ม + ลอย: ทุกรายการมีสิทธิ์ หน้า หรือฟอร์มจริง', async () => {
+    const perms = PERMS.map(p => p[0]);
+    is(QUICK.filter(q => !perms.includes(q.p) || (q.to ? !ROUTES[q.to.slice(2)] : !ENT[q.ent])).map(q => q.l), [], 'อ้างถึงของที่มีอยู่');
+    is(QUICK.filter(q => q.to && DENY.VIEWER.includes(q.to.slice(2)) && PERMS.find(p => p[0] === q.p)[2].includes('VIEWER')).length, 0, 'ผู้ดูข้อมูลไม่เห็นหน้าที่เข้าไม่ได้');
   });
   await T('UI', 'แถบปุ่มล่างเกิน 2 ปุ่ม เหลือปุ่มหลัก + เพิ่มเติม', async () => {
     const acts = h => [...h.replace(/<div class="more-items"[\s\S]*$/, '').matchAll(/data-act="(\w+)"/g)].map(m => m[1]), hid = h => [...(/<div class="more-items" hidden>([\s\S]*)<\/div><\/div>$/.exec(h) || [, ''])[1].matchAll(/data-act="(\w+)"/g)].map(m => m[1]);
