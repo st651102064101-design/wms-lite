@@ -1,0 +1,10 @@
+services:
+  wms:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    ports:
+      - "8790:8790"
+    volumes:
+      - ./server/data:/data
+    restart: unless-stopped

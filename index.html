@@ -236,6 +236,7 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 <div id="toast" role="status" aria-live="assertive"></div>
 <script>
 'use strict';
+/* ==core-start== เซิร์ฟเวอร์ (server/server.js) ตัดโค้ดตั้งแต่ตรงนี้ถึง ==core-end== ไปรันกฎชุดเดียวกัน ห้ามมีคำสั่งแตะ DOM ระดับบนสุดในช่วงนี้ */
 /* =====================================================================
    1) UTIL
    ===================================================================== */
@@ -1913,7 +1914,7 @@ function createRepo(store) {
     },
 
     /** R11: ปรับยอดตามที่นับได้จริง; S/N: ระบุเครื่องที่หาย (remove) และเครื่องที่พบเพิ่ม (add) */
-    async adjust(d, ctx, key) { return tx(key, db => Repo._applyAdjust(db, d, ctx, begin(db, ctx, 'adjust').user, key)); },
+    async adjust(d, ctx, key) { return tx(key, db => api._applyAdjust(db, d, ctx, begin(db, ctx, 'adjust').user, key)); },
     /** ภายใน: ปรับยอดใน tx ที่เปิดอยู่; o.ref = เอกสารอ้างอิงใน ledger, o.limit === false = ไม่เช็กวงเงิน (ผ่านการอนุมัติแล้ว) */
     _applyAdjust(db, d, ctx, user, key, o = {}) {
       {
@@ -1953,7 +1954,7 @@ function createRepo(store) {
         const { user } = begin(db, ctx, 'adjust'), row = stockRow(db, d.stock_id, ctx);
         if (db.adjust_request.some(r => r.stock_id === row.stock_id && r.status === 'PENDING')) fail('DUP_REQUEST', 'แถวนี้มีคำขอปรับยอดรออนุมัติอยู่แล้ว');
         let need = false;
-        try { Repo._applyAdjust(JSON.parse(JSON.stringify(db)), d, ctx, user, key); } catch (e) { if (e.code !== 'NEED_APPROVAL') throw e; need = true; }
+        try { api._applyAdjust(JSON.parse(JSON.stringify(db)), d, ctx, user, key); } catch (e) { if (e.code !== 'NEED_APPROVAL') throw e; need = true; }
         if (!need) fail('NO_NEED', 'ไม่เกินวงเงิน ปรับยอดเองได้เลย');
         const sn = x => (x || []).length ? x.join(',') : null, p = productOf(db, row.product_id), counted = p.is_serial_tracked ? null : qtyOf(d.counted_qty);
         const req = { req_id: nextId(db, 'adjust_request', 'req_id'), wh_id: ctx.wh_id, stock_id: row.stock_id, product_id: row.product_id, location_id: row.location_id, on_hand_qty: row.on_hand_qty, version: row.version,
@@ -1976,7 +1977,7 @@ function createRepo(store) {
         if (ok) {
           const split = s => s ? s.split(',') : [];
           if (!db.inventory.some(i => i.stock_id === r.stock_id && i.version === r.version)) fail('VERSION', 'ยอดในช่องเปลี่ยนไปแล้วตั้งแต่ขอ ให้ปฏิเสธแล้วนับใหม่');
-          out = Repo._applyAdjust(db, { stock_id: r.stock_id, counted_qty: r.counted_qty, add_serials: split(r.add_serials), remove_serials: split(r.remove_serials), reason_code: r.reason_code, versions: { [r.stock_id]: r.version } }, ctx, user, key, { limit: false, ref: { ref_doc_type: 'ADJ_REQ', ref_doc_id: r.req_id } });
+          out = api._applyAdjust(db, { stock_id: r.stock_id, counted_qty: r.counted_qty, add_serials: split(r.add_serials), remove_serials: split(r.remove_serials), reason_code: r.reason_code, versions: { [r.stock_id]: r.version } }, ctx, user, key, { limit: false, ref: { ref_doc_type: 'ADJ_REQ', ref_doc_id: r.req_id } });
         }
         Object.assign(r, { status: ok ? 'APPROVED' : mine ? 'CANCELLED' : 'REJECTED', decided_by: user.user_id, decided_at: now(), note: msg || null });
         return { status: r.status, ...(out || {}) };
@@ -2132,7 +2133,7 @@ function createRepo(store) {
       if (!id && ent === 'issue_order') { row.issue_no = out.nextNo.SALES; const t = new Date(Date.now() + 864e5); t.setHours(10, 0, 0, 0); row.required_at = dt(t); }
       return out;
     },
-    async saveMaster(ent, d, ctx, key) { return tx(key, db => Repo._writeMaster(db, ent, d, ctx)); },
+    async saveMaster(ent, d, ctx, key) { return tx(key, db => api._writeMaster(db, ent, d, ctx)); },
     /** ภายใน: เขียนข้อมูลหลัก 1 แถวใน tx ที่เปิดอยู่ ใช้ร่วมกับนำเข้าหลายแถวในครั้งเดียว */
     _writeMaster(db, ent, d, ctx) {
       {
@@ -2227,7 +2228,7 @@ function createRepo(store) {
               if (f.ref === 'owner' && x) { const o = db.owner.find(w => eq(w.owner_code, x)) || fail('NOT_FOUND', `ไม่พบเจ้าของสินค้ารหัส ${x}`); d[f.n] = o.owner_id; } });   // ไฟล์ใส่รหัสเจ้าของ ไม่ใช่เลข id
             if (!old) E.fields.forEach(f => { if (f.def !== undefined && (d[f.n] == null || d[f.n] === '')) d[f.n] = f.def; });
             if (ent === 'product' && old) d.uoms = db.product_uom.filter(u => u.product_id === old.product_id && !u.is_base).map(u => ({ product_uom_id: u.product_uom_id, uom_code: u.uom_code, qty_per_base: u.qty_per_base, barcode: u.barcode }));
-            Repo._writeMaster(db, ent, d, ctx); old ? updated++ : added++;
+            api._writeMaster(db, ent, d, ctx); old ? updated++ : added++;
           } catch (e) { e.message = `แถว ${i + 2}: ${e.message}`; throw e; }
         });
         return { added, updated };
@@ -2583,7 +2584,24 @@ const REASONS = { COUNT: ['นับสต็อก', 'count'], DAMAGE: ['เส
 /** เหตุผลที่คลังตั้งเอง เก็บใน ledger เป็น "C:ข้อความ" ลบออกจากรายการแล้วประวัติยังอ่านได้ */
 const reasonList = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
 const reasonTxt = c => c === 'GR_REV' ? 'ยกเลิกใบรับ' : String(c || '').startsWith('C:') ? c.slice(2) : (REASONS[c] || [c || ''])[0];
-const Repo = createRepo(DB);
+/* ==core-end== */
+/** หน้าที่เซิร์ฟเวอร์ส่งมาจะมี window.WMS_API: ทุกเมธอดของ Repo ไปทำที่เซิร์ฟเวอร์ (ไม่มีโหมดข้อมูลในเครื่องปน) เปิดจาก GitHub Pages ยังเก็บในเครื่องเหมือนเดิม */
+const API = (typeof window !== 'undefined' && window.WMS_API) || '';
+function remoteRepo(base) {
+  const KEY = 'wmslite_dev';
+  let dev = ''; try { dev = localStorage.getItem(KEY) || ''; } catch (e) { /* ไม่มี localStorage: ได้ token ใหม่ทุกครั้งที่เปิด */ }
+  let first = null;
+  const call = async (m, a) => {
+    if (!dev && first) await first.catch(() => {});
+    let r; try { r = await fetch(base + '/call', { method: 'POST', headers: { 'content-type': 'application/json', 'x-device': dev }, body: JSON.stringify({ m, a }) }); } catch (e) { fail('OFFLINE', 'ต่อเซิร์ฟเวอร์ไม่ได้ ตรวจเน็ตแล้วลองอีกครั้ง'); }
+    const j = await r.json().catch(() => ({ error: { code: 'SERVER', message: `เซิร์ฟเวอร์ตอบผิดพลาด (${r.status})` } }));
+    if (j.dev && j.dev !== dev) { dev = j.dev; try { localStorage.setItem(KEY, dev); } catch (e) { /* ใช้ในหน่วยความจำ */ } }
+    if (j.error) throw new RepoError(j.error.code, j.error.message);
+    return j.result;
+  };
+  return new Proxy({}, { get: (_, m) => typeof m !== 'string' || m === 'then' ? undefined : (...a) => { const p = call(m, a); if (!dev && !first) first = p; return p; } });
+}
+const Repo = API ? remoteRepo(API) : createRepo(DB);
 
 /* =====================================================================
    7) ICONS: SVG ทั้งหมด stroke 2px ตาราง 24x24
@@ -2941,10 +2959,12 @@ const App = {
   async start() {
     $('#btnSet').innerHTML = ic('gear'); $('#btnMenu').innerHTML = ic('menu'); $('#nav').addEventListener('click', () => Menu.set(false));
     this.nav(); Rfid.boot(); Scanner.useSdk(); Idle.start();
-    DB.onWarn = u => Feedback.bad(`พื้นที่เก็บข้อมูลในเครื่อง${usageTxt(u)} เต็มแล้วจะบันทึกไม่ได้ ดูที่หน้าฉัน`);
-    DB.load(); if (DB.fresh) { DB.fresh = false; try { DB.save(await demoDb()); } catch (e) { console.error(e); } }   // เปิดครั้งแรก: ข้อมูลตัวอย่างครบทุกรายงาน
+    if (!API) {
+      DB.onWarn = u => Feedback.bad(`พื้นที่เก็บข้อมูลในเครื่อง${usageTxt(u)} เต็มแล้วจะบันทึกไม่ได้ ดูที่หน้าฉัน`);
+      DB.load(); if (DB.fresh) { DB.fresh = false; try { DB.save(await demoDb()); } catch (e) { console.error(e); } }   // เปิดครั้งแรก: ข้อมูลตัวอย่างครบทุกรายงาน
+    }
     window.addEventListener('hashchange', () => this.route()); window.addEventListener('popstate', () => this.pop()); await this.enter();
-    DB.check(); if (window.indexedDB) Repo.fileKeys().then(k => Files.prune(k)).catch(() => {}); Update.start();
+    if (!API) DB.check(); if (window.indexedDB) Repo.fileKeys().then(k => Files.prune(k)).catch(() => {}); Update.start();
   },
   /** อ่านผู้ใช้/คลัง แล้วเข้าหน้าปัจจุบัน ถ้ายังไม่มีให้ไปหน้าตั้งค่าเริ่มต้นก่อน */
   async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
@@ -3872,7 +3892,7 @@ const DATA_ACT = {
   async reset() { if (!await Sheet.confirm('รีเซ็ตข้อมูล?', '<p>ข้อมูลที่ลองทำไว้ในเครื่องนี้จะหายทั้งหมด รวมไฟล์แนบ และกลับเป็นข้อมูลตัวอย่าง</p>', 'รีเซ็ต', 'reset', true)) return; await Repo.reset(App.ctx); await Files.prune(); Feedback.ok('รีเซ็ตแล้ว'); await App.enter('#/master'); },
   async clear() { if (!await Sheet.confirm('เริ่มจากข้อมูลว่าง?', '<p>ข้อมูลทั้งหมดในเครื่องนี้จะหาย รวมข้อมูลตัวอย่างและไฟล์แนบ แล้วให้ตั้งคลังและผู้ใช้แรกเอง</p>', 'ล้างทั้งหมด', 'trash', true)) return; await Repo.clear(App.ctx); await Files.prune(); await App.enter('#/master'); }
 };
-const usageCard = () => { const u = storeUsage(DB.size || 0); return `<div class="card ${u.pct >= 80 ? 'late' : ''}">${kv([['พื้นที่ในเครื่อง', usageTxt(u)]])}${u.pct >= 80 ? `<div class="notice bad">${ic('alert')}<span>ใกล้เต็ม เต็มแล้วจะบันทึกงานไม่ได้ ให้ผู้ดูแลส่งออก JSON เก็บไว้ แล้วล้างข้อมูลเก่า</span></div>` : ''}</div>`; };
+const usageCard = () => { if (API) return `<div class="card">${kv([['ข้อมูล', 'เก็บที่เซิร์ฟเวอร์กลาง (ไฟล์แนบยังอยู่ในเครื่องนี้)']])}</div>`; const u = storeUsage(DB.size || 0); return `<div class="card ${u.pct >= 80 ? 'late' : ''}">${kv([['พื้นที่ในเครื่อง', usageTxt(u)]])}${u.pct >= 80 ? `<div class="notice bad">${ic('alert')}<span>ใกล้เต็ม เต็มแล้วจะบันทึกงานไม่ได้ ให้ผู้ดูแลส่งออก JSON เก็บไว้ แล้วล้างข้อมูลเก่า</span></div>` : ''}</div>`; };
 function masterExtra() {
   const S = { parent: '#/master' };
   const link = (href, icon, title, sub) => `<a class="card" href="${href}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></a>`;
