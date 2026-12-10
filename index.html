@@ -2587,19 +2587,26 @@ const reasonTxt = c => c === 'GR_REV' ? 'ยกเลิกใบรับ' : St
 /* ==core-end== */
 /** หน้าที่เซิร์ฟเวอร์ส่งมาจะมี window.WMS_API: ทุกเมธอดของ Repo ไปทำที่เซิร์ฟเวอร์ (ไม่มีโหมดข้อมูลในเครื่องปน) เปิดจาก GitHub Pages ยังเก็บในเครื่องเหมือนเดิม */
 const API = (typeof window !== 'undefined' && window.WMS_API) || '';
+const DEV_KEY = 'wmslite_dev';
+let apiDev = ''; try { apiDev = API && localStorage.getItem(DEV_KEY) || ''; } catch (e) { /* ไม่มี localStorage: ได้ token ใหม่ทุกครั้งที่เปิด */ }
+const OFFLINE_MSG = 'ต่อเซิร์ฟเวอร์ไม่ได้ ตรวจเน็ตแล้วลองอีกครั้ง';
+/** ตอบผิดพลาดจากเซิร์ฟเวอร์ → RepoError; LOGIN = เซิร์ฟเวอร์ออกจากระบบให้แล้ว (ไม่ได้ใช้นาน) กลับไปหน้าเข้าระบบ */
+function apiError(j, status) {
+  const e = j.error || { code: 'SERVER', message: `เซิร์ฟเวอร์ตอบผิดพลาด (${status})` };
+  if (e.code === 'LOGIN' && typeof App !== 'undefined' && App.logged) setTimeout(() => App.enter());
+  return new RepoError(e.code, e.message);
+}
 function remoteRepo(base) {
-  const KEY = 'wmslite_dev';
-  let dev = ''; try { dev = localStorage.getItem(KEY) || ''; } catch (e) { /* ไม่มี localStorage: ได้ token ใหม่ทุกครั้งที่เปิด */ }
   let first = null;
   const call = async (m, a) => {
-    if (!dev && first) await first.catch(() => {});
-    let r; try { r = await fetch(base + '/call', { method: 'POST', headers: { 'content-type': 'application/json', 'x-device': dev }, body: JSON.stringify({ m, a }) }); } catch (e) { fail('OFFLINE', 'ต่อเซิร์ฟเวอร์ไม่ได้ ตรวจเน็ตแล้วลองอีกครั้ง'); }
-    const j = await r.json().catch(() => ({ error: { code: 'SERVER', message: `เซิร์ฟเวอร์ตอบผิดพลาด (${r.status})` } }));
-    if (j.dev && j.dev !== dev) { dev = j.dev; try { localStorage.setItem(KEY, dev); } catch (e) { /* ใช้ในหน่วยความจำ */ } }
-    if (j.error) throw new RepoError(j.error.code, j.error.message);
+    if (!apiDev && first) await first.catch(() => {});
+    let r; try { r = await fetch(base + '/call', { method: 'POST', headers: { 'content-type': 'application/json', 'x-device': apiDev }, body: JSON.stringify({ m, a }) }); } catch (e) { fail('OFFLINE', OFFLINE_MSG); }
+    const j = await r.json().catch(() => ({}));
+    if (j.dev && j.dev !== apiDev) { apiDev = j.dev; try { localStorage.setItem(DEV_KEY, apiDev); } catch (e) { /* ใช้ในหน่วยความจำ */ } }
+    if (j.error || !r.ok) throw apiError(j, r.status);
     return j.result;
   };
-  return new Proxy({}, { get: (_, m) => typeof m !== 'string' || m === 'then' ? undefined : (...a) => { const p = call(m, a); if (!dev && !first) first = p; return p; } });
+  return new Proxy({}, { get: (_, m) => typeof m !== 'string' || m === 'then' ? undefined : (...a) => { const p = call(m, a); if (!apiDev && !first) first = p; return p; } });
 }
 const Repo = API ? remoteRepo(API) : createRepo(DB);
 
@@ -3768,8 +3775,20 @@ async function adjreqScreen([id]) {
   return S;
 }
 
-/** ตัวไฟล์แนบเก็บใน IndexedDB ของเครื่อง (localStorage เล็กเกินสำหรับรูป) คีย์ = attachment.file_key; ระบบจริงย้ายไป blob storage ที่ server */
-const Files = {
+const FILE_GONE = API ? 'ไม่พบไฟล์บนเซิร์ฟเวอร์' : 'ไฟล์ไม่อยู่ในเครื่องนี้';
+async function fillFiles(root) { for (const el of root.querySelectorAll('img[data-file]')) { const u = await Files.url(el.dataset.file); if (u) el.src = u; else el.replaceWith(Object.assign(document.createElement('span'), { textContent: FILE_GONE })); } }
+/** ตัวไฟล์แนบ คีย์ = attachment.file_key: เปิดจากเซิร์ฟเวอร์เก็บที่เซิร์ฟเวอร์ (ไฟล์ที่ไม่มีใครอ้างถึงเซิร์ฟเวอร์ลบเอง) ไม่งั้นเก็บใน IndexedDB ของเครื่อง (localStorage เล็กเกินสำหรับรูป) */
+const Files = API ? {
+  urls: {},
+  async put(k, blob) {
+    let r; try { r = await fetch(`${API}/file/${encodeURIComponent(k)}`, { method: 'PUT', headers: { 'content-type': blob.type || 'application/octet-stream', 'x-device': apiDev }, body: blob }); } catch (e) { fail('OFFLINE', OFFLINE_MSG); }
+    if (!r.ok) throw apiError(await r.json().catch(() => ({})), r.status);
+  },
+  async del(k) { if (this.urls[k]) URL.revokeObjectURL(this.urls[k]); delete this.urls[k]; },
+  async url(k) { if (!(k in this.urls)) { const r = await fetch(`${API}/file/${encodeURIComponent(k)}`, { headers: { 'x-device': apiDev } }).catch(() => null); this.urls[k] = r && r.ok ? URL.createObjectURL(await r.blob()) : ''; } return this.urls[k]; },
+  async prune() { return 0; },
+  fill: fillFiles
+} : {
   conn: null, urls: {},
   open() { return this.conn || (this.conn = new Promise((res, rej) => { const r = indexedDB.open('wmslite_files', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); })); },
   async run(mode, fn) { const d = await this.open(); return new Promise((res, rej) => { const t = d.transaction('f', mode), q = fn(t.objectStore('f')); t.oncomplete = () => res(q.result); t.onerror = t.onabort = () => rej(t.error || new Error('บันทึกไฟล์ในเครื่องไม่ได้ (พื้นที่เต็ม?)')); }); },
@@ -3778,7 +3797,7 @@ const Files = {
   async url(k) { if (!(k in this.urls)) { const b = await this.run('readonly', s => s.get(k)).catch(() => null); this.urls[k] = b ? URL.createObjectURL(b) : ''; } return this.urls[k]; },
   /** ลบไฟล์ที่ไม่มีไฟล์แนบในข้อมูลอ้างถึงแล้ว (หลังล้าง / รีเซ็ต / นำเข้าข้อมูล หรือบันทึกไฟล์แนบไม่สำเร็จ) */
   async prune(keep = []) { const ks = await this.run('readonly', s => s.getAllKeys()).catch(() => []), set = new Set(keep); let n = 0; for (const k of ks) if (!set.has(k)) { await this.del(k).catch(() => {}); n++; } return n; },
-  async fill(root) { for (const el of root.querySelectorAll('img[data-file]')) { const u = await this.url(el.dataset.file); if (u) el.src = u; else el.replaceWith(Object.assign(document.createElement('span'), { textContent: 'ไฟล์ไม่อยู่ในเครื่องนี้' })); } }
+  fill: fillFiles
 };
 /** ย่อรูปให้ด้านยาวไม่เกิน max px เป็น JPEG (รูปจากกล้องเครื่องยิง 3–5 MB เหลือราว 200 KB) ไฟล์อื่นคืนตามเดิม */
 async function shrink(file, max = 1600) {
@@ -3816,7 +3835,7 @@ async function filesScreen([type, id]) {
     cam: () => choose(true), pick: () => choose(false),
     async view(d) {
       const a = S.d.rows.find(x => x.att_id === +d.id), u = await Files.url(a.file_key);
-      Sheet.open({ title: a.file_name, body: `${!u ? `<div class="notice">${ic('alert')}<span>ไฟล์ไม่อยู่ในเครื่องนี้ (แนบจากเครื่องอื่น)</span></div>` : pdf(a) ? `<a class="btn" href="${u}" target="_blank" rel="noopener">${ic('clipboard')}เปิด PDF</a>` : `<img class="fullimg" src="${u}" alt="${esc(a.file_name)}">`}
+      Sheet.open({ title: a.file_name, body: `${!u ? `<div class="notice">${ic('alert')}<span>${API ? FILE_GONE : 'ไฟล์ไม่อยู่ในเครื่องนี้ (แนบจากเครื่องอื่น)'}</span></div>` : pdf(a) ? `<a class="btn" href="${u}" target="_blank" rel="noopener">${ic('clipboard')}เปิด PDF</a>` : `<img class="fullimg" src="${u}" alt="${esc(a.file_name)}">`}
         <div class="card">${kv([['แนบโดย', `${esc(a.by)} · ${when(a.created_at)}`], ['ขนาด', kb(a.size_bytes)], a.note && ['หมายเหตุ', esc(a.note)]])}</div>`,
         foot: a.can_del ? btn('del', 'trash', 'ลบไฟล์', { main: false, red: true }) : '',
         act: { async del() { if (!await Sheet.confirm('ลบไฟล์นี้?', `<p>${esc(a.file_name)}</p>`, 'ลบไฟล์', 'trash', true)) return; const r = await Repo.removeAttachment(a.att_id, App.ctx, newKey('ATTD')); await Files.del(r.file_key).catch(() => {}); Feedback.ok('ลบไฟล์แล้ว'); await S.reload(); App.render(false); } } });
@@ -3882,17 +3901,18 @@ async function countScreen([id]) {
    ===================================================================== */
 const DOC_ST = { OPEN: ['OPEN', 'c'], PARTIAL: ['PARTIAL', 'warn'], CLOSED: ['CLOSED', 'ok'], CANCELLED: ['CANCELLED', 'bad'], ALLOCATED: ['ALLOCATED', 'warn'], PICKING: ['PICKING', 'warn'], PICKED: ['PICKED', 'ok'], SHIPPED: ['SHIPPED', 'ok'] };
 /** สำรอง / นำเข้า / รีเซ็ต / ล้างข้อมูล (สิทธิ์ data) แล้วลบไฟล์แนบที่ไม่มีข้อมูลอ้างถึงออกจากเครื่อง */
+const HERE = API ? 'บนเซิร์ฟเวอร์ (ทุกเครื่องเห็นพร้อมกัน)' : 'ในเครื่องนี้';
 const DATA_ACT = {
   async exp() { saveFile(`wmslite_rev2_${stamp()}.json`, JSON.stringify(await Repo.exportJson(App.ctx), null, 2), 'application/json'); Feedback.ok('ส่งออกแล้ว (ไฟล์แนบไม่รวมอยู่ในไฟล์นี้)'); },
   imp() {
     const f = document.createElement('input'); f.type = 'file'; f.accept = 'application/json,.json';
-    f.onchange = async () => { const file = f.files && f.files[0]; if (!file) return; let data; try { data = JSON.parse(await file.text()); } catch (e) { return Feedback.bad('ไฟล์ไม่ใช่ JSON'); } if (!await Sheet.confirm('นำเข้าข้อมูล?', '<p>ข้อมูลในเครื่องนี้จะถูกแทนที่ด้วยไฟล์ ใช้ส่งต่อระหว่างเครื่อง ไม่ได้ซิงก์สด</p><p class="mute small">ไฟล์แนบที่ข้อมูลใหม่ไม่ได้อ้างถึงจะถูกลบออกจากเครื่องนี้</p>', 'นำเข้า', 'inbox', true)) return; await Repo.importJson(data, App.ctx, newKey('IMP')); await Files.prune(await Repo.fileKeys()); Feedback.ok('นำเข้าแล้ว'); await App.enter('#/master'); };
+    f.onchange = async () => { const file = f.files && f.files[0]; if (!file) return; let data; try { data = JSON.parse(await file.text()); } catch (e) { return Feedback.bad('ไฟล์ไม่ใช่ JSON'); } if (!await Sheet.confirm('นำเข้าข้อมูล?', API ? `<p>ข้อมูล${HERE}จะถูกแทนที่ด้วยไฟล์</p><p class="mute small">ไฟล์แนบที่ข้อมูลใหม่ไม่ได้อ้างถึงจะถูกลบ</p>` : '<p>ข้อมูลในเครื่องนี้จะถูกแทนที่ด้วยไฟล์ ใช้ส่งต่อระหว่างเครื่อง ไม่ได้ซิงก์สด</p><p class="mute small">ไฟล์แนบที่ข้อมูลใหม่ไม่ได้อ้างถึงจะถูกลบออกจากเครื่องนี้</p>', 'นำเข้า', 'inbox', true)) return; await Repo.importJson(data, App.ctx, newKey('IMP')); await Files.prune(await Repo.fileKeys()); Feedback.ok('นำเข้าแล้ว'); await App.enter('#/master'); };
     f.click();
   },
-  async reset() { if (!await Sheet.confirm('รีเซ็ตข้อมูล?', '<p>ข้อมูลที่ลองทำไว้ในเครื่องนี้จะหายทั้งหมด รวมไฟล์แนบ และกลับเป็นข้อมูลตัวอย่าง</p>', 'รีเซ็ต', 'reset', true)) return; await Repo.reset(App.ctx); await Files.prune(); Feedback.ok('รีเซ็ตแล้ว'); await App.enter('#/master'); },
-  async clear() { if (!await Sheet.confirm('เริ่มจากข้อมูลว่าง?', '<p>ข้อมูลทั้งหมดในเครื่องนี้จะหาย รวมข้อมูลตัวอย่างและไฟล์แนบ แล้วให้ตั้งคลังและผู้ใช้แรกเอง</p>', 'ล้างทั้งหมด', 'trash', true)) return; await Repo.clear(App.ctx); await Files.prune(); await App.enter('#/master'); }
+  async reset() { if (!await Sheet.confirm('รีเซ็ตข้อมูล?', `<p>ข้อมูลที่ลองทำไว้${HERE}จะหายทั้งหมด รวมไฟล์แนบ และกลับเป็นข้อมูลตัวอย่าง</p>`, 'รีเซ็ต', 'reset', true)) return; await Repo.reset(App.ctx); await Files.prune(); Feedback.ok('รีเซ็ตแล้ว'); await App.enter('#/master'); },
+  async clear() { if (!await Sheet.confirm('เริ่มจากข้อมูลว่าง?', `<p>ข้อมูลทั้งหมด${HERE}จะหาย รวมข้อมูลตัวอย่างและไฟล์แนบ แล้วให้ตั้งคลังและผู้ใช้แรกเอง</p>`, 'ล้างทั้งหมด', 'trash', true)) return; await Repo.clear(App.ctx); await Files.prune(); await App.enter('#/master'); }
 };
-const usageCard = () => { if (API) return `<div class="card">${kv([['ข้อมูล', 'เก็บที่เซิร์ฟเวอร์กลาง (ไฟล์แนบยังอยู่ในเครื่องนี้)']])}</div>`; const u = storeUsage(DB.size || 0); return `<div class="card ${u.pct >= 80 ? 'late' : ''}">${kv([['พื้นที่ในเครื่อง', usageTxt(u)]])}${u.pct >= 80 ? `<div class="notice bad">${ic('alert')}<span>ใกล้เต็ม เต็มแล้วจะบันทึกงานไม่ได้ ให้ผู้ดูแลส่งออก JSON เก็บไว้ แล้วล้างข้อมูลเก่า</span></div>` : ''}</div>`; };
+const usageCard = () => { if (API) return `<div class="card">${kv([['ข้อมูล', 'เก็บที่เซิร์ฟเวอร์กลาง รวมไฟล์แนบ']])}</div>`; const u = storeUsage(DB.size || 0); return `<div class="card ${u.pct >= 80 ? 'late' : ''}">${kv([['พื้นที่ในเครื่อง', usageTxt(u)]])}${u.pct >= 80 ? `<div class="notice bad">${ic('alert')}<span>ใกล้เต็ม เต็มแล้วจะบันทึกงานไม่ได้ ให้ผู้ดูแลส่งออก JSON เก็บไว้ แล้วล้างข้อมูลเก่า</span></div>` : ''}</div>`; };
 function masterExtra() {
   const S = { parent: '#/master' };
   const link = (href, icon, title, sub) => `<a class="card" href="${href}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></a>`;

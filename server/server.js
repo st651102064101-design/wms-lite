@@ -5,34 +5,58 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { randomBytes } = require('node:crypto');
+const { randomBytes, scryptSync } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 const PORT = Number(process.env.PORT) || 8790;
 const HTML = process.env.WMS_HTML || path.join(__dirname, 'index.html');
 const DATA = process.env.WMS_DATA || path.join(__dirname, 'data');
+const FILES = path.join(DATA, 'files');
 const KEEP_BACKUPS = 30;
 const MAX_BODY = 50e6;
+const MAX_FILE = 3 * 1024 * 1024;   // เท่ากับเพดานใน addAttachment
+const FILE_KEY = /^[A-Za-z0-9_-]{8,64}$/;
+const DEFAULT_IDLE_MIN = 12 * 60;   // ตั้ง idle_min = 0 (ไม่ออกเอง) ก็ยังหมดอายุเมื่อไม่ได้ใช้เกินนี้
+const DROP_DEVICE_DAYS = 30;
+
+fs.mkdirSync(path.join(DATA, 'backup'), { recursive: true });
+fs.mkdirSync(FILES, { recursive: true });
+
+// PIN บนเซิร์ฟเวอร์ใช้ scrypt + ค่าลับที่อยู่เฉพาะในโฟลเดอร์ข้อมูล ไฟล์สำรอง/ส่งออกหลุดไปก็เดา PIN จากแฮชไม่ได้ถ้าไม่มีไฟล์นี้
+const PEPPER_FILE = path.join(DATA, 'pepper');
+if (!fs.existsSync(PEPPER_FILE)) fs.writeFileSync(PEPPER_FILE, randomBytes(32).toString('hex'), { mode: 0o600 });
+const PEPPER = fs.readFileSync(PEPPER_FILE, 'utf8').trim();
+const pinMemo = new Map();
+function serverPinHash(pin) {
+  const p = String(pin);
+  if (!pinMemo.has(p)) { if (pinMemo.size > 1000) pinMemo.clear(); pinMemo.set(p, 's1$' + scryptSync('wmslite:' + p, PEPPER, 32).toString('hex')); }
+  return pinMemo.get(p);
+}
 
 function loadCore() {
   const html = fs.readFileSync(HTML, 'utf8'), a = html.indexOf('/* ==core-start=='), b = html.indexOf('/* ==core-end== */');
   if (a < 0 || b < a) throw new Error(`ไม่พบช่วง ==core-start== / ==core-end== ใน ${HTML}`);
   const ctx = vm.createContext({ console, crypto: globalThis.crypto, setTimeout, clearTimeout, TextEncoder, TextDecoder, URL, structuredClone });
-  return vm.runInContext(`'use strict';${html.slice(a, b)};({ createRepo, seed, demoDb, migrate, TABLES, RepoError, APP_VER })`, ctx, { filename: 'core.js' });
+  const core = vm.runInContext(`'use strict';${html.slice(a, b)};({ createRepo, seed, demoDb, migrate, TABLES, RepoError, APP_VER, pinHash })`, ctx, { filename: 'core.js' });
+  // pinHash ประกาศเป็น function ระดับบนสุดของ core จึงเป็นค่ากลางใน context: แทนที่ตรงนี้แล้วทุกที่ใน core (login, ตั้ง PIN, setup, ค่าเริ่มต้น) ใช้ scrypt
+  ctx.pinHash = serverPinHash;
+  if (ctx.pinHash('0000') !== serverPinHash('0000') || vm.runInContext('pinHash', ctx) !== serverPinHash) throw new Error('แทน pinHash ใน core ไม่ได้');
+  return { ...core, legacyPinHash: core.pinHash };
 }
 const core = loadCore();
 
-fs.mkdirSync(path.join(DATA, 'backup'), { recursive: true });
 const sql = new DatabaseSync(path.join(DATA, 'wms.sqlite'));
 sql.exec(`PRAGMA journal_mode = WAL;
   CREATE TABLE IF NOT EXISTS doc (k TEXT PRIMARY KEY, v TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS device (dev TEXT PRIMARY KEY, sess TEXT NOT NULL, seen_at TEXT NOT NULL)`);
 const getDoc = sql.prepare('SELECT v FROM doc WHERE k = ?'), putDoc = sql.prepare('INSERT INTO doc (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
-const getDev = sql.prepare('SELECT sess FROM device WHERE dev = ?'), putDev = sql.prepare('INSERT INTO device (dev, sess, seen_at) VALUES (?, ?, ?) ON CONFLICT(dev) DO UPDATE SET sess = excluded.sess, seen_at = excluded.seen_at');
+const getDev = sql.prepare('SELECT sess, seen_at FROM device WHERE dev = ?'), putDev = sql.prepare('INSERT INTO device (dev, sess, seen_at) VALUES (?, ?, ?) ON CONFLICT(dev) DO UPDATE SET sess = excluded.sess, seen_at = excluded.seen_at');
+const touchDev = sql.prepare('UPDATE device SET seen_at = ? WHERE dev = ?'), dropDevs = sql.prepare('DELETE FROM device WHERE seen_at < ?');
 
 // _session ในแอปคือ "ของเครื่องนี้" บนเซิร์ฟเวอร์จึงแยกตาม token ของเครื่อง ส่วนข้อมูลอื่นใช้ร่วมกัน
-let cur = '', text = null;
+let cur = '', text = null, idleMin = 15;
 const stamp = () => new Date().toISOString();
+const readIdle = db => { const r = (db.app_setting || []).find(x => x.key === 'idle_min'); const n = Number(r ? r.value : 15); idleMin = n > 0 ? n : DEFAULT_IDLE_MIN; };
 const store = {
   load() {
     if (text == null) { const r = getDoc.get('db'); text = r ? r.v : null; }
@@ -44,7 +68,7 @@ const store = {
     const { _session, ...rest } = db, s = JSON.stringify(rest);
     sql.exec('BEGIN');
     try { putDoc.run('db', s); if (cur) putDev.run(cur, JSON.stringify(_session || {}), stamp()); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
-    text = s;
+    text = s; readIdle(rest);
   }
 };
 const repo = core.createRepo(store);
@@ -58,20 +82,56 @@ const NEED_CTX = new Set(['reset', 'clear']);
 const isCtx = v => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 2 && 'user_id' in v && 'wh_id' in v;
 const err = (code, message) => Object.assign(new Error(message), { code });
 
+// เครื่องที่ไม่ได้เรียกเซิร์ฟเวอร์นานเกิน idle_min ถูกออกจากระบบที่นี่ ไม่พึ่งตัวจับเวลาในแอป (token ที่หลุดไปใช้ต่อไม่ได้)
+function enterDevice(dev) {
+  cur = dev;
+  const r = getDev.get(dev); if (!r) return;
+  const sess = JSON.parse(r.sess);
+  if (sess.logged && Date.now() - Date.parse(r.seen_at) > idleMin * 6e4) putDev.run(dev, JSON.stringify({ ...sess, logged: 0 }), stamp());
+  else touchDev.run(stamp(), dev);
+}
+async function loggedIn() {
+  const s = await repo.session();
+  if (!s.logged || !s.user) throw err('LOGIN', 'หมดเวลาเข้าระบบ เข้าระบบใหม่');
+  return s;
+}
+// PIN ที่ตั้งจากแอปในเครื่อง (FNV-1a) หรือจากไฟล์นำเข้า: เปลี่ยนเป็น scrypt ตอนใส่ถูกครั้งแรก
+function upgradePin(user_id, pin) {
+  const db = store.load(), u = db.app_user.find(x => x.user_id === user_id);
+  if (u && /^[0-9a-f]{8}$/.test(u.pin_hash || '') && u.pin_hash === core.legacyPinHash(String(pin || ''))) { u.pin_hash = serverPinHash(String(pin || '')); store.save(db); }
+}
+const filePath = k => path.join(FILES, k);
+function pruneFiles(minAgeMs) {
+  try {
+    if (text == null) store.load();
+    const keep = new Set((JSON.parse(text).attachment || []).map(a => a.file_key)), old = Date.now() - minAgeMs;
+    for (const f of fs.readdirSync(FILES)) if (!keep.has(f) && fs.statSync(filePath(f)).mtimeMs < old) fs.unlinkSync(filePath(f));
+  } catch (e) { console.error('pruneFiles', e); }
+}
+
 async function call(dev, m, a) {
   // เมธอดขึ้นต้นด้วย _ เป็นตัวช่วยภายในที่รับ db ตรง ๆ และไม่ตรวจสิทธิ์เอง ห้ามเรียกจากเครื่อง
   if (typeof m !== 'string' || m[0] === '_' || !Object.prototype.hasOwnProperty.call(repo, m) || typeof repo[m] !== 'function') throw err('NOT_FOUND', `ไม่มีคำสั่ง ${m}`);
   if (!Array.isArray(a)) a = [];
-  cur = dev;
+  enterDevice(dev);
+  if (m === 'login') upgradePin(a[0], a[1]);
   if (!PUBLIC.has(m)) {
-    const s = await repo.session();
-    if (!s.logged || !s.user) throw err('LOGIN', 'หมดเวลาเข้าระบบ เข้าระบบใหม่');
+    const s = await loggedIn();
     // ไม่เชื่อ user_id จากเครื่อง: ใช้คนที่เข้าระบบอยู่ในเครื่องนี้ คลังมาจากเครื่องได้ แต่ต้องเป็นคลังที่คนนั้นทำงาน (เมธอดอ่านหลายตัวไม่ผ่าน begin())
     const mine = new Set((s.my_whs || []).map(w => w.wh_id));
     a = a.map(v => { if (!isCtx(v)) return v; if (!mine.has(v.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้'); return { user_id: s.user.user_id, wh_id: v.wh_id }; });
     if (NEED_CTX.has(m) && !a.some(isCtx)) throw err('FORBIDDEN', 'ต้องเข้าระบบด้วยสิทธิ์จัดการข้อมูล');
   }
-  return repo[m](...a);
+  if (m === 'addAttachment') {
+    const d = a[0] && typeof a[0] === 'object' ? a[0] : {}, k = String(d.file_key || '');
+    const st = FILE_KEY.test(k) && fs.existsSync(filePath(k)) ? fs.statSync(filePath(k)) : null;
+    if (!st) throw err('BAD_FILE', 'ยังไม่ได้ส่งตัวไฟล์ขึ้นเซิร์ฟเวอร์');
+    a[0] = { ...d, size_bytes: st.size };
+  }
+  const result = await repo[m](...a);
+  if (m === 'removeAttachment' && result && FILE_KEY.test(result.file_key || '')) fs.rmSync(filePath(result.file_key), { force: true });
+  if (m === 'reset' || m === 'clear' || m === 'importJson') pruneFiles(10 * 6e4);
+  return result;
 }
 
 function backup() {
@@ -81,6 +141,36 @@ function backup() {
     if (!fs.existsSync(f)) fs.writeFileSync(f, text);
     fs.readdirSync(dir).filter(x => /^wms-\d{4}-\d{2}-\d{2}\.json$/.test(x)).sort().reverse().slice(KEEP_BACKUPS).forEach(x => fs.unlinkSync(path.join(dir, x)));
   } catch (e) { console.error('backup', e); }
+  pruneFiles(3600e3);
+  dropDevs.run(new Date(Date.now() - DROP_DEVICE_DAYS * 864e5).toISOString());
+}
+
+// ไฟล์แนบ: ส่งขึ้นก่อน (PUT) แล้วค่อย addAttachment; เปิดดูได้เฉพาะคนที่เข้าระบบและทำงานในคลังของไฟล์นั้น
+function fileRoute(req, res, key) {
+  if (!FILE_KEY.test(key)) return send(res, 400, { error: { code: 'BAD_VALUE', message: 'รหัสไฟล์ไม่ถูกต้อง' } });
+  const dev = String(req.headers['x-device'] || '');
+  if (!/^[0-9a-f]{48}$/.test(dev) || !getDev.get(dev)) return send(res, 401, { error: { code: 'LOGIN', message: 'หมดเวลาเข้าระบบ เข้าระบบใหม่' } });
+  const fail = e => send(res, e.code === 'LOGIN' ? 401 : e.code === 'NOT_FOUND' ? 404 : 400, { error: { code: e.code || 'SERVER', message: e.code ? e.message : 'เซิร์ฟเวอร์ทำงานผิดพลาด' } });
+  if (req.method === 'GET') {
+    return serial(async () => {
+      enterDevice(dev); const s = await loggedIn(), a = (JSON.parse(text).attachment || []).find(x => x.file_key === key);
+      if (!a || !fs.existsSync(filePath(key))) throw err('NOT_FOUND', 'ไม่พบไฟล์');
+      if (!(s.my_whs || []).some(w => w.wh_id === a.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้');
+      return a;
+    }).then(a => { res.writeHead(200, { 'content-type': a.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }); fs.createReadStream(filePath(key)).pipe(res); }, e => { if (!e.code) console.error(e); fail(e); });
+  }
+  if (req.method !== 'PUT') return send(res, 405, { error: { code: 'NOT_FOUND', message: 'ไม่รองรับ' } });
+  let size = 0; const parts = [];
+  req.on('data', c => { size += c.length; if (size > MAX_FILE) { send(res, 413, { error: { code: 'TOO_BIG', message: 'ไฟล์ใหญ่เกิน 3 MB' } }); req.destroy(); } else parts.push(c); });
+  req.on('end', () => {
+    if (res.writableEnded) return;
+    if (!size) return send(res, 400, { error: { code: 'BAD_FILE', message: 'ไฟล์ว่าง' } });
+    serial(async () => {
+      enterDevice(dev); await loggedIn();
+      if (fs.existsSync(filePath(key))) throw err('DUPLICATE', 'ไฟล์นี้ส่งไว้แล้ว');
+      const tmp = filePath(key) + '.part'; fs.writeFileSync(tmp, Buffer.concat(parts)); fs.renameSync(tmp, filePath(key));
+    }).then(() => send(res, 200, { ok: true }), e => { if (!e.code) console.error(e); fail(e); });
+  });
 }
 
 const page = () => fs.readFileSync(HTML, 'utf8').replace('<script>\n\'use strict\';', '<script>window.WMS_API = \'/api\';</script>\n<script>\n\'use strict\';');
@@ -90,6 +180,8 @@ const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return send(res, 200, page(), 'text/html; charset=utf-8');
   if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, ver: core.APP_VER });
+  const fm = url.pathname.match(/^\/api\/file\/([^/]+)$/);
+  if (fm) return fileRoute(req, res, fm[1]);
   if (req.method !== 'POST' || url.pathname !== '/api/call') return send(res, 404, { error: { code: 'NOT_FOUND', message: 'ไม่พบหน้า' } });
   let size = 0; const parts = [];
   req.on('data', c => { size += c.length; if (size > MAX_BODY) { send(res, 413, { error: { code: 'TOO_LARGE', message: 'ข้อมูลใหญ่เกิน' } }); req.destroy(); } else parts.push(c); });
@@ -106,6 +198,7 @@ const server = http.createServer((req, res) => {
 
 (async () => {
   if (!getDoc.get('db')) { cur = ''; store.save(process.env.WMS_EMPTY === '1' ? core.seed() : await core.demoDb()); console.log('เริ่มฐานข้อมูลใหม่'); }
+  else { store.load(); readIdle(JSON.parse(text)); }
   backup(); setInterval(backup, 3600e3);
   server.listen(PORT, '0.0.0.0', () => console.log(`WMS Lite ${core.APP_VER} ที่พอร์ต ${PORT}`));
 })();
