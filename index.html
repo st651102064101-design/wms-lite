@@ -320,7 +320,7 @@ const fail = (code, msg) => { throw new RepoError(code, msg); };
    ===================================================================== */
 const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'product_uom', 'lot', 'serial', 'inventory',
   'supplier', 'purchase_order', 'po_line', 'goods_receipt', 'goods_receipt_line', 'customer', 'issue_order', 'issue_line',
-  'issue_allocation', 'inventory_transaction', 'barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner'];
+  'issue_allocation', 'inventory_transaction', 'barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line'];
 /** ตารางที่เพิ่มจาก rev.2 ต้องเพิ่มใน SQL Server ด้วย
     barcode_log: บันทึกทุกครั้งที่ผูก/เพิ่ม/แก้/ลบบาร์โค้ดของหน่วยสินค้า (ใครทำ เมื่อไร ค่าเดิม ค่าใหม่ ทำจากเอกสารไหน)
       log_id INT PK, product_id INT FK -> product, uom_code VARCHAR(10), old_barcode VARCHAR(40) NULL, new_barcode VARCHAR(40) NULL,
@@ -346,7 +346,12 @@ const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'produ
       counted_qty NULL, add_serials / remove_serials NVARCHAR(MAX) NULL (คั่นด้วย ,), reason_code, delta,
       status CHECK IN ('PENDING','APPROVED','REJECTED','CANCELLED'), requested_by FK, requested_at, decided_by FK NULL, decided_at NULL, note NVARCHAR(200) NULL
     ship_package: กล่อง/หีบห่อของใบงานตอนแพ็ค (ชั่งน้ำหนักจริง พิมพ์ป้ายกล่อง 1/N) แก้ได้จนกว่าจะส่งออก
-      pkg_id PK, issue_order_id FK -> issue_order, pkg_no VARCHAR(40) UK, weight_kg DECIMAL NULL, note NVARCHAR(100) NULL, created_at, created_by FK -> app_user
+      pkg_id PK, issue_order_id FK -> issue_order, pkg_no VARCHAR(40) UK, weight_kg DECIMAL NULL, note NVARCHAR(100) NULL, created_at, created_by FK -> app_user,
+      status CHECK IN ('OPEN','CLOSED') (OPEN = กำลังใส่ของ), closed_at DATETIME2 NULL, closed_by FK NULL; กล่องเดิมก่อนมีรายการของถือว่า CLOSED
+    ship_package_line: ของในกล่อง (ยิงลงกล่องตอนแพ็ค) ไม่กระทบสต็อก (ตัดไปตอนหยิบแล้ว) ลงได้ไม่เกินที่หยิบต่อสินค้า/lot ตาม ledger PICK ของใบนั้น
+      pl_id PK, pkg_id FK -> ship_package, issue_order_id FK -> issue_order, product_id FK, lot_id FK, serial_id FK NULL (S/N ลงได้กล่องเดียว qty 1),
+      qty_base DECIMAL > 0, packed_at DATETIME2, packed_by FK -> app_user
+      ของที่หยิบลงกล่องครบ + กล่องที่มีของปิดหมด = issue_status PACKED (คำนวณเอง ระหว่าง PICKED กับ SHIPPED)
     dock_appointment: นัดรถเข้าส่งของ (จองประตู/ลานตามช่วงเวลา) ประตูเดียวกันห้ามนัดซ้อนเวลา
       appt_id PK, wh_id FK, po_id FK NULL, supplier_id FK NULL (ต้องมีอย่างใดอย่างหนึ่ง), slot_at DATETIME2, duration_min INT, dock NVARCHAR(20) NULL,
       vehicle_no NVARCHAR(20) NULL, driver_name NVARCHAR(100) NULL, note NVARCHAR(200) NULL,
@@ -360,7 +365,7 @@ const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'produ
       owner_id PK, owner_code VARCHAR(20) UK, owner_name NVARCHAR(200), contact NVARCHAR(255) NULL, is_active BIT
       PO / ใบงาน 1 ใบต้องเป็นสินค้าของเจ้าของเดียวกันทั้งใบ, สินค้าที่มีความเคลื่อนไหวแล้วเปลี่ยนเจ้าของไม่ได้, ปิดเจ้าของที่ยังมีสต็อกไม่ได้
     คอลัมน์ที่เพิ่มในตารางเดิม: ดู COL_DEFAULTS */
-const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner'];
+const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line'];
 /** ค่าเริ่มต้นของคอลัมน์ที่เพิ่มจาก rev.2 ใช้เติมให้ข้อมูลเก่า (ไม่ล้างข้อมูลเดิม) */
 const COL_DEFAULTS = {
   app_user: { pin_hash: () => pinHash('1234'), all_wh: 0, pin_fail: 0, pin_lock_until: null },   // all_wh BIT, pin_fail INT, pin_lock_until DATETIME2 NULL
@@ -372,7 +377,8 @@ const COL_DEFAULTS = {
   purchase_order: { po_type: 'PO', customer_id: null, ref_issue_id: null },
   po_line: { unit_cost: null, lot_id: null },
   issue_order: { to_wh_id: null, parent_issue_id: null, carrier: null, tracking_no: null, vehicle_no: null, driver_name: null, shipped_at: null, shipped_by: null },   // ข้อมูลส่งออก NVARCHAR NULL, shipped_at DATETIME2 NULL, shipped_by FK NULL
-  goods_receipt_line: { disposition: 'GOOD' }
+  goods_receipt_line: { disposition: 'GOOD' },
+  ship_package: { status: 'CLOSED', closed_at: null, closed_by: null }   // กล่องก่อนมีรายการของ = ปิดแล้ว
 };
 /** คนตัวอย่างที่เพิ่มทีหลัง ให้ทุกคลังมีครบทุกตำแหน่ง: ข้อมูลตัวอย่างเดิมได้คนเพิ่มโดยไม่ต้องรีเซ็ต (เทียบด้วย username) */
 const SAMPLE_USERS = [
@@ -399,7 +405,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.14';
+const APP_VER = '2026.12.10.15';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -422,7 +428,7 @@ const PERMS = [
   ['doc', 'สร้าง/แก้ PO และใบงาน', [SV, M]], ['receive', 'รับสินค้าเข้า', [OPR, SV, M]],
   ['adhoc', 'รับคืน', [SV, M]], ['gr_reverse', 'ยกเลิกใบรับที่ยืนยันแล้ว', [SV, M]],
   ['po_close', 'ปิดยอด PO', [SV, M]], ['issue', 'เบิก–จ่าย', [OPR, SV, M]],
-  ['release', 'ยกเลิกจอง', [SV, M]], ['move', 'จัดเก็บและโอนย้ายสต็อก', [OPR, SV, M]],
+  ['release', 'ยกเลิกจอง', [SV, M]], ['pack_all', 'แพ็คที่เหลือทั้งหมดโดยไม่ยิง / เปิดกล่องที่ปิดแล้ว', [SV, M]], ['move', 'จัดเก็บและโอนย้ายสต็อก', [OPR, SV, M]],
   ['adjust', 'ปรับยอด', [SV, M]], ['count', 'ตรวจนับและแจ้งยอดไม่ตรง', [OPR, SV, M]],
   ['count_post', 'สร้างใบนับ/อนุมัติผลนับ', [SV, M]], ['barcode', 'บาร์โค้ดในไฟล์ข้อมูลสินค้า', [OPR, SV, M]],
   ['label', 'ป้ายและ LPN ในไฟล์ข้อมูล', [OPR, SV, M]], ['report', 'ดูรายงานและส่งออก CSV', [SV, M, 'VIEWER']],
@@ -449,7 +455,7 @@ const CHECKS = {
   serial: { status: ['IN_STOCK', 'ALLOCATED', 'ISSUED', 'RETURNED'] },
   goods_receipt: { gr_status: ['DRAFT', 'POSTED', 'CANCELLED'] },
   goods_receipt_line: { disposition: ['GOOD', 'DAMAGE'] },
-  issue_order: { order_type: ['SALES', 'WITHDRAW', 'TRANSFER'], issue_status: ['OPEN', 'ALLOCATED', 'PICKING', 'PICKED', 'SHIPPED', 'CANCELLED'] },
+  issue_order: { order_type: ['SALES', 'WITHDRAW', 'TRANSFER'], issue_status: ['OPEN', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED', 'SHIPPED', 'CANCELLED'] },
   issue_allocation: { alloc_status: ['OPEN', 'PICKED', 'RELEASED'] },
   inventory_transaction: { txn_type: ['RECEIVE', 'PICK', 'MOVE', 'SPLIT', 'RETURN', 'ADJUST'] },
   barcode_log: { action: ['LINK', 'ADD', 'CHANGE', 'REMOVE'] },
@@ -461,7 +467,8 @@ const CHECKS = {
   rfid_tag: { status: ['ACTIVE', 'VOID'] },
   adjust_request: { status: ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'] },
   dock_appointment: { status: ['BOOKED', 'ARRIVED', 'DONE', 'NO_SHOW', 'CANCELLED'] },
-  attachment: { ref_type: ['PO', 'ISSUE', 'ADJ_REQ'] }
+  attachment: { ref_type: ['PO', 'ISSUE', 'ADJ_REQ'] },
+  ship_package: { status: ['OPEN', 'CLOSED'] }
 };
 const UNIQUE = {
   warehouse: [['wh_id'], ['wh_code']], app_user: [['user_id'], ['username']], location: [['location_id'], ['wh_id', 'loc_code']],
@@ -474,7 +481,7 @@ const UNIQUE = {
   inventory_transaction: [['txn_id'], ['idempotency_key']], barcode_log: [['log_id']],
   product_barcode: [['barcode_id'], ['barcode']], product_location: [['pl_id'], ['product_id', 'location_id']], count_task: [['task_id']],
   count_line: [['task_id', 'line_no']], label_job: [['job_id']], app_setting: [['key']],
-  rfid_tag: [['tag_id'], ['epc']], user_warehouse: [['user_id', 'wh_id']], adjust_request: [['req_id']], ship_package: [['pkg_id'], ['pkg_no']], dock_appointment: [['appt_id']], attachment: [['att_id'], ['file_key']], owner: [['owner_id'], ['owner_code']]
+  rfid_tag: [['tag_id'], ['epc']], user_warehouse: [['user_id', 'wh_id']], adjust_request: [['req_id']], ship_package: [['pkg_id'], ['pkg_no']], ship_package_line: [['pl_id']], dock_appointment: [['appt_id']], attachment: [['att_id'], ['file_key']], owner: [['owner_id'], ['owner_code']]
 };
 
 /** นิยามฟอร์มข้อมูลหลัก ใช้ทั้งตรวจใน Repo และสร้างฟอร์มใน UI */
@@ -641,12 +648,14 @@ async function demoDb() {
   await recv(OP, pGlue, [{ product_id: GLUE, uom_code: 'EA', qty: 30, location_id: 104, lot_no: 'G2511', expiry_date: day(-5).slice(0, 10) }, { product_id: GLUE, uom_code: 'EA', qty: 50, location_id: 104, lot_no: 'G2601', expiry_date: day(20).slice(0, 10) }]);
   const pAcme = await po(SUP, 'PO-DEMO-ACME', 1, [{ product_id: ACME, uom_code: 'EA', ordered_qty: 240 }]); await recv(OP, pAcme, [{ product_id: ACME, uom_code: 'EA', qty: 240, location_id: 103 }]);
   edit(d => { const old = '2026-06-10 10:00:00', g = d.goods_receipt.find(x => x.gr_no === gOld.gr_no); g.received_at = old; d.lot.filter(l => l.product_id === OLD).forEach(l => { l.received_at = old; }); d.inventory_transaction.filter(t => t.product_id === OLD).forEach(t => { t.created_at = old; }); d.purchase_order.find(x => x.po_id === pOld).ordered_at = '2026-06-05 09:00:00'; });
-  /* จ่ายออก: ส่ง SO-0007 ที่หยิบแล้ว (แพ็ค 2 กล่อง), WD-0008, ขายของฝาก ACME */
-  await R.addPackage({ issue_order_id: 7, weight_kg: 2.1 }, OP, K()); await R.addPackage({ issue_order_id: 7, weight_kg: 1.6, note: 'แตกง่าย' }, OP, K());
+  /* จ่ายออก: ส่ง SO-0007 ที่หยิบแล้ว (แพ็ค 2 กล่อง: ยิง S/N 6 ตัวลงกล่องแรก หัวหน้าใส่ที่เหลือกล่องสอง), WD-0008, ขายของฝาก ACME */
+  const b1 = await R.addPackage({ issue_order_id: 7 }, OP, K()); for (const s of db().serial.filter(x => x.issue_order_id === 7 && x.status === 'ISSUED').slice(0, 6)) await R.packItem({ pkg_id: b1.pkg_id, product_id: s.product_id, serial_no: s.serial_no }, OP, K());
+  await R.closePackage({ pkg_id: b1.pkg_id, weight_kg: 2.1 }, OP, K()); const b2 = await R.addPackage({ issue_order_id: 7 }, OP, K()); await R.packFill(b2.pkg_id, SUP, K()); await R.closePackage({ pkg_id: b2.pkg_id, weight_kg: 1.6, note: 'แตกง่าย' }, OP, K());
   await ship(OP, 7, { carrier: 'Kerry Express', tracking_no: 'KEX2612090001', vehicle_no: '3ฒล-4821', driver_name: 'สมพงษ์' });
   await R.pick({ alloc_id: 2, qty_base: 2, versions: ver() }, OP, K()); await ship(OP, 8, { vehicle_no: 'รถคลัง 1' });
   const sAcme = await sell(OP, SUP, { order_type: 'SALES', issue_no: 'SO-DEMO-ACME', customer_id: 2, lines: [{ product_id: ACME, uom_code: 'EA', required_qty: 36 }] });
-  await R.addPackage({ issue_order_id: sAcme, weight_kg: 3.0 }, OP, K()); await ship(OP, sAcme, { carrier: 'Flash Express', tracking_no: 'TH0123456789A' });
+  const b3 = await R.addPackage({ issue_order_id: sAcme }, OP, K()); await R.packItem({ pkg_id: b3.pkg_id, product_id: ACME, qty_base: 36 }, OP, K()); await R.closePackage({ pkg_id: b3.pkg_id, weight_kg: 3.0 }, OP, K());
+  await ship(OP, sAcme, { carrier: 'Flash Express', tracking_no: 'TH0123456789A' });
   /* ในคลัง: ย้าย, ปรับยอด, ผูกบาร์โค้ด, ช่องประจำ (ถึงจุดเติม) */
   await R.move({ stock_id: 3, qty: 10, to_location_id: 203, versions: ver() }, OP, K());
   await R.adjust({ stock_id: 3, counted_qty: 28, reason_code: 'DAMAGE', versions: ver() }, SUP, K());
@@ -775,6 +784,15 @@ function integrity(db) {
   db.issue_line.forEach(l => { if (!(l.required_qty > 0 && l.picked_qty >= 0 && l.picked_qty <= l.required_qty)) bad.push(`ใบเบิก ${l.issue_order_id}/${l.line_no}: จำนวนไม่ถูกต้อง`); });
   db.issue_allocation.forEach(a => { if (!(a.alloc_qty_base > 0 && a.picked_qty_base >= 0 && a.picked_qty_base <= a.alloc_qty_base)) bad.push(`การจอง ${a.alloc_id}: จำนวนไม่ถูกต้อง`); });
   db.issue_order.forEach(o => { if (o.order_type === 'SALES' && !o.customer_id) bad.push(`${o.issue_no}: ใบขายต้องมีลูกค้า`); });
+  /* แพ็ค: ของในกล่องต้องอยู่กล่องของใบเดียวกัน, S/N อยู่ได้กล่องเดียว, ลงกล่องไม่เกินที่หยิบ (ต่อใบ/สินค้า/lot ตาม ledger PICK) */
+  const box = new Map((db.ship_package || []).map(b => [b.pkg_id, b])), sns = new Set(), pickQ = new Map(), packQ = new Map();
+  (db.ship_package_line || []).forEach(l => { const b = box.get(l.pkg_id), k = `${l.issue_order_id}|${l.product_id}|${l.lot_id}`;
+    if (!b || b.issue_order_id !== l.issue_order_id) bad.push(`ของในกล่อง ${l.pl_id}: ไม่มีกล่องนี้ในใบงาน`);
+    if (!(l.qty_base > 0) || (l.serial_id && l.qty_base !== 1)) bad.push(`ของในกล่อง ${l.pl_id}: จำนวนไม่ถูกต้อง`);
+    if (l.serial_id) { if (sns.has(l.serial_id)) bad.push(`S/N ${l.serial_id} อยู่หลายกล่อง`); sns.add(l.serial_id); }
+    packQ.set(k, r3((packQ.get(k) || 0) + l.qty_base)); });
+  if (packQ.size) db.inventory_transaction.forEach(t => { if (t.txn_type === 'PICK' && t.ref_doc_type === 'ISSUE') { const k = `${t.ref_doc_id}|${t.product_id}|${t.lot_id}`; pickQ.set(k, r3((pickQ.get(k) || 0) - t.qty_base)); } });
+  packQ.forEach((q, k) => { if (q > (pickQ.get(k) || 0)) bad.push(`ของในกล่องเกินที่หยิบ (ใบ|สินค้า|lot ${k})`); });
   return bad;
 }
 
@@ -838,11 +856,51 @@ function createRepo(store) {
     const q = Number(setting(db, 'adjust_limit_qty', wh_id)) || 0, v = Number(setting(db, 'adjust_limit_value', wh_id)) || 0, val = r3(Math.abs(delta) * (Number(p.unit_cost) || 0));
     if (q && Math.abs(delta) > q || v && val > v) fail('NEED_APPROVAL', `ปรับ ${p.sku} ${delta > 0 ? '+' : ''}${fmt(delta)} ${p.base_uom}${val ? ` (${fmt(val)} บาท)` : ''} เกินวงเงินของคลัง ต้องให้ผู้จัดการอนุมัติ`);
   };
-  /** กล่องของใบงาน + น้ำหนักรวมที่ชั่งได้ เทียบน้ำหนักตามระบบ (ของที่หยิบแล้ว × product.weight_kg) */
+  /** แพ็ค: ของที่หยิบแล้วของใบงานแยกสินค้า/lot ตาม ledger PICK (เรียงตามที่หยิบ) เทียบกับที่ลงกล่องแล้ว */
+  const pickedLots = (db, o) => {
+    const m = new Map(), at = (pid, lot) => { const k = pid + '|' + lot; if (!m.has(k)) m.set(k, { product_id: pid, lot_id: lot, picked: 0, packed: 0 }); return m.get(k); };
+    db.inventory_transaction.forEach(t => { if (t.txn_type === 'PICK' && t.ref_doc_type === 'ISSUE' && t.ref_doc_id === o.issue_order_id) { const x = at(t.product_id, t.lot_id); x.picked = r3(x.picked - t.qty_base); } });
+    packLines(db, o).forEach(l => { const x = at(l.product_id, l.lot_id); x.packed = r3(x.packed + l.qty_base); });
+    return [...m.values()];
+  };
+  const packLines = (db, o) => db.ship_package_line.filter(l => l.issue_order_id === o.issue_order_id);
+  /** แพ็คครบ = ของที่หยิบลงกล่องหมดทุกสินค้า/lot และกล่องที่มีของปิดหมด (กล่องเปล่าที่ยังไม่ปิดไม่นับ) */
+  const isPacked = (db, o) => { const pl = packLines(db, o); return pl.length > 0 && pickedLots(db, o).every(x => x.picked === x.packed) && db.ship_package.every(b => b.issue_order_id !== o.issue_order_id || b.status === 'CLOSED' || !pl.some(l => l.pkg_id === b.pkg_id)); };
+  const packSync = (db, o) => { if (['PICKED', 'PACKED'].includes(o.issue_status)) o.issue_status = isPacked(db, o) ? 'PACKED' : 'PICKED'; };
+  /** ยังแพ็คไม่ครบ: ของไหนยังไม่ลงกล่องกี่ชิ้น กล่องไหนยังไม่ปิด */
+  const packGap = (db, o) => {
+    const left = new Map(), pl = packLines(db, o); pickedLots(db, o).forEach(x => { const d = r3(x.picked - x.packed); if (d > 0) left.set(x.product_id, r3((left.get(x.product_id) || 0) + d)); });
+    const open = db.ship_package.filter(b => b.issue_order_id === o.issue_order_id && b.status === 'OPEN' && pl.some(l => l.pkg_id === b.pkg_id));
+    return [...[...left].map(([pid, q]) => { const p = get(db, 'product', 'product_id', pid); return `${p.sku} ยังไม่ลงกล่อง ${fmt(q)} ${p.base_uom}`; }), ...open.map(b => `${b.pkg_no} ยังไม่ปิด`)].join(', ');
+  };
+  /** lot ของ S/N ที่หยิบมาในใบนี้ (จาก ledger PICK ของ S/N นั้น) */
+  const serialLot = (db, o, s) => { const t = db.inventory_transaction.find(x => x.txn_type === 'PICK' && x.ref_doc_type === 'ISSUE' && x.ref_doc_id === o.issue_order_id && x.serial_id === s.serial_id); return t ? t.lot_id : s.lot_id; };
+  const packPut = (db, b, o, user, product_id, lot_id, qty, serial_id = null) => {
+    const x = !serial_id && db.ship_package_line.find(l => l.pkg_id === b.pkg_id && l.product_id === product_id && l.lot_id === lot_id && !l.serial_id);
+    if (x) { x.qty_base = r3(x.qty_base + qty); return; }
+    db.ship_package_line.push({ pl_id: nextId(db, 'ship_package_line', 'pl_id'), pkg_id: b.pkg_id, issue_order_id: o.issue_order_id, product_id, lot_id, serial_id, qty_base: r3(qty), packed_at: now(), packed_by: user.user_id });
+  };
+  /** กล่อง + ใบงาน ที่ยังแพ็คได้ (หยิบแล้ว ยังไม่ส่ง) open = ต้องเป็นกล่องที่ยังไม่ปิด */
+  const boxOf = (db, pkg_id, ctx, open) => {
+    const b = need(db, 'ship_package', 'pkg_id', Number(pkg_id), 'กล่อง'), o = issueOf(db, b.issue_order_id, ctx);
+    if (!['PICKING', 'PICKED', 'PACKED'].includes(o.issue_status)) fail('ISSUE_STATUS', o.issue_status === 'SHIPPED' ? `${o.issue_no} ส่งออกแล้ว` : `${o.issue_no} ยังไม่ได้หยิบ`);
+    if (open && b.status !== 'OPEN') fail('BOX_CLOSED', `${b.pkg_no} ปิดแล้ว ต้องเปิดกล่องก่อน`);
+    return { b, o };
+  };
+  const kgOf = v => { const kg = v === '' || v == null ? null : Number(v); if (kg !== null && !(kg > 0 && kg < 100000)) fail('BAD_VALUE', 'น้ำหนักต้องมากกว่า 0'); return kg === null ? null : r3(kg); };
+  const noteOf = v => { const note = String(v || '').trim(); if (note.length > 100) fail('TOO_LONG', 'หมายเหตุยาวเกิน 100 ตัว'); return note || null; };
+  /** กล่องของใบงาน (พร้อมของในกล่อง) + น้ำหนักรวมที่ชั่งได้ เทียบน้ำหนักตามระบบ (ของที่หยิบแล้ว × product.weight_kg) + ของที่ยังไม่ลงกล่อง */
   const packInfo = (db, o, lines) => {
-    const packages = db.ship_package.filter(p => p.issue_order_id === o.issue_order_id).sort((a, b) => a.pkg_id - b.pkg_id), weighed = packages.filter(p => p.weight_kg != null);
+    const pl = packLines(db, o), lotNo = id => { const l = get(db, 'lot', 'lot_id', id); return l && l.lot_no !== 'NO-LOT' ? l.lot_no : ''; };
+    const packages = db.ship_package.filter(p => p.issue_order_id === o.issue_order_id).sort((a, b) => a.pkg_id - b.pkg_id).map(p => ({ ...p, lines: pl.filter(l => l.pkg_id === p.pkg_id).map(l => { const pr = get(db, 'product', 'product_id', l.product_id), sn = l.serial_id ? get(db, 'serial', 'serial_id', l.serial_id) : null;
+      return { ...l, sku: pr.sku, product_name: pr.product_name, base_uom: pr.base_uom, lot_no: lotNo(l.lot_id), serial_no: sn ? sn.serial_no : '' }; }) })), weighed = packages.filter(p => p.weight_kg != null);
     const known = lines.filter(l => l.picked_base > 0 && l.product.weight_kg != null && l.product.weight_kg !== '');
+    const byP = new Map(); pickedLots(db, o).forEach(x => { const g = byP.get(x.product_id) || { picked: 0, packed: 0 }; g.picked = r3(g.picked + x.picked); g.packed = r3(g.packed + x.packed); byP.set(x.product_id, g); });
     return { packages, pack_kg: weighed.length ? r3(sum(weighed, p => p.weight_kg)) : null, est_kg: known.length ? r3(sum(known, l => l.picked_base * Number(l.product.weight_kg))) : null, est_all: known.length === lines.filter(l => l.picked_base > 0).length,
+      pack_left: [...byP].map(([pid, g]) => { const pr = get(db, 'product', 'product_id', pid); return { product_id: pid, sku: pr.sku, product_name: pr.product_name, base_uom: pr.base_uom, is_serial: !!pr.is_serial_tracked, picked: g.picked, packed: g.packed, left: r3(g.picked - g.packed),
+        uoms: db.product_uom.filter(u => u.product_id === pid).map(u => ({ uom_code: u.uom_code, qty_per_base: u.qty_per_base })) }; }),
+      pack_serials: db.serial.filter(x => x.issue_order_id === o.issue_order_id && x.status === 'ISSUED' && !pl.some(l => l.serial_id === x.serial_id)).map(x => ({ product_id: x.product_id, serial_no: x.serial_no })),
+      pack_started: pl.length > 0, pack_gap: ['PICKED', 'PICKING'].includes(o.issue_status) && pl.length ? packGap(db, o) : '',
       shipped_name: o.shipped_by ? (get(db, 'app_user', 'user_id', o.shipped_by) || {}).full_name || '' : '' };
   };
   /** นัดรถ: ชื่อผู้จำหน่าย / PO, เวลาจบ, มาช้ากี่นาที, เลยเวลานัดแล้วยังไม่มา (เกิน 15 นาที) */
@@ -1191,6 +1249,7 @@ function createRepo(store) {
     });
     const open = al.some(a => a.alloc_status === 'OPEN'), picked = al.some(a => a.picked_qty_base > 0);
     o.issue_status = open ? (picked ? 'PICKING' : 'ALLOCATED') : (picked ? 'PICKED' : 'OPEN');
+    packSync(db, o);
   }
 
   /* ---------- ข้อมูลหลัก ---------- */
@@ -1284,7 +1343,7 @@ function createRepo(store) {
       const db = read(), { user } = begin(db, ctx), here = inWh(db, ctx), mine = [], boss = [], late = a => toDate(a) < new Date(), days = a => Math.max(0, Math.floor((Date.now() - toDate(a)) / 864e5));
       const issueTo = o => o.order_type === 'TRANSFER' ? 'โอนไป ' + ((get(db, 'warehouse', 'wh_id', o.to_wh_id) || {}).wh_name || '') : customerName(db, o.customer_id) || 'เบิกภายใน';
       const pos = db.purchase_order.filter(p => p.wh_id === ctx.wh_id && ['OPEN', 'PARTIAL'].includes(p.po_status)).sort((a, b) => a.ordered_at.localeCompare(b.ordered_at));
-      const issues = db.issue_order.filter(o => o.wh_id === ctx.wh_id && ['OPEN', 'ALLOCATED', 'PICKING', 'PICKED'].includes(o.issue_status)).sort((a, b) => a.required_at.localeCompare(b.required_at));
+      const issues = db.issue_order.filter(o => o.wh_id === ctx.wh_id && ['OPEN', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED'].includes(o.issue_status)).sort((a, b) => a.required_at.localeCompare(b.required_at));
       const tasks = db.count_task.filter(t => t.wh_id === ctx.wh_id);
       if (can(db, user, 'receive')) db.dock_appointment.filter(a => a.wh_id === ctx.wh_id && a.slot_at.startsWith(today()) && ['BOOKED', 'ARRIVED'].includes(a.status)).sort((a, b) => a.slot_at.localeCompare(b.slot_at)).forEach(a => { const v = apptView(db, a);
         mine.push({ k: 'dock', sec: 'receive', icon: 'truck', title: `${a.status === 'ARRIVED' ? 'รถถึงแล้ว' : v.overdue ? 'รถยังไม่มา' : 'รถเข้า'} ${a.slot_at.slice(11, 16)}${a.dock ? ' · ' + a.dock : ''}`, sub: [v.supplier_name, v.po_no, a.vehicle_no].filter(Boolean).join(' · '), href: '#/dock', late: v.overdue }); });
@@ -1292,7 +1351,7 @@ function createRepo(store) {
         mine.push({ k: 'receive', sec: 'receive', icon: 'inbox', title: 'รับ ' + p.po_no, sub: docLabel(db, p) + (isAdhoc(p) ? '' : ` · ค้าง ${left} รายการ`), href: '#/receive/' + p.po_id, draft: !!draftOf(db, p.po_id, ctx) }); });
       if (can(db, user, 'move')) { const rcv = new Set(db.location.filter(l => l.wh_id === ctx.wh_id && l.is_active && isRcv(l)).map(l => l.location_id)), u = unitsOf(db, db.inventory.filter(i => here(i) && rcv.has(i.location_id))), n = u.pallets.length + u.rows.filter(x => !x.pallet).length;
         if (n) mine.push({ k: 'putaway', sec: 'move', icon: 'rack', title: 'เก็บของจากจุดพัก', sub: `${n} รายการรอเก็บเข้าแร็ค`, href: '#/move' }); }
-      if (can(db, user, 'issue')) issues.forEach(o => { const [verb, icon] = o.issue_status === 'OPEN' ? ['จอง', 'mark'] : o.issue_status === 'PICKED' ? ['ส่งออก', 'truck'] : ['หยิบ', 'hand'];
+      if (can(db, user, 'issue')) issues.forEach(o => { const [verb, icon] = o.issue_status === 'OPEN' ? ['จอง', 'mark'] : ['PICKED', 'PACKED'].includes(o.issue_status) ? ['ส่งออก', 'truck'] : ['หยิบ', 'hand'];
         mine.push({ k: 'issue', sec: 'issue', icon, title: `${verb} ${o.issue_no}`, sub: issueTo(o), href: '#/issue/' + o.issue_order_id, late: late(o.required_at) }); });
       if (can(db, user, 'count')) tasks.filter(t => t.status === 'OPEN').forEach(t => { const v = countView(db, t);
         mine.push({ k: 'count', sec: 'count', icon: 'count', title: 'นับช่อง ' + v.location.loc_code, sub: `นับแล้ว ${v.done}/${v.lines.length} รายการ`, href: '#/count/' + t.task_id }); });
@@ -1448,24 +1507,84 @@ function createRepo(store) {
         db.attachment = db.attachment.filter(x => x.att_id !== a.att_id); return { file_key: a.file_key };
       });
     },
-    /** แพ็ค: เพิ่มกล่องทีละใบ (น้ำหนักที่ชั่งได้) ระหว่างหยิบหรือหยิบครบแล้ว ยังไม่ส่งออก */
+    /** แพ็ค: เปิดกล่องใหม่ (กำลังใส่ของ) ระหว่างหยิบหรือหยิบครบแล้ว ยังไม่ส่งออก; มีกล่องเปล่าที่ยังไม่ปิดอยู่แล้วใช้กล่องนั้น */
     async addPackage(d, ctx, key) {
       return tx(key, db => {
         const { user } = begin(db, ctx, 'issue'), o = issueOf(db, d.issue_order_id, ctx);
-        if (!['PICKING', 'PICKED'].includes(o.issue_status)) fail('ISSUE_STATUS', o.issue_status === 'SHIPPED' ? `${o.issue_no} ส่งออกแล้ว` : `${o.issue_no} ยังไม่ได้หยิบ`);
-        const kg = d.weight_kg === '' || d.weight_kg == null ? null : Number(d.weight_kg); if (kg !== null && !(kg > 0 && kg < 100000)) fail('BAD_VALUE', 'น้ำหนักต้องมากกว่า 0');
-        const note = String(d.note || '').trim(); if (note.length > 100) fail('TOO_LONG', 'หมายเหตุยาวเกิน 100 ตัว');
-        const mine = db.ship_package.filter(p => p.issue_order_id === o.issue_order_id), n = mine.reduce((m, p) => Math.max(m, Number(String(p.pkg_no).split('-P').pop()) || 0), 0) + 1;
-        const p = { pkg_id: nextId(db, 'ship_package', 'pkg_id'), issue_order_id: o.issue_order_id, pkg_no: `${o.issue_no.slice(0, 34)}-P${n}`, weight_kg: kg === null ? null : r3(kg), note: note || null, created_at: now(), created_by: user.user_id };
+        if (!['PICKING', 'PICKED', 'PACKED'].includes(o.issue_status)) fail('ISSUE_STATUS', o.issue_status === 'SHIPPED' ? `${o.issue_no} ส่งออกแล้ว` : `${o.issue_no} ยังไม่ได้หยิบ`);
+        const kg = kgOf(d.weight_kg), note = noteOf(d.note);
+        const mine = db.ship_package.filter(p => p.issue_order_id === o.issue_order_id), empty = mine.find(p => p.status === 'OPEN' && !db.ship_package_line.some(l => l.pkg_id === p.pkg_id));
+        if (empty) return { pkg_id: empty.pkg_id, pkg_no: empty.pkg_no, count: mine.length };
+        const n = mine.reduce((m, p) => Math.max(m, Number(String(p.pkg_no).split('-P').pop()) || 0), 0) + 1;
+        const p = { pkg_id: nextId(db, 'ship_package', 'pkg_id'), issue_order_id: o.issue_order_id, pkg_no: `${o.issue_no.slice(0, 34)}-P${n}`, weight_kg: kg, note, created_at: now(), created_by: user.user_id, status: 'OPEN', closed_at: null, closed_by: null };
         if (db.ship_package.some(x => eq(x.pkg_no, p.pkg_no))) fail('DUPLICATE', `${p.pkg_no} มีอยู่แล้ว`);
         db.ship_package.push(p); return { pkg_id: p.pkg_id, pkg_no: p.pkg_no, count: mine.length + 1 };
       });
     },
+    /** ลบกล่องได้เฉพาะกล่องเปล่า (มีของต้องเอาออกก่อน) ก่อนส่งออก */
     async removePackage(pkg_id, ctx, key) {
       return tx(key, db => {
         begin(db, ctx, 'issue'); const p = need(db, 'ship_package', 'pkg_id', Number(pkg_id), 'กล่อง'), o = issueOf(db, p.issue_order_id, ctx);
         if (o.issue_status === 'SHIPPED') fail('ISSUE_STATUS', `${o.issue_no} ส่งออกแล้ว ลบกล่องไม่ได้`);
-        db.ship_package = db.ship_package.filter(x => x.pkg_id !== p.pkg_id); return {};
+        if (db.ship_package_line.some(l => l.pkg_id === p.pkg_id)) fail('NOT_EMPTY', `${p.pkg_no} ยังมีของอยู่ เอาของออกก่อน`);
+        db.ship_package = db.ship_package.filter(x => x.pkg_id !== p.pkg_id); packSync(db, o); return {};
+      });
+    },
+    /** แพ็ค: ยิงของลงกล่องที่ยังไม่ปิด ไม่เกินที่หยิบ; lot ตามลำดับที่หยิบ; ของมี S/N ต้องยิง S/N และอยู่ได้กล่องเดียว */
+    async packItem(d, ctx, key) {
+      return tx(key, db => {
+        const { user } = begin(db, ctx, 'issue'), { b, o } = boxOf(db, d.pkg_id, ctx, true), p = need(db, 'product', 'product_id', Number(d.product_id), 'สินค้า');
+        const lots = pickedLots(db, o).filter(x => x.product_id === p.product_id); if (!lots.some(x => x.picked > 0)) fail('NOT_IN_ORDER', `${p.sku} ไม่ได้หยิบมาในใบ ${o.issue_no}`);
+        let q = 1;
+        if (p.is_serial_tracked) {
+          const sn = String(d.serial_no || '').trim(); if (!sn) fail('NEED_SN', `${p.sku} ต้องยิง S/N`);
+          const s = db.serial.find(x => x.product_id === p.product_id && eq(x.serial_no, sn));
+          if (!s || s.issue_order_id !== o.issue_order_id || s.status !== 'ISSUED') fail('NOT_IN_ORDER', `S/N ${sn} ไม่ได้หยิบมาในใบ ${o.issue_no}`);
+          const had = db.ship_package_line.find(l => l.serial_id === s.serial_id); if (had) fail('DUP_SERIAL', `S/N ${s.serial_no} อยู่ในกล่อง ${get(db, 'ship_package', 'pkg_id', had.pkg_id).pkg_no} แล้ว`);
+          packPut(db, b, o, user, p.product_id, serialLot(db, o, s), 1, s.serial_id);
+        } else {
+          q = qtyOf(d.qty_base); if (!(q > 0)) fail('BAD_QTY', 'จำนวนต้องมากกว่า 0');
+          const left = sum(lots, x => x.picked - x.packed); if (q > left) fail('OVER_PICKED', left > 0 ? `${p.sku} เกินที่หยิบ ลงกล่องได้อีก ${fmt(left)} ${p.base_uom}` : `${p.sku} ลงกล่องครบแล้ว`);
+          let rest = q; lots.forEach(x => { const n = r3(Math.min(rest, x.picked - x.packed)); if (n > 0) { packPut(db, b, o, user, p.product_id, x.lot_id, n); rest = r3(rest - n); } });
+        }
+        packSync(db, o);
+        return { pkg_no: b.pkg_no, sku: p.sku, qty: q, left: sum(pickedLots(db, o).filter(x => x.product_id === p.product_id), x => x.picked - x.packed), issue_status: o.issue_status };
+      });
+    },
+    /** หัวหน้า: ใส่ของที่หยิบแล้วแต่ยังไม่ลงกล่องทั้งหมดลงกล่องนี้ (S/N ที่หยิบมาด้วย) ใช้กับของเยอะที่ไม่มีบาร์โค้ดลัง */
+    async packFill(pkg_id, ctx, key) {
+      return tx(key, db => {
+        const { user } = begin(db, ctx, 'pack_all'), { b, o } = boxOf(db, pkg_id, ctx, true), pl = packLines(db, o); let n = 0;
+        db.serial.filter(s => s.issue_order_id === o.issue_order_id && s.status === 'ISSUED' && !pl.some(l => l.serial_id === s.serial_id)).forEach(s => { packPut(db, b, o, user, s.product_id, serialLot(db, o, s), 1, s.serial_id); n++; });
+        pickedLots(db, o).forEach(x => { const q = r3(x.picked - x.packed); if (q > 0 && !get(db, 'product', 'product_id', x.product_id).is_serial_tracked) { packPut(db, b, o, user, x.product_id, x.lot_id, q); n = r3(n + q); } });
+        if (!n) fail('NOTHING', 'ไม่มีของเหลือให้ลงกล่อง');
+        packSync(db, o); return { pkg_no: b.pkg_no, qty: n, issue_status: o.issue_status };
+      });
+    },
+    /** เอาของออกจากกล่องที่ยังไม่ปิด ทั้งแถว หรือบางส่วน (qty_base) */
+    async packRemove(d, ctx, key) {
+      return tx(key, db => {
+        begin(db, ctx, 'issue'); const l = need(db, 'ship_package_line', 'pl_id', Number(d.pl_id), 'ของในกล่อง'), { o } = boxOf(db, l.pkg_id, ctx, true);
+        const q = d.qty_base == null || d.qty_base === '' ? l.qty_base : qtyOf(d.qty_base); if (!(q > 0) || q > l.qty_base) fail('BAD_QTY', `เอาออกได้ไม่เกิน ${fmt(l.qty_base)}`);
+        if (q === l.qty_base) db.ship_package_line = db.ship_package_line.filter(x => x.pl_id !== l.pl_id); else l.qty_base = r3(l.qty_base - q);
+        packSync(db, o); return { issue_status: o.issue_status };
+      });
+    },
+    /** ปิดกล่อง (ต้องมีของ) ใส่น้ำหนักที่ชั่งและหมายเหตุ; ของลงครบและปิดทุกกล่องแล้วใบเป็น PACKED เอง */
+    async closePackage(d, ctx, key) {
+      return tx(key, db => {
+        const { user } = begin(db, ctx, 'issue'), { b, o } = boxOf(db, d.pkg_id, ctx, true);
+        if (!db.ship_package_line.some(l => l.pkg_id === b.pkg_id)) fail('EMPTY_BOX', `${b.pkg_no} ยังไม่มีของ`);
+        const kg = kgOf(d.weight_kg), note = d.note === undefined ? b.note : noteOf(d.note);
+        Object.assign(b, { status: 'CLOSED', closed_at: now(), closed_by: user.user_id, weight_kg: kg === null ? b.weight_kg : kg, note });
+        packSync(db, o); return { pkg_no: b.pkg_no, issue_status: o.issue_status, gap: o.issue_status === 'PACKED' ? '' : packGap(db, o) };
+      });
+    },
+    /** หัวหน้า: เปิดกล่องที่ปิดแล้วเพื่อแก้ของในกล่อง (ก่อนส่งออก) ใบกลับเป็น PICKED */
+    async reopenPackage(pkg_id, ctx, key) {
+      return tx(key, db => {
+        begin(db, ctx, 'pack_all'); const { b, o } = boxOf(db, pkg_id, ctx, false); if (b.status === 'OPEN') fail('BOX_OPEN', `${b.pkg_no} ยังไม่ได้ปิด`);
+        Object.assign(b, { status: 'OPEN', closed_at: null, closed_by: null }); packSync(db, o); return { pkg_no: b.pkg_no, issue_status: o.issue_status };
       });
     },
     /** อ่านแท็กขณะเบิกใบที่เปิดอยู่: ยังไม่จองไม่ตีความแท็ก ยิงได้เฉพาะกล่องที่จองค้างในใบนี้ */
@@ -1762,7 +1881,7 @@ function createRepo(store) {
     async allocate(d, ctx, key) {
       return tx(key, db => {
         begin(db, ctx, 'issue'); const o = issueOf(db, d.issue_order_id, ctx);
-        if (!['OPEN', 'ALLOCATED', 'PICKING', 'PICKED'].includes(o.issue_status)) fail('ISSUE_STATUS', `${o.issue_no} จองไม่ได้แล้ว`);
+        if (!['OPEN', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED'].includes(o.issue_status)) fail('ISSUE_STATUS', `${o.issue_no} จองไม่ได้แล้ว`);
         const here = inWh(db, ctx), inv = invWriter(db, d.versions), res = [];
         if (d.manual) {   // เลือก lot/ช่องเอง (ลูกค้าขอ lot เฉพาะ)
           const l = issueLines(db, o, ctx).find(x => x.line_no === d.manual.line_no) || fail('NOT_FOUND', 'ไม่พบรายการ'), f = fifoRows(db, l.product_id, here).find(x => x.stock_id === d.manual.stock_id) || fail('NOT_FOUND', 'แถวนี้จองไม่ได้ (หมดอายุ/กักกัน/กำลังนับ/ไม่มีของพร้อมใช้)');
@@ -1807,9 +1926,12 @@ function createRepo(store) {
     async ship(d, ctx, key) {
       return tx(key, db => {
         const { user } = begin(db, ctx, 'issue'), o = issueOf(db, d.issue_order_id, ctx);
-        if (o.issue_status !== 'PICKED') fail('ISSUE_STATUS', `${o.issue_no} ยังหยิบไม่เสร็จ`);
-        const lines = issueLines(db, o, ctx), out = { issue_no: o.issue_no };
-        if (o.order_type === 'SALES' && Number(setting(db, 'require_pack', ctx.wh_id)) && !db.ship_package.some(p => p.issue_order_id === o.issue_order_id)) fail('NEED_PACK', `${o.issue_no} ต้องแพ็คก่อนส่ง (เพิ่มกล่องอย่างน้อย 1 กล่อง)`);
+        if (!['PICKED', 'PACKED'].includes(o.issue_status)) fail('ISSUE_STATUS', `${o.issue_no} ยังหยิบไม่เสร็จ`);
+        const lines = issueLines(db, o, ctx), out = { issue_no: o.issue_no }, pl = packLines(db, o);
+        /* เริ่มแพ็คแล้วต้องแพ็คให้ครบ; ใบขายของคลังที่ตั้งให้ต้องแพ็ค ต้องแพ็คครบ (กล่องเดิมก่อนมีรายการของที่ปิดแล้วยังส่งได้) */
+        if (pl.length && o.issue_status !== 'PACKED') fail('NEED_PACK', `${o.issue_no} แพ็คยังไม่ครบ: ${packGap(db, o)}`);
+        if (!pl.length && o.order_type === 'SALES' && Number(setting(db, 'require_pack', ctx.wh_id)) && !db.ship_package.some(p => p.issue_order_id === o.issue_order_id && p.status === 'CLOSED')) fail('NEED_PACK', `${o.issue_no} ต้องแพ็คก่อนส่ง (ยิงของลงกล่องให้ครบแล้วปิดกล่อง)`);
+        db.ship_package = db.ship_package.filter(p => p.issue_order_id !== o.issue_order_id || p.status === 'CLOSED' || pl.some(l => l.pkg_id === p.pkg_id));   // กล่องเปล่าที่ยังไม่ปิดไม่ต้องส่ง
         const txt = (k, l, max) => { const v = String(d[k] == null ? '' : d[k]).trim(); if (v.length > max) fail('TOO_LONG', `${l} ยาวเกิน ${max} ตัว`); return v || null; };
         Object.assign(o, { carrier: txt('carrier', 'ขนส่ง', 50), tracking_no: txt('tracking_no', 'เลขพัสดุ', 50), vehicle_no: txt('vehicle_no', 'ทะเบียนรถ', 20), driver_name: txt('driver_name', 'คนขับ', 100), shipped_at: now(), shipped_by: user.user_id });
         o.issue_status = 'SHIPPED';
@@ -2339,6 +2461,15 @@ function createRepo(store) {
           .sort((a, b) => b.at.localeCompare(a.at));
         return { kpi: [['ใบ', rows.length], ['กล่อง', sum(rows, x => x.pkg || 0)], ['ไม่มีเลขพัสดุ', rows.filter(x => !x.track).length]], cols: [c('at', 'วันเวลา'), c('no', 'ใบงาน'), c('cus', 'ส่งให้'), c('pkg', 'กล่อง', 1), c('kg', 'กก.', 1), c('carrier', 'ขนส่ง'), c('track', 'เลขพัสดุ'), c('car', 'ทะเบียนรถ'), c('driver', 'คนขับ'), c('by', 'ผู้ส่ง')], rows };
       }
+      if (name === 'packed') {   // ของในกล่อง: ค้น S/N / lot / SKU ว่าอยู่กล่องไหน ส่งให้ใคร เมื่อไร ใครแพ็ค
+        const rows = [], who = id => (get(db, 'app_user', 'user_id', id) || {}).full_name || '';
+        db.issue_order.filter(o => o.wh_id === ctx.wh_id && !['CANCELLED'].includes(o.issue_status)).forEach(o => { const cus = o.order_type === 'TRANSFER' ? 'โอนไป ' + ((get(db, 'warehouse', 'wh_id', o.to_wh_id) || {}).wh_name || '') : customerName(db, o.customer_id) || 'เบิกภายใน';
+          packLines(db, o).forEach(l => { const at = o.shipped_at || l.packed_at; if (p.from && at < p.from) return; const pr = get(db, 'product', 'product_id', l.product_id), lot = get(db, 'lot', 'lot_id', l.lot_id), sn = l.serial_id ? get(db, 'serial', 'serial_id', l.serial_id) : null;
+            rows.push({ at, no: o.issue_no, cus, st: ISSUE_NAME[o.issue_status], box: (get(db, 'ship_package', 'pkg_id', l.pkg_id) || {}).pkg_no || '', sku: pr.sku, name: pr.product_name, lot: lot ? lotNo(lot) : '', sn: sn ? sn.serial_no : '', qty: l.qty_base, uom: pr.base_uom, by: who(l.packed_by) }); }); });
+        rows.sort((a, b) => b.at.localeCompare(a.at) || a.box.localeCompare(b.box) || a.sku.localeCompare(b.sku));
+        return { kpi: [['ใบ', new Set(rows.map(x => x.no)).size], ['กล่อง', new Set(rows.map(x => x.box)).size], ['ชิ้น (หน่วยฐาน)', r3(sum(rows, x => x.qty))]],
+          cols: [c('at', 'วันเวลา'), c('no', 'ใบงาน'), c('cus', 'ส่งให้'), c('st', 'สถานะ'), c('box', 'กล่อง'), c('sku', 'SKU'), c('name', 'สินค้า'), c('lot', 'Lot'), c('sn', 'S/N'), c('qty', 'จำนวน', 1), c('uom', 'หน่วย'), c('by', 'ผู้แพ็ค')], rows };
+      }
       if (name === 'whs') {   // เทียบทุกคลังที่ตัวเองทำงานได้ในตารางเดียว (ผู้จัดการหลายสาขา)
         const since = dt(new Date(Date.now() - 30 * 864e5)), cost = id => Number(get(db, 'product', 'product_id', id).unit_cost) || 0;
         const rows = db.warehouse.filter(w => whsOf(db, me).includes(w.wh_id)).map(w => {
@@ -2584,7 +2715,7 @@ function createRepo(store) {
   }
   return api;
 }
-const TXN_NAME = { RECEIVE: 'รับเข้า', PICK: 'หยิบออก', MOVE: 'ย้าย', SPLIT: 'แบ่งพาเลท', RETURN: 'รับคืน', ADJUST: 'ปรับยอด' }, ISSUE_NAME = { OPEN: 'รอจอง', ALLOCATED: 'จองแล้ว', PICKING: 'กำลังหยิบ', PICKED: 'พร้อมส่ง', SHIPPED: 'ส่งแล้ว', CANCELLED: 'ยกเลิก' };
+const TXN_NAME = { RECEIVE: 'รับเข้า', PICK: 'หยิบออก', MOVE: 'ย้าย', SPLIT: 'แบ่งพาเลท', RETURN: 'รับคืน', ADJUST: 'ปรับยอด' }, ISSUE_NAME = { OPEN: 'รอจอง', ALLOCATED: 'จองแล้ว', PICKING: 'กำลังหยิบ', PICKED: 'พร้อมส่ง', PACKED: 'แพ็คแล้ว', SHIPPED: 'ส่งแล้ว', CANCELLED: 'ยกเลิก' };
 const REASONS = { COUNT: ['นับสต็อก', 'count'], DAMAGE: ['เสียหาย', 'broken'], LOST: ['สูญหาย', 'lost'], OTHER: ['อื่นๆ', 'dots'] };
 /** เหตุผลที่คลังตั้งเอง เก็บใน ledger เป็น "C:ข้อความ" ลบออกจากรายการแล้วประวัติยังอ่านได้ */
 const reasonList = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
@@ -3389,7 +3520,7 @@ async function receiveScreen([id]) {
 /* =====================================================================
    12) หน้าจอ: เบิก/ขาย
    ===================================================================== */
-const ISSUE_ST = { OPEN: ['รอจอง', ''], ALLOCATED: ['จองแล้ว', 'c'], PICKING: ['กำลังหยิบ', 'warn'], PICKED: ['พร้อมส่ง', 'ok'], SHIPPED: ['ส่งแล้ว', 'ok'], CANCELLED: ['ยกเลิก', 'bad'] };
+const ISSUE_ST = { OPEN: ['รอจอง', ''], ALLOCATED: ['จองแล้ว', 'c'], PICKING: ['กำลังหยิบ', 'warn'], PICKED: ['พร้อมส่ง', 'ok'], PACKED: ['แพ็คแล้ว', 'ok'], SHIPPED: ['ส่งแล้ว', 'ok'], CANCELLED: ['ยกเลิก', 'bad'] };
 const stPill = s => `<span class="pill ${ISSUE_ST[s][1]}">${ISSUE_ST[s][0]}</span>`;
 async function issueExtra() {
   const list = await Repo.listIssue(App.ctx), wave = list.filter(o => ['ALLOCATED', 'PICKING'].includes(o.issue_status));
@@ -3419,10 +3550,10 @@ async function issueScreen([id, mode]) {
   const detail = () => {
     const { order: o, lines } = S.d, st = o.issue_status, short = lines.some(l => l.short_base > 0), more = short && lines.some(l => l.short_base > 0 && l.available_base > 0), b = [];
     if (st === 'OPEN') b.push(btn('reserve', 'mark', 'จอง'));
-    else { if (more && st !== 'SHIPPED') b.push(btn('reserve', 'mark', 'จองเพิ่ม', { main: false })); if (st === 'ALLOCATED' || st === 'PICKING') b.push(btn('pick', 'hand', 'หยิบ')); if (st === 'PICKED') { b.push(btn('verify', 'scan', 'ตรวจก่อนส่ง', { main: false })); b.push(btn('pack', 'box', S.d.packages.length ? `แพ็ค (${S.d.packages.length} กล่อง)` : 'แพ็ค', { main: false })); b.push(btn('ship', 'truck', 'ส่งออก')); } }
+    else { if (more && st !== 'SHIPPED') b.push(btn('reserve', 'mark', 'จองเพิ่ม', { main: false })); if (st === 'ALLOCATED' || st === 'PICKING') b.push(btn('pick', 'hand', 'หยิบ')); if (st === 'PICKED' || st === 'PACKED') { const n = S.d.packages.length; if (!S.d.pack_started) b.push(btn('verify', 'scan', 'ตรวจก่อนส่ง', { main: false })); b.push(btn('pack', 'box', st === 'PACKED' ? `แพ็คแล้ว (${n} กล่อง)` : n ? `แพ็ค (${n} กล่อง)` : 'แพ็ค', { main: false })); b.push(btn('ship', 'truck', 'ส่งออก')); } }
     const shipped = st === 'SHIPPED' && o.shipped_at ? `<div class="card">${kv([['ส่งออก', `${when(o.shipped_at)} · ${esc(S.d.shipped_name)}`], o.carrier && ['ขนส่ง', esc(o.carrier)], o.tracking_no && ['เลขพัสดุ', `<span class="mono">${esc(o.tracking_no)}</span>`], o.vehicle_no && ['ทะเบียนรถ', `<span class="mono">${esc(o.vehicle_no)}</span>`], o.driver_name && ['คนขับ', esc(o.driver_name)], S.d.packages.length && ['กล่อง', `${S.d.packages.length} กล่อง${S.d.pack_kg != null ? ` · ${fmt(S.d.pack_kg)} กก.` : ''}`]])}</div>` : '';
     return `${top_(o.issue_no, o.customer_name || 'เบิกภายใน', 'back1')}${st === 'ALLOCATED' || st === 'PICKING' ? methodSeg('issue', false, oid) : ''}<div class="pills" style="margin:0">${stPill(st)}${type(o.order_type)}<span class="pill ${o.overdue ? 'bad' : ''}">${ic('clock')}${when(o.required_at)}</span></div>
-      ${shipped}${short && st !== 'OPEN' && st !== 'SHIPPED' ? `<div class="notice bad">${ic('alert')}<span>ของไม่ครบ: ${lines.filter(l => l.short_base > 0).map(l => `${esc(l.product.sku)} ขาด ${fmt(l.short_base)} ${esc(l.product.base_uom)}`).join(', ')}</span></div>` : ''}
+      ${shipped}${S.d.pack_gap ? `<div class="notice">${ic('box')}<span>แพ็คยังไม่ครบ: ${esc(S.d.pack_gap)}</span></div>` : ''}${short && st !== 'OPEN' && st !== 'SHIPPED' ? `<div class="notice bad">${ic('alert')}<span>ของไม่ครบ: ${lines.filter(l => l.short_base > 0).map(l => `${esc(l.product.sku)} ขาด ${fmt(l.short_base)} ${esc(l.product.base_uom)}`).join(', ')}</span></div>` : ''}
       <div class="cards">${lines.map(l => `<div class="card"><div class="row"><div class="grow">${prod(l.product)}</div><div style="text-align:right"><div class="mid">${fmt(l.required_qty)}</div><div class="unit">${esc(l.uom_code)}</div></div></div><div class="pills">${l.uom_code !== l.product.base_uom ? `<span class="pill">= ${fmt(l.required_base)} ${esc(l.product.base_uom)}</span>` : ''}${l.open_base ? `<span class="pill c">${ic('mark')}จอง ${fmt(l.open_base)}</span>` : ''}${l.picked_base ? `<span class="pill ok">${ic('check')}หยิบ ${fmt(l.picked_base)}</span>` : ''}${st === 'OPEN' ? `<span class="pill ${l.available_base < l.required_base ? 'bad' : 'ok'}">พร้อมใช้ ${fmt(l.available_base)}</span>` : l.short_base ? `<span class="pill bad">ขาด ${fmt(l.short_base)}</span>` : ''}</div>${l.short_base > 0 && l.available_base > 0 && !['SHIPPED', 'CANCELLED'].includes(st) ? `<button class="btn thin" data-act="lot" data-n="${l.line_no}">${ic('tag')}เลือก Lot / ช่องเอง</button>` : ''}</div>`).join('')}</div>${attBtn('ISSUE', oid, o.att_count)}${(st === 'ALLOCATED' || st === 'PICKING') && App.can('release') ? `<button class="btn thin red" data-act="release">${ic('x')}ยกเลิกจอง</button>` : ''}${b.length ? act(...b) : ''}`;
   };
   S.html = () => split(listHtml(), oid ? detail() : empty('outbox', 'เลือกใบงาน'), !!oid);
@@ -3446,9 +3577,10 @@ async function issueScreen([id, mode]) {
     },
     async ship() {
       const { order: o, lines, packages: ps, pack_kg } = S.d, short = lines.some(l => l.short_base > 0), last = JSON.parse(localStorage.getItem('wmslite_ship_last') || '{}');
-      if (o.order_type === 'SALES' && Number(App.settings.require_pack) && !ps.length) { Feedback.bad('คลังนี้ต้องแพ็คก่อนส่ง'); return App.go(`#/issue/${oid}/pack`); }
+      if (S.d.pack_started && o.issue_status !== 'PACKED') { Feedback.bad(`แพ็คยังไม่ครบ: ${S.d.pack_gap}`); return App.go(`#/issue/${oid}/pack`); }
+      if (o.order_type === 'SALES' && Number(App.settings.require_pack) && !S.d.pack_started && !ps.some(p => p.status === 'CLOSED')) { Feedback.bad('คลังนี้ต้องแพ็คก่อนส่ง'); return App.go(`#/issue/${oid}/pack`); }
       const f = (n, l, max, v, x = '') => `<label class="fld"><span>${l} <span class="mute">(ไม่บังคับ)</span></span><input name="${n}" maxlength="${max}" value="${esc(v || '')}" autocomplete="off" ${x}></label>`;
-      const sum_ = `<div class="card">${kv([['ใบงาน', `<span class="mono">${esc(o.issue_no)}</span>`], ['ส่งให้', esc(o.customer_name || 'เบิกภายใน')], ...lines.map(l => [esc(l.product.sku), `<span class="mid">${fmt(l.picked_base)}</span> / ${fmt(l.required_base)} ${esc(l.product.base_uom)}`]), ps.length && ['กล่อง', `${ps.length} กล่อง${pack_kg != null ? ` · ${fmt(pack_kg)} กก.` : ''}`]])}</div>${o.order_type === 'TRANSFER' ? `<div class="notice">${ic('move')}ระบบสร้างใบรับโอนในคลังปลายทางให้</div>` : ''}
+      const sum_ = `<div class="card">${kv([['ใบงาน', `<span class="mono">${esc(o.issue_no)}</span>`], ['ส่งให้', esc(o.customer_name || 'เบิกภายใน')], ...lines.map(l => [esc(l.product.sku), `<span class="mid">${fmt(l.picked_base)}</span> / ${fmt(l.required_base)} ${esc(l.product.base_uom)}`]), ps.some(p => p.status === 'CLOSED') && ['กล่อง', `${ps.filter(p => p.status === 'CLOSED').length} กล่อง${pack_kg != null ? ` · ${fmt(pack_kg)} กก.` : ''}`]])}</div>${o.order_type === 'TRANSFER' ? `<div class="notice">${ic('move')}ระบบสร้างใบรับโอนในคลังปลายทางให้</div>` : ''}
         ${f('carrier', 'ขนส่ง', 50, last.carrier, 'placeholder="เช่น Kerry, Flash, รถบริษัท"')}${f('tracking_no', 'เลขพัสดุ (ยิงบาร์โค้ดได้)', 50, '', 'autocapitalize="characters" spellcheck="false"')}<div class="btns two">${f('vehicle_no', 'ทะเบียนรถ', 20, last.vehicle_no)}${f('driver_name', 'คนขับ', 100, last.driver_name)}</div><div class="notice">${ic('alert')}ยืนยันแล้วแก้ไม่ได้</div>`;
       const val = () => Object.fromEntries(['carrier', 'tracking_no', 'vehicle_no', 'driver_name'].map(n => [n, sheetEl.querySelector(`[name=${n}]`).value.trim()]));
       let info = {}; const done = h => () => { info = val(); Sheet.close(h); };
@@ -3463,20 +3595,80 @@ async function issueScreen([id, mode]) {
 }
 
 /** แพ็ค (#/issue/<id>/pack): เพิ่มกล่องทีละใบพร้อมน้ำหนักที่ชั่ง เทียบน้ำหนักตามระบบ แล้วส่งออกป้ายกล่อง 1/N */
+/** แพ็ค: ยิงของลงกล่องที่กำลังใส่ → ปิดกล่อง (ชั่ง) → กล่องถัดไปเปิดเอง; ลงครบ + ปิดทุกกล่อง = แพ็คแล้ว (PACKED) */
 async function packScreen(oid) {
   const S = { parent: '#/issue/' + oid }; S.reload = async () => { S.d = await Repo.getIssue(oid, App.ctx); }; await S.reload();
+  const live = () => ['PICKING', 'PICKED', 'PACKED'].includes(S.d.order.issue_status), left = () => sum(S.d.pack_left, x => x.left);
+  const cur = () => { const o = S.d.packages.filter(p => p.status === 'OPEN'); return o.find(p => p.lines.length) || o[0] || null; };
+  const openNext = async () => { if (live() && App.can('issue') && left() > 0 && !cur()) { await Repo.addPackage({ issue_order_id: oid }, App.ctx, newKey('PKG')); await S.reload(); } };
+  await openNext();
+  const short = n => String(n).split('-').pop();
+  const lineRow = (l, open) => `<div class="row"><div class="grow"><b class="mono cut">${esc(l.sku)}</b><div class="mute small cut">${esc(l.product_name)}${l.lot_no ? ' · Lot ' + esc(l.lot_no) : ''}${l.serial_no ? ' · S/N ' + esc(l.serial_no) : ''}</div></div><b class="mid num">${fmt(l.qty_base)}</b><span class="unit">${esc(l.base_uom)}</span>${open ? `<button class="ico" data-act="out" data-id="${l.pl_id}" aria-label="เอา ${esc(l.sku)} ออกจากกล่อง">${ic('x')}</button>` : ''}</div>`;
+  const boxCard = (p, i, n) => {
+    const open = p.status === 'OPEN', q = sum(p.lines, l => l.qty_base), tools = live() && open && !p.lines.length ? `<button class="ico" data-act="del" data-id="${p.pkg_id}" aria-label="ลบ ${esc(p.pkg_no)}">${ic('x')}</button>` : '';
+    const reopen = live() && !open && App.can('pack_all') ? `<button class="btn thin" data-act="reopen" data-id="${p.pkg_id}">${ic('box')}เปิดกล่องเพื่อแก้</button>` : '';
+    const body = p.lines.map(l => lineRow(l, open && live())).join('');
+    return `<div class="card ${open ? 'on' : ''}"><div class="row"><span class="wk">${ic('box')}</span><div class="grow"><b class="mono cut">${esc(p.pkg_no)}</b><div class="mute small">กล่อง ${i + 1}/${n} · ${open ? 'กำลังใส่ของ' : 'ปิดแล้ว'} · ${fmt(q)} ชิ้น${p.note ? ' · ' + esc(p.note) : ''}</div></div><b class="mid num">${p.weight_kg == null ? '' : fmt(p.weight_kg) + ' กก.'}</b>${tools}</div>
+      ${!p.lines.length ? (open ? `<div class="mute small">ยังว่าง ยิงของลงกล่องนี้</div>` : '') : open ? body : `<details><summary class="mute small">ดูของในกล่อง (${p.lines.length} รายการ)</summary>${body}</details>`}${reopen}</div>`;
+  };
+  const leftCard = () => S.d.pack_left.length ? `<div class="card">${kv(S.d.pack_left.map(x => [esc(x.sku), `<span class="mid">${fmt(x.packed)}</span> / ${fmt(x.picked)} ${esc(x.base_uom)} ${x.left ? `<span class="pill warn">เหลือ ${fmt(x.left)}${x.is_serial ? ' · ยิง S/N' : ''}</span>` : `<span class="pill ok">${ic('check')}ครบ</span>`}`]))}</div>` : empty('box', 'ยังไม่มีของที่หยิบ');
   S.html = () => {
-    const { order: o, packages: ps, pack_kg, est_kg, est_all } = S.d, done = o.issue_status === 'SHIPPED', diff = pack_kg != null && est_kg ? (pack_kg - est_kg) / est_kg : null;
-    return `<div class="pane">${top_('แพ็ค ' + o.issue_no, o.customer_name || 'เบิกภายใน', 'back1')}<div class="card">${kv([['กล่อง', `<span class="big">${ps.length}</span>`], ['ชั่งได้รวม', pack_kg == null ? '-' : `<span class="mid">${fmt(pack_kg)}</span> กก.`], est_kg != null && ['ตามระบบ', `${est_all ? '' : 'อย่างน้อย '}${fmt(est_kg)} กก.`]])}</div>
-      ${diff == null || !est_all || Math.abs(diff) <= 0.1 ? '' : diff > 0 ? `<div class="notice bad">${ic('alert')}<span>หนักกว่าระบบ ${fmt(Math.round(diff * 100))}% ตรวจว่ามีของเกินหรือของผิดในกล่อง</span></div>` : `<div class="notice">${ic('alert')}<span>ยังเบากว่าระบบ ${fmt(r3(est_kg - pack_kg))} กก. ถ้าแพ็คครบแล้วให้ตรวจว่าของขาดไหม</span></div>`}
-      <div class="cards">${ps.map((p, i) => `<div class="card"><div class="row"><span class="wk">${ic('box')}</span><div class="grow"><b class="mono cut">${esc(p.pkg_no)}</b><div class="mute small">กล่อง ${i + 1}/${ps.length}${p.note ? ' · ' + esc(p.note) : ''}</div></div><b class="mid num">${p.weight_kg == null ? '' : fmt(p.weight_kg) + ' กก.'}</b>${done ? '' : `<button class="ico" data-act="del" data-id="${p.pkg_id}" aria-label="ลบ ${esc(p.pkg_no)}">${ic('x')}</button>`}</div></div>`).join('') || empty('box', 'ยังไม่มีกล่อง')}</div>
-      ${done ? '' : `<label class="fld"><span>น้ำหนักกล่องถัดไป (กก.)</span><input id="kg" inputmode="decimal" autocomplete="off"></label><label class="fld"><span>หมายเหตุ</span><input id="pn" maxlength="100" autocomplete="off" placeholder="เช่น แตกง่าย"></label>`}
-      ${act(...[!done && btn('add', 'plus', 'เพิ่มกล่อง'), ps.length && btn('lbl', 'printer', 'ป้ายกล่อง', { main: false })].filter(Boolean))}</div>`;
+    const { order: o, packages: ps, pack_kg, est_kg, est_all } = S.d, c = cur(), packed = o.issue_status === 'PACKED', diff = pack_kg != null && est_kg ? (pack_kg - est_kg) / est_kg : null, b = [];
+    if (live() && c && !packed) b.push(btn('close', 'check', `ปิดกล่อง ${short(c.pkg_no)}`, { dis: !c.lines.length }));
+    if (live() && !c && left() > 0) b.push(btn('add', 'plus', 'เปิดกล่องใหม่'));
+    if (packed) b.push(btn('ship', 'truck', 'ไปส่งออก'));
+    if (live() && c && left() > 0 && App.can('pack_all')) b.push(btn('fill', 'box', 'ใส่ที่เหลือทั้งหมด', { main: false }));
+    if (ps.some(p => p.status === 'CLOSED')) b.push(btn('lbl', 'printer', 'ป้ายกล่อง', { main: false }));
+    if (S.d.pack_started) b.push(btn('list', 'download', 'ใบแนบกล่อง', { main: false }));
+    return `<div class="pane">${top_('แพ็ค ' + o.issue_no, o.customer_name || 'เบิกภายใน', 'back1')}<div class="pills" style="margin:0">${stPill(o.issue_status)}<span class="pill">${ic('box')}${ps.length} กล่อง</span>${pack_kg != null ? `<span class="pill">${fmt(pack_kg)} กก.${est_kg != null ? ` · ระบบ ${est_all ? '' : '≥ '}${fmt(est_kg)}` : ''}</span>` : ''}</div>
+      ${live() && c && !packed ? Scanner.box(`ยิงสินค้า / ลัง / S/N ลง ${short(c.pkg_no)}`) : ''}
+      ${packed ? `<div class="notice ok">${ic('check')}<span>แพ็คครบแล้ว กดส่งออกได้</span></div>` : ''}
+      ${diff == null || !est_all || Math.abs(diff) <= 0.1 ? '' : diff > 0 ? `<div class="notice bad">${ic('alert')}<span>หนักกว่าระบบ ${fmt(Math.round(diff * 100))}% ตรวจว่ามีของเกินหรือของผิดในกล่อง</span></div>` : packed && ps.every(p => p.weight_kg != null) ? `<div class="notice">${ic('alert')}<span>เบากว่าระบบ ${fmt(r3(est_kg - pack_kg))} กก. ตรวจว่าของขาดไหม</span></div>` : ps.some(p => p.weight_kg == null) ? `<div class="notice">${ic('alert')}<span>ยังไม่ได้ชั่ง ${ps.filter(p => p.weight_kg == null).length} กล่อง จึงยังเทียบน้ำหนักทั้งใบไม่ได้</span></div>` : ''}
+      ${leftCard()}
+      <div class="cards">${ps.map((p, i) => boxCard(p, i, ps.length)).join('') || empty('box', 'ยังไม่มีกล่อง')}</div>
+      ${b.length ? act(...b) : ''}</div>`;
+  };
+  S.scan = async code => {
+    const c = cur(); if (!live() || !c || S.d.order.issue_status === 'PACKED') fail('NO_BOX', 'เปิดกล่องก่อนแล้วค่อยยิง');
+    const sn = S.d.pack_serials.find(x => eq(x.serial_no, code)); let r;
+    if (sn) r = await Repo.packItem({ pkg_id: c.pkg_id, product_id: sn.product_id, serial_no: sn.serial_no }, App.ctx, newKey('PKI'));
+    else {
+      const had = S.d.packages.find(p => p.lines.some(l => l.serial_no && eq(l.serial_no, code))); if (had) fail('DUP_SERIAL', `S/N ${code} อยู่ในกล่อง ${had.pkg_no} แล้ว`);
+      const x = await Repo.resolve(code, App.ctx); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่ใช่สินค้าในใบนี้ ${code}`);
+      const p = S.d.pack_left.find(y => y.product_id === x.product.product_id); if (!p) fail('NOT_IN_ORDER', `${x.product.sku} ไม่ได้หยิบมาในใบนี้`);
+      if (p.is_serial) fail('NEED_SN', `${p.sku} ต้องยิง S/N`);
+      const q = (p.uoms.find(u => u.uom_code === (x.uom_code || p.base_uom)) || { qty_per_base: 1 }).qty_per_base;
+      r = await Repo.packItem({ pkg_id: c.pkg_id, product_id: p.product_id, qty_base: q }, App.ctx, newKey('PKI'));
+    }
+    Feedback.tick(); if (r.left === 0) Feedback.ok(`${r.sku} ลงกล่องครบแล้ว`); await S.reload(); App.render(false);
   };
   S.act = {
-    async add() { const r = await Repo.addPackage({ issue_order_id: oid, weight_kg: $('#kg').value.trim(), note: $('#pn').value }, App.ctx, newKey('PKG')); Feedback.ok(`เพิ่ม ${r.pkg_no}`); await S.reload(); App.render(false); const k = $('#kg'); if (k) k.focus(); },
+    async add() { await Repo.addPackage({ issue_order_id: oid }, App.ctx, newKey('PKG')); await S.reload(); App.render(false); },
+    async close() {
+      const c = cur(), f = await new Promise(res => Sheet.open({ title: `ปิดกล่อง ${c.pkg_no}`,
+        body: `<div class="card">${kv([['ของในกล่อง', `${c.lines.length} รายการ · ${fmt(sum(c.lines, l => l.qty_base))} ชิ้น`]])}</div><label class="fld"><span>น้ำหนักที่ชั่ง (กก.) <span class="mute">(ไม่บังคับ)</span></span><input name="kg" inputmode="decimal" autocomplete="off"></label><label class="fld"><span>หมายเหตุ <span class="mute">(ไม่บังคับ)</span></span><input name="pn" maxlength="100" autocomplete="off" placeholder="เช่น แตกง่าย"></label>`,
+        foot: btn('ok', 'check', 'ปิดกล่อง'), act: { ok: () => Sheet.close({ kg: sheetEl.querySelector('[name=kg]').value.trim(), note: sheetEl.querySelector('[name=pn]').value }) }, onClose: v => res(v) }));
+      if (!f) return;
+      const r = await Repo.closePackage({ pkg_id: c.pkg_id, weight_kg: f.kg, note: f.note }, App.ctx, newKey('PKC')); await S.reload();
+      if (r.issue_status === 'PACKED') Feedback.ok('แพ็คครบแล้ว'); else { Feedback.ok(`ปิด ${r.pkg_no} แล้ว`); await openNext(); }
+      App.render(false);
+    },
+    async fill() {
+      const c = cur(); if (!await Sheet.confirm('ใส่ที่เหลือทั้งหมด?', `<p>ของที่หยิบแล้วแต่ยังไม่ได้ยิงลงกล่อง ${fmt(left())} ชิ้น (รวม S/N ที่หยิบมา) จะลง ${esc(c.pkg_no)} โดยไม่ยิง</p>`, 'ใส่ทั้งหมด', 'box')) return;
+      const r = await Repo.packFill(c.pkg_id, App.ctx, newKey('PKF')); Feedback.ok(`ใส่ ${fmt(r.qty)} ชิ้นลง ${r.pkg_no}`); await S.reload(); App.render(false);
+    },
+    async out(d) { await Repo.packRemove({ pl_id: +d.id }, App.ctx, newKey('PKR')); Feedback.ok('เอาออกจากกล่องแล้ว'); await S.reload(); App.render(false); },
     async del(d) { await Repo.removePackage(+d.id, App.ctx, newKey('PKGD')); Feedback.ok('ลบกล่องแล้ว'); await S.reload(); App.render(false); },
-    lbl() { const { order: o, packages: ps } = S.d; return exportLabels(`package_${o.issue_no}`, ps.map((p, i) => ({ label_type: 'PACKAGE', code: p.pkg_no, title: o.customer_name || 'เบิกภายใน', sub: `กล่อง ${i + 1}/${ps.length} · ${o.issue_no}${p.weight_kg != null ? ` · ${fmt(p.weight_kg)} กก.` : ''}${p.note ? ' · ' + p.note : ''}` }))); }
+    async reopen(d) {
+      if (!await Sheet.confirm('เปิดกล่องนี้?', '<p>เปิดเพื่อแก้ของในกล่อง ต้องปิดกล่องใหม่ก่อนส่งออก</p>', 'เปิดกล่อง', 'box')) return;
+      await Repo.reopenPackage(+d.id, App.ctx, newKey('PKO')); Feedback.ok('เปิดกล่องแล้ว'); await S.reload(); App.render(false);
+    },
+    ship: () => App.go('#/issue/' + oid),
+    lbl() { const { order: o } = S.d, ps = S.d.packages.filter(p => p.status === 'CLOSED'); return exportLabels(`package_${o.issue_no}`, ps.map((p, i) => ({ label_type: 'PACKAGE', code: p.pkg_no, title: o.customer_name || 'เบิกภายใน', sub: `กล่อง ${i + 1}/${ps.length} · ${o.issue_no}${p.weight_kg != null ? ` · ${fmt(p.weight_kg)} กก.` : ''}${p.note ? ' · ' + p.note : ''}` }))); },
+    list() {
+      const { order: o, packages: ps } = S.d, c = (k, l, num) => ({ k, l, num }), rows = ps.flatMap((p, i) => p.lines.map(l => ({ box: p.pkg_no, n: `${i + 1}/${ps.length}`, sku: l.sku, name: l.product_name, lot: l.lot_no, sn: l.serial_no, qty: l.qty_base, uom: l.base_uom, kg: p.weight_kg == null ? '' : p.weight_kg })));
+      saveFile(`packlist_${o.issue_no}_${stamp()}.csv`, toCsv([c('box', 'กล่อง'), c('n', 'ลำดับ'), c('sku', 'SKU'), c('name', 'สินค้า'), c('lot', 'Lot'), c('sn', 'S/N'), c('qty', 'จำนวน', 1), c('uom', 'หน่วย'), c('kg', 'น้ำหนักกล่อง (กก.)', 1)], rows), 'text/csv;charset=utf-8'); Feedback.ok('ส่งออกใบแนบกล่องแล้ว');
+    }
   };
   return S;
 }
@@ -3916,7 +4108,7 @@ async function countScreen([id]) {
 /* =====================================================================
    14) หน้าจอ: ข้อมูลหลัก
    ===================================================================== */
-const DOC_ST = { OPEN: ['OPEN', 'c'], PARTIAL: ['PARTIAL', 'warn'], CLOSED: ['CLOSED', 'ok'], CANCELLED: ['CANCELLED', 'bad'], ALLOCATED: ['ALLOCATED', 'warn'], PICKING: ['PICKING', 'warn'], PICKED: ['PICKED', 'ok'], SHIPPED: ['SHIPPED', 'ok'] };
+const DOC_ST = { OPEN: ['OPEN', 'c'], PARTIAL: ['PARTIAL', 'warn'], CLOSED: ['CLOSED', 'ok'], CANCELLED: ['CANCELLED', 'bad'], ALLOCATED: ['ALLOCATED', 'warn'], PICKING: ['PICKING', 'warn'], PICKED: ['PICKED', 'ok'], PACKED: ['PACKED', 'ok'], SHIPPED: ['SHIPPED', 'ok'] };
 /** สำรอง / นำเข้า / รีเซ็ต / ล้างข้อมูล (สิทธิ์ data) แล้วลบไฟล์แนบที่ไม่มีข้อมูลอ้างถึงออกจากเครื่อง */
 const HERE = API ? 'บนเซิร์ฟเวอร์ (ทุกเครื่องเห็นพร้อมกัน)' : 'ในเครื่องนี้';
 const DATA_ACT = {
@@ -4074,9 +4266,9 @@ const sheetRows = (ent, table) => {
   return table.slice(1).map(r => Object.fromEntries(cols.map((c, i) => c && [c, String(r[i] == null ? '' : r[i]).replace(/^'(?=[=+\-@\t])/, '')]).filter(Boolean)));
 };
 const toCsv = (cols, rows) => { const q = v => { let x = v == null ? '' : v; if (typeof x === 'string' && /^[=+\-@\t]/.test(x)) x = "'" + x; return `"${String(x).replace(/"/g, '""')}"`; }; return '\uFEFF' + [cols.map(c => q(c.l)), ...rows.map(r => cols.map(c => q(r[c.k])))].map(r => r.join(',')).join('\r\n'); };
-const REPORTS = { whs: ['ภาพรวมทุกคลัง', 'warehouse'], owner: ['แยกเจ้าของสินค้า', 'mark'], stock: ['สต็อกคงเหลือ', 'box'], value: ['มูลค่าคงคลัง', 'chart'], move: ['สรุปรับ-จ่าย', 'clipboard'], reorder: ['ถึงจุดสั่งซื้อ', 'inbox'], expiry: ['ใกล้หมดอายุ', 'alert'], dead: ['สินค้าค้างสต็อก', 'clock'], replen: ['จุดเติม', 'rack'], rack: ['ผังแร็ค', 'rack'], card: ['สต็อกการ์ด', 'clipboard'], aging: ['อายุสต็อก', 'clock'], po: ['PO ค้างรับ', 'inbox'], issue: ['ใบงานค้าง', 'outbox'], shipped: ['ส่งออกแล้ว', 'truck'], adjust: ['ประวัติปรับยอด', 'adjust'], barcode: ['ประวัติบาร์โค้ด', 'scan'] };
+const REPORTS = { whs: ['ภาพรวมทุกคลัง', 'warehouse'], owner: ['แยกเจ้าของสินค้า', 'mark'], stock: ['สต็อกคงเหลือ', 'box'], value: ['มูลค่าคงคลัง', 'chart'], move: ['สรุปรับ-จ่าย', 'clipboard'], reorder: ['ถึงจุดสั่งซื้อ', 'inbox'], expiry: ['ใกล้หมดอายุ', 'alert'], dead: ['สินค้าค้างสต็อก', 'clock'], replen: ['จุดเติม', 'rack'], rack: ['ผังแร็ค', 'rack'], card: ['สต็อกการ์ด', 'clipboard'], aging: ['อายุสต็อก', 'clock'], po: ['PO ค้างรับ', 'inbox'], issue: ['ใบงานค้าง', 'outbox'], shipped: ['ส่งออกแล้ว', 'truck'], packed: ['ของในกล่อง', 'box'], adjust: ['ประวัติปรับยอด', 'adjust'], barcode: ['ประวัติบาร์โค้ด', 'scan'] };
 async function reportScreen([name, pid]) {
-  const R = REPORTS[name], S = { parent: '#/report', days: 30, q: '' }, dated = name === 'card' || name === 'adjust' || name === 'barcode' || name === 'move' || name === 'shipped' || name === 'owner', ranged = name === 'expiry' || name === 'dead'; if (ranged) S.days = 90; if (pid) S.pid = Number(pid);
+  const R = REPORTS[name], S = { parent: '#/report', days: 30, q: '' }, dated = name === 'card' || name === 'adjust' || name === 'barcode' || name === 'move' || name === 'shipped' || name === 'packed' || name === 'owner', ranged = name === 'expiry' || name === 'dead'; if (ranged) S.days = 90; if (pid) S.pid = Number(pid);
   S.reload = async () => { if (!R) { S.d = await Repo.report('dash', {}, App.ctx); return; } if (name === 'card') S.products = await Repo.listProducts(); let from = null; if (dated && S.days) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - S.days + 1); from = dt(d); } S.d = await Repo.report(name, { from, product_id: S.pid, days: ranged ? S.days : null }, App.ctx); };
   await S.reload();
   const rows = () => S.d.rows.filter(x => !S.q || S.d.cols.some(c => norm(x[c.k]).includes(norm(S.q)))), cell = (c, v) => v === '' || v == null ? '' : c.num ? fmt(v) : c.k === 'at' ? when(v) : esc(v);
@@ -4415,7 +4607,7 @@ async function runSelfTest() {
     for (const k of Object.keys(REPORTS)) { const a = await t.R.report(k, { from, product_id: 1002, days: 90 }, MGR); if (!a.rows.length) throw new Error(k + ' ไม่มีแถว'); }
     for (const k of ['stock', 'expiry', 'replen', 'po', 'issue', 'shipped', 'adjust', 'dead', 'barcode', 'aging']) { const a = await t.R.report(k, { from, product_id: 1002, days: 90 }, MG2); if (!a.rows.length) throw new Error('สาขา 2 ' + k + ' ไม่มีแถว'); }
     is([(await t.R.session()).has_owner, (await t.R.report('dash', {}, SUP)).kpi.every(k => k[1] > 0)], [true, true], 'มีเจ้าของสินค้า และ KPI ครบ'); });
-  await T('Report', 'ทุกรายงานเปิดได้ และแยกตามคลัง', async t => { await t.R.linkBarcode({ product_id: 1001, uom_code: 'BOX', barcode: 'BOX-007' }, OP, 'BC'); for (const k of Object.keys(REPORTS).filter(k => !['reorder', 'expiry', 'dead', 'replen', 'shipped'].includes(k))) { const a = await t.R.report(k, { product_id: 1002 }, VW); if (!a.rows.length) throw new Error(k + ' ไม่มีแถว'); } is((await t.R.report('stock', {}, { user_id: 24, wh_id: 2 })).rows.length, 0, 'คลัง 2'); const rk = await t.R.report('rack', {}, VW), lv = n => (rk.racks.find(k => k.name === n) || { levels: [] }).levels.map(l => l.level); is([lv('C-01'), lv('A-01'), rk.others.map(x => x.code).includes('RCV-01'), rk.racks.find(k => k.name === 'A-01').used], [['03', '02', '01'], ['03', '02'], true, 1], 'ชั้นบนอยู่บน และรหัส 3 ท่อนขึ้นเป็นแร็ค'); is((await t.R.report('po', {}, VW)).rows.filter(x => x.no === 'PO-2026-0003').map(x => x.left), [60, 48], 'ค้างรับ'); });
+  await T('Report', 'ทุกรายงานเปิดได้ และแยกตามคลัง', async t => { await t.R.linkBarcode({ product_id: 1001, uom_code: 'BOX', barcode: 'BOX-007' }, OP, 'BC'); for (const k of Object.keys(REPORTS).filter(k => !['reorder', 'expiry', 'dead', 'replen', 'shipped', 'packed'].includes(k))) { const a = await t.R.report(k, { product_id: 1002 }, VW); if (!a.rows.length) throw new Error(k + ' ไม่มีแถว'); } is((await t.R.report('stock', {}, { user_id: 24, wh_id: 2 })).rows.length, 0, 'คลัง 2'); const rk = await t.R.report('rack', {}, VW), lv = n => (rk.racks.find(k => k.name === n) || { levels: [] }).levels.map(l => l.level); is([lv('C-01'), lv('A-01'), rk.others.map(x => x.code).includes('RCV-01'), rk.racks.find(k => k.name === 'A-01').used], [['03', '02', '01'], ['03', '02'], true, 1], 'ชั้นบนอยู่บน และรหัส 3 ท่อนขึ้นเป็นแร็ค'); is((await t.R.report('po', {}, VW)).rows.filter(x => x.no === 'PO-2026-0003').map(x => x.left), [60, 48], 'ค้างรับ'); });
   await T('Report', 'CSV: ใส่เครื่องหมายคำพูดและกันสูตร', async () => { is(toCsv([{ k: 'a', l: 'ก' }], [{ a: '=1+1' }, { a: 'x"y,z' }, { a: -5 }]), '\uFEFF"ก"\r\n"\'=1+1"\r\n"x""y,z"\r\n"-5"', 'CSV'); });
   await T('GS1', 'อ่าน GS1-128: GTIN / Lot / วันหมดอายุ / S/N / SSCC', async t => { const G = '\x1d';
     is(gs1('0108850000001002' + '17271231' + '10LOT-X' + G + '21SN9'), { gtin: '08850000001002', lot: 'LOT-X', expiry: '2027-12-31', serial: 'SN9', qty: null, sscc: null }, 'แยกช่อง'); is(gs1('8850000001002'), null, 'EAN ธรรมดา');
@@ -4591,19 +4783,75 @@ async function runSelfTest() {
     is((await t.R.removeAttachment(a.att_id, OP, 'M')).file_key, a.file_key, 'คนแนบลบเอง'); await t.R.removeAttachment(l.rows[0].att_id, SUP, 'N');
     is((await t.R.listAttachments({ ref_type: 'PO', ref_id: 4 }, VW)).rows.length, 8, 'ผู้ดูข้อมูลดูได้');
   });
-  await T('Ship', 'แพ็ค: กล่องเลข -P1 -P2 น้ำหนักรวม คลังที่ตั้งให้ต้องแพ็คส่งไม่ได้จนมีกล่อง ส่งออกเก็บขนส่ง/เลขพัสดุ/รถ', async t => {
-    await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, require_pack: 1 }, ADM, 'A');
-    await t.no('NEED_PACK', () => t.R.ship({ issue_order_id: 7 }, OP, 'B'));
-    await t.no('ISSUE_STATUS', () => t.R.addPackage({ issue_order_id: 8, weight_kg: 1 }, OP, 'C')); await t.no('BAD_VALUE', () => t.R.addPackage({ issue_order_id: 7, weight_kg: -1 }, OP, 'D'));
-    await t.no('FORBIDDEN', () => t.R.addPackage({ issue_order_id: 7, weight_kg: 1 }, VW, 'E'));
-    const a = await t.R.addPackage({ issue_order_id: 7, weight_kg: '2.5', note: 'แตกง่าย' }, OP, 'F'), b = await t.R.addPackage({ issue_order_id: 7, weight_kg: '' }, OP, 'G');
-    await t.R.removePackage(b.pkg_id, OP, 'H'); const c = await t.R.addPackage({ issue_order_id: 7, weight_kg: 1.25 }, OP, 'I'), d = await t.R.getIssue(7, OP);
-    is([a.pkg_no, c.pkg_no, d.packages.length, d.pack_kg], ['SO-2026-0007-P1', 'SO-2026-0007-P2', 2, 3.75], 'กล่อง');
-    await t.no('TOO_LONG', () => t.R.ship({ issue_order_id: 7, vehicle_no: 'x'.repeat(21) }, OP, 'J'));
-    await t.R.ship({ issue_order_id: 7, carrier: ' Kerry ', tracking_no: 'KER123', vehicle_no: '1กข-1234', driver_name: '' }, OP, 'K');
+  await T('Pack', 'ยิงลงกล่อง: S/N ต้องยิงและอยู่ได้กล่องเดียว ครบ + ปิดทุกกล่อง = แพ็คแล้ว แล้วส่งออก', async t => {
+    const { R } = t, st = () => t.db().issue_order.find(o => o.issue_order_id === 7).issue_status, sn = t.db().serial.filter(s => s.issue_order_id === 7 && s.status === 'ISSUED').map(s => s.serial_no);
+    is(sn.length, 10, 'S/N ที่หยิบ');
+    const a = await R.addPackage({ issue_order_id: 7 }, OP, 'A');
+    await t.no('NEED_SN', () => R.packItem({ pkg_id: a.pkg_id, product_id: 1001, qty_base: 1 }, OP, 'B'));
+    await t.no('NOT_IN_ORDER', () => R.packItem({ pkg_id: a.pkg_id, product_id: 1001, serial_no: 'NOPE' }, OP, 'C'));
+    await t.no('NOT_IN_ORDER', () => R.packItem({ pkg_id: a.pkg_id, product_id: 1003, qty_base: 1 }, OP, 'D'));
+    for (const [i, x] of sn.slice(0, 6).entries()) await R.packItem({ pkg_id: a.pkg_id, product_id: 1001, serial_no: x }, OP, 'P' + i);
+    await t.no('DUP_SERIAL', () => R.packItem({ pkg_id: a.pkg_id, product_id: 1001, serial_no: sn[0] }, OP, 'E'));
+    await t.no('NEED_PACK', () => R.ship({ issue_order_id: 7 }, OP, 'F'));
+    const b = await R.addPackage({ issue_order_id: 7 }, OP, 'G'); is([b.pkg_no, (await R.addPackage({ issue_order_id: 7 }, OP, 'G2')).pkg_id], ['SO-2026-0007-P2', b.pkg_id], 'กล่องเปล่าใช้ซ้ำ');
+    await t.no('EMPTY_BOX', () => R.closePackage({ pkg_id: b.pkg_id }, OP, 'H'));
+    await t.no('NOT_EMPTY', () => R.removePackage(a.pkg_id, OP, 'H2'));
+    await R.closePackage({ pkg_id: a.pkg_id, weight_kg: '2.5', note: 'แตกง่าย' }, OP, 'I');
+    await t.no('BOX_CLOSED', () => R.packItem({ pkg_id: a.pkg_id, product_id: 1001, serial_no: sn[6] }, OP, 'J'));
+    for (const [i, x] of sn.slice(6).entries()) await R.packItem({ pkg_id: b.pkg_id, product_id: 1001, serial_no: x }, OP, 'Q' + i);
+    is(st(), 'PICKED', 'กล่อง 2 ยังไม่ปิด');
+    await R.closePackage({ pkg_id: b.pkg_id, weight_kg: 1.25 }, OP, 'K'); is(st(), 'PACKED', 'ครบแล้วเป็นแพ็คแล้ว');
+    const d = await R.getIssue(7, OP);
+    is([d.packages.length, d.pack_kg, d.packages[0].lines.length, d.packages[1].lines.length, d.pack_left[0].left, d.pack_serials.length, d.packages[0].note], [2, 3.75, 6, 4, 0, 0, 'แตกง่าย'], 'กล่อง');
+    await R.addPackage({ issue_order_id: 7 }, OP, 'L'); is(st(), 'PACKED', 'กล่องเปล่าไม่ทำให้หลุดจากแพ็คแล้ว');
+    await t.no('TOO_LONG', () => R.ship({ issue_order_id: 7, vehicle_no: 'x'.repeat(21) }, OP, 'M'));
+    await R.ship({ issue_order_id: 7, carrier: ' Kerry ', tracking_no: 'KER123', vehicle_no: '1กข-1234', driver_name: '' }, OP, 'N');
     const o = t.db().issue_order.find(x => x.issue_order_id === 7); is([o.issue_status, o.carrier, o.tracking_no, o.vehicle_no, o.driver_name, o.shipped_by, !!o.shipped_at], ['SHIPPED', 'Kerry', 'KER123', '1กข-1234', null, 12, true], 'ส่งออก');
-    await t.no('ISSUE_STATUS', () => t.R.removePackage(a.pkg_id, OP, 'L')); await t.no('ISSUE_STATUS', () => t.R.addPackage({ issue_order_id: 7 }, OP, 'M'));
-    const r = await t.R.report('shipped', {}, SUP); is([r.rows[0].no, r.rows[0].pkg, r.rows[0].kg, r.rows[0].track], ['SO-2026-0007', 2, 3.75, 'KER123'], 'รายงาน');
+    is(t.db().ship_package.filter(x => x.issue_order_id === 7).length, 2, 'กล่องเปล่าที่ยังไม่ปิดไม่ส่งไปด้วย');
+    await t.no('ISSUE_STATUS', () => R.removePackage(a.pkg_id, OP, 'O')); await t.no('ISSUE_STATUS', () => R.addPackage({ issue_order_id: 7 }, OP, 'P')); await t.no('ISSUE_STATUS', () => R.reopenPackage(a.pkg_id, SUP, 'Q'));
+    const r = await R.report('shipped', {}, SUP); is([r.rows[0].no, r.rows[0].pkg, r.rows[0].kg, r.rows[0].track], ['SO-2026-0007', 2, 3.75, 'KER123'], 'รายงานส่งออก');
+    const q = await R.report('packed', {}, SUP); is([q.rows.length, q.rows.filter(x => x.box === 'SO-2026-0007-P1').length, q.rows.find(x => x.sn === sn[7]).box, q.rows[0].st], [10, 6, 'SO-2026-0007-P2', 'ส่งแล้ว'], 'รายงานของในกล่อง');
+  });
+  await T('Pack', 'คลังที่ต้องแพ็ค: ส่งไม่ได้จนแพ็คครบ; หัวหน้าใส่ที่เหลือทั้งหมด / เปิดกล่องที่ปิดแล้ว พนักงานทำไม่ได้', async t => {
+    const { R } = t, st = () => t.db().issue_order.find(o => o.issue_order_id === 7).issue_status;
+    await R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, require_pack: 1 }, ADM, 'A');
+    await t.no('NEED_PACK', () => R.ship({ issue_order_id: 7 }, OP, 'B'));
+    await t.no('ISSUE_STATUS', () => R.addPackage({ issue_order_id: 8 }, OP, 'C')); await t.no('BAD_VALUE', () => R.addPackage({ issue_order_id: 7, weight_kg: -1 }, OP, 'D'));
+    await t.no('FORBIDDEN', () => R.addPackage({ issue_order_id: 7 }, VW, 'E'));
+    const a = await R.addPackage({ issue_order_id: 7 }, OP, 'F');
+    await t.no('NEED_PACK', () => R.ship({ issue_order_id: 7 }, OP, 'G'));
+    await t.no('FORBIDDEN', () => R.packFill(a.pkg_id, OP, 'H'));
+    is((await R.packFill(a.pkg_id, SUP, 'I')).qty, 10, 'ใส่ที่เหลือทั้งหมด'); await t.no('NOTHING', () => R.packFill(a.pkg_id, SUP, 'J'));
+    is(st(), 'PICKED', 'ยังไม่ปิดกล่อง'); await R.closePackage({ pkg_id: a.pkg_id }, OP, 'K'); is(st(), 'PACKED', 'แพ็คแล้ว');
+    await t.no('FORBIDDEN', () => R.reopenPackage(a.pkg_id, OP, 'L'));
+    await R.reopenPackage(a.pkg_id, SUP, 'M'); is(st(), 'PICKED', 'เปิดกล่องแล้วกลับเป็นพร้อมส่ง');
+    const l = t.db().ship_package_line.find(x => x.pkg_id === a.pkg_id); await R.packRemove({ pl_id: l.pl_id }, OP, 'N');
+    is(t.db().ship_package_line.filter(x => x.pkg_id === a.pkg_id).length, 9, 'เอาออก 1 S/N');
+    await t.no('NEED_PACK', () => R.ship({ issue_order_id: 7 }, OP, 'O'));
+    await R.packItem({ pkg_id: a.pkg_id, product_id: 1001, serial_no: t.db().serial.find(s => s.serial_id === l.serial_id).serial_no }, OP, 'P'); await R.closePackage({ pkg_id: a.pkg_id }, OP, 'Q');
+    await R.ship({ issue_order_id: 7 }, OP, 'R'); is(st(), 'SHIPPED', 'ส่งได้เมื่อแพ็คครบ');
+  });
+  await T('Pack', 'ของไม่มี S/N: ไม่เกินที่หยิบ รวมแถวเดียวตาม lot ที่หยิบ เอาออกบางส่วนได้ ใบที่ไม่บังคับแพ็คแต่เริ่มแพ็คแล้วต้องครบ', async t => {
+    const { R } = t; await R.pick({ alloc_id: 2, qty_base: 2, versions: t.ver() }, OP, 'A');
+    const b = await R.addPackage({ issue_order_id: 8 }, OP, 'B'), pk = q => R.packItem({ pkg_id: b.pkg_id, product_id: 1002, qty_base: q }, OP, 'Q' + q);
+    await t.no('BAD_QTY', () => pk(0)); await t.no('OVER_PICKED', () => pk(3));
+    await t.no('FORBIDDEN', () => R.packItem({ pkg_id: b.pkg_id, product_id: 1002, qty_base: 1 }, VW, 'C'));
+    await pk(1.5); await pk(.5); const ls = () => t.db().ship_package_line.filter(l => l.pkg_id === b.pkg_id);
+    is([ls().length, ls()[0].qty_base, ls()[0].lot_id, ls()[0].serial_id], [1, 2, 2001, null], 'แถวเดียว lot ที่หยิบ');
+    await t.no('OVER_PICKED', () => pk(.001));
+    await t.no('BAD_QTY', () => R.packRemove({ pl_id: ls()[0].pl_id, qty_base: 3 }, OP, 'D'));
+    await R.packRemove({ pl_id: ls()[0].pl_id, qty_base: .5 }, OP, 'E'); is(ls()[0].qty_base, 1.5, 'เอาออกบางส่วน');
+    await t.no('NEED_PACK', () => R.ship({ issue_order_id: 8 }, OP, 'F'));
+    await R.packItem({ pkg_id: b.pkg_id, product_id: 1002, qty_base: .5 }, OP, 'G'); await R.closePackage({ pkg_id: b.pkg_id }, OP, 'H'); await R.ship({ issue_order_id: 8 }, OP, 'I');
+    is(t.db().issue_order.find(o => o.issue_order_id === 8).issue_status, 'SHIPPED', 'ส่งได้');
+  });
+  await T('Pack', 'ข้อมูลเก่า: กล่องที่ไม่มีรายการของเติมเป็นปิดแล้ว ใบขายส่งได้ตามเดิม; ข้อมูลลงกล่องเกินที่หยิบถูกจับได้', async t => {
+    await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, require_pack: 1 }, ADM, 'A');
+    const d = t.db(); d.ship_package.push({ pkg_id: 1, issue_order_id: 7, pkg_no: 'SO-2026-0007-P1', weight_kg: 2, note: null, created_at: '2026-09-15 11:00:00', created_by: 12 }); migrate(d); t.store.save(d);
+    is(t.db().ship_package[0].status, 'CLOSED', 'เติมสถานะ');
+    await t.R.ship({ issue_order_id: 7 }, OP, 'B'); is(t.db().issue_order.find(o => o.issue_order_id === 7).issue_status, 'SHIPPED', 'ส่งได้');
+    const x = t.db(); x.ship_package_line.push({ pl_id: 1, pkg_id: 1, issue_order_id: 7, product_id: 1001, lot_id: 2000, serial_id: null, qty_base: 11, packed_at: '2026-09-15 11:00:00', packed_by: 12 });
+    is(integrity(x).some(m => m.includes('เกินที่หยิบ')), true, 'จับได้');
   });
   await T('Adjust', 'ปรับเกินวงเงิน: ส่งคำขอ ผู้จัดการอนุมัติแล้วสต็อกจึงเปลี่ยน ยอดเปลี่ยนระหว่างรอต้องขอใหม่', async t => {
     await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, adjust_limit_qty: 5 }, ADM, 'A');
@@ -4871,7 +5119,7 @@ async function settingsScreen() {
     <label class="fld"><span>รูปแบบรหัสช่อง (ใช้วาดผังแร็คและสร้างแร็ค)</span><select name="loc_pattern">${[['ZRLS', 'โซน-แร็ค-ชั้น-ช่อง  A-01-03-02'], ['RLS', 'แร็ค-ชั้น-ช่อง  A01-03-02'], ['ZRL', 'โซน-แร็ค-ชั้น  A-01-03']].map(([v, l]) => `<option value="${v}" ${st.values.loc_pattern === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <p class="mute small">ปรับยอดหรือบันทึกผลนับเกินวงเงินนี้ ต้องให้ผู้จัดการทำ (0 = ไม่จำกัด)</p>
     <div class="lpg"><label class="fld"><span>ปรับได้ไม่เกิน (หน่วยฐาน)</span><input name="adjust_limit_qty" inputmode="decimal" value="${esc(st.values.adjust_limit_qty)}"></label><label class="fld"><span>หรือมูลค่าไม่เกิน (บาท)</span><input name="adjust_limit_value" inputmode="decimal" value="${esc(st.values.adjust_limit_value)}"></label></div>
-    <label class="tog"><span>ใบขายต้องแพ็คก่อนส่ง<br><span class="mute small">มีกล่องอย่างน้อย 1 กล่องจึงกดส่งออกได้</span></span><input type="checkbox" name="require_pack" ${Number(st.values.require_pack) ? 'checked' : ''}></label>
+    <label class="tog"><span>ใบขายต้องแพ็คก่อนส่ง<br><span class="mute small">ยิงของลงกล่องครบและปิดทุกกล่องจึงกดส่งออกได้</span></span><input type="checkbox" name="require_pack" ${Number(st.values.require_pack) ? 'checked' : ''}></label>
     <label class="fld"><span>ประตู / ลานรับของ สำหรับนัดรถ (บรรทัดละ 1 ประตู ว่าง = ไม่แยกประตู)</span><textarea name="docks" rows="2" placeholder="เช่น D1&#10;D2&#10;ลานหลัง">${esc(st.values.docks)}</textarea></label>
     <label class="fld"><span>เหตุผลปรับยอดเพิ่มเติมของคลังนี้ (บรรทัดละ 1 ข้อ)</span><textarea name="reasons" rows="3" placeholder="เช่น หมดอายุ&#10;ตัวอย่างให้ลูกค้า">${esc(st.values.reasons)}</textarea></label>
     <h2>แม่แบบป้าย ZPL (เครื่องพิมพ์ Zebra)</h2><p class="mute small">ใช้ตอนกด ส่งออกไฟล์ → ZPL ว่าง = ใช้แม่แบบเริ่มต้น (203 dpi, 100×50 มม.) ทำแม่แบบเอง: ออกแบบใน ZebraDesigner → Print to file แล้วเปิดไฟล์ด้วย Notepad คัดลอกมาวาง เปลี่ยนข้อความตัวอย่างเป็น ${ZPL_VARS.map(k => `{{${k}}}`).join(' ')} ภาษาไทยต้องโหลดฟอนต์ TTF ลงเครื่องพิมพ์ แล้วใช้ ^A@N,40,40,E:ชื่อฟอนต์.TTF</p>
