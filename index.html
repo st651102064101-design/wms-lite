@@ -142,7 +142,8 @@ body.gate main>.pin{flex:1 1 auto;max-height:100%;overflow:hidden}
 @media (max-width:767px){.rep,.rep tbody,.rep tr,.rep td{display:block}.rep{background:none}.rep thead{display:none}.rep tr{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:8px 14px;margin-bottom:10px}.rep tr.late{border-left:8px solid var(--bad)}.rep tr.late td:first-child{box-shadow:none}
   .rep td{display:flex;justify-content:space-between;gap:16px;padding:4px 0;text-align:right;overflow-wrap:anywhere}.rep td:empty{display:none}.rep td::before{content:attr(data-l);color:var(--mute);flex:none;text-align:left}.rep td:first-child{font-weight:800;font-size:18px}}
 @media (min-width:768px){.repwrap{overflow:auto;border:1px solid var(--line);border-radius:var(--r)}.rep th,.rep td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}.rep th{background:var(--c-bg);color:var(--c);position:sticky;top:0}.rep .n{text-align:right}.rep tr:last-child td{border-bottom:0}}
-.lbl{display:flex;align-items:center;gap:12px}.lbl b{font-family:var(--mono);font-size:20px;overflow-wrap:anywhere}
+.lpk{font-weight:700;color:var(--mute);margin:6px 0 -2px}.seg.pk button{flex:1 1 auto;min-width:0;white-space:nowrap;font-size:17px;padding:4px 12px}.lpath{font-weight:700;color:var(--c);background:var(--c-bg);border-radius:var(--r);padding:10px 12px;overflow-wrap:anywhere}
+.card.rk .rki{display:flex;align-items:center;justify-content:center;width:52px;height:52px;border-radius:10px;background:var(--soft)}.card.rk.on .rki{background:#fff}.card.rk b{font-size:20px}.lbl{padding:8px}.lsvg{display:block;width:100%;height:auto}.lsvg rect{fill:#fff;stroke:#c9ced6}.lsvg text,.lsvg path{fill:#000}.lsvg .c{font-family:var(--mono)}
 .kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:8px}.kpi>div{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:10px 12px}.kpi span{display:block;color:var(--mute);font-size:16px}
 .epc{font-family:var(--mono);font-size:18px;letter-spacing:.04em;overflow-wrap:anywhere}
 .radar{height:8px;border-radius:99px;background:var(--soft);overflow:hidden;margin-top:6px}.radar i{display:block;height:100%;background:var(--c)}
@@ -376,15 +377,15 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.09.7';
+const APP_VER = '2026.12.10.1';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
 const roleName = r => ROLE_TH[r] ? `${ROLE_TH[r]} / ${ROLE_EN[r]}` : r;
-/** แบ่งผู้ใช้ตามคลังเริ่มต้น คลัง first ขึ้นก่อน ในกลุ่มเรียงตามตำแหน่งแล้วชื่อ; คลังที่ปิดหรือไม่ระบุรวมไว้ท้าย */
+/** แบ่งผู้ใช้ตามคลัง (มี work_whs = ขึ้นทุกคลังที่ทำงานได้ ไม่มี = คลังเริ่มต้น) คลัง first ขึ้นก่อน ในกลุ่มเรียงตามตำแหน่งแล้วชื่อ; คลังที่ปิดหรือไม่ระบุรวมไว้ท้าย */
 const usersByWh = (users, whs, first) => {
   const g = [...whs].sort((a, b) => (b.wh_id === first) - (a.wh_id === first) || a.wh_id - b.wh_id).map(w => ({ wh: w, users: [] })), rest = { wh: null, users: [] };
-  users.forEach(u => (g.find(x => x.wh.wh_id === u.default_wh_id) || rest).users.push(u));
+  users.forEach(u => { const ids = u.work_whs || [u.default_wh_id], gs = g.filter(x => ids.includes(x.wh.wh_id)); (gs.length ? gs : [rest]).forEach(x => x.users.push(u)); });
   const by = (a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || a.full_name.localeCompare(b.full_name, 'th');
   return [...g, rest].filter(x => x.users.length).map(x => ({ ...x, users: x.users.sort(by) }));
 };
@@ -659,16 +660,27 @@ const DB = {
   load() {
     let s = null;
     try { s = localStorage.getItem(this.KEY); } catch (e) { this.persistent = false; s = this.mem; }
-    if (s) { const db = this.parse(s); if (db) return db; }
+    if (s) { const db = this.parse(s); if (db) { this.size = s.length; return db; } }
     const db = seed(); this.fresh = true; this.save(db); return db;
   },
   save(db) {
     const s = JSON.stringify(db);
     if (!this.persistent) { this.mem = s; return; }
     try { localStorage.setItem(this.KEY, s); }
-    catch (e) { fail('STORAGE', 'พื้นที่เก็บข้อมูลในเครื่องเต็ม บันทึกไม่ได้'); }
+    catch (e) { fail('STORAGE', 'พื้นที่เก็บข้อมูลในเครื่องเต็ม บันทึกไม่ได้ ให้ผู้ดูแลส่งออก JSON เก็บไว้ แล้วล้างข้อมูลเก่า'); }
+    this.size = s.length; this.check();
+  },
+  /** เตือนครั้งเดียวต่อรอบเมื่อใช้พื้นที่ถึง 80% และอีกครั้งที่ 95% */
+  check() {
+    const u = storeUsage(this.size || 0), lvl = u.pct >= 95 ? 95 : u.pct >= 80 ? 80 : 0;
+    if (lvl > (this.warned || 0)) { this.warned = lvl; if (this.onWarn) setTimeout(() => this.onWarn(u), 1600); }
+    return u;
   }
 };
+/** localStorage ของ Chrome / WebView จุได้ราว 5 ล้านตัวอักษรต่อเว็บ เกินแล้วบันทึกไม่ได้ */
+const STORE_LIMIT = 5e6;
+const storeUsage = chars => ({ chars, pct: Math.min(100, Math.round(chars / STORE_LIMIT * 100)), mb: Math.round(chars / 1e5) / 10 });
+const usageTxt = u => `ใช้ไป ${u.pct}% (${u.chars < 1e6 ? fmt(Math.round(u.chars / 1e3)) + ' KB' : u.mb + ' MB'} จากราว ${STORE_LIMIT / 1e6} MB)`;
 /** ที่เก็บในหน่วยความจำ ใช้กับ Self-test เพื่อไม่แตะข้อมูลจริง */
 const memStore = db => { let s = JSON.stringify(db); return { load: () => JSON.parse(s), save: d => { s = JSON.stringify(d); }, raw: () => s }; };
 
@@ -1155,7 +1167,7 @@ function createRepo(store) {
   const api = {
     /* ===== อ่าน ===== */
     async session() {
-      const db = read(), users = db.app_user.filter(u => u.is_active).map(({ pin_hash, ...u }) => u), whs = db.warehouse.filter(w => w.is_active), user = users.find(u => u.user_id === db._session.user_id) || users[0];
+      const db = read(), lastOf = db._session.wh_of || {}, users = db.app_user.filter(u => u.is_active).map(({ pin_hash, ...u }) => ({ ...u, work_whs: whsOf(db, u), last_wh: lastOf[u.user_id] || null })), whs = db.warehouse.filter(w => w.is_active), user = users.find(u => u.user_id === db._session.user_id) || users[0];
       const raw = user && db.app_user.find(u => u.user_id === user.user_id), mine = raw ? whsOf(db, raw) : [], my = whs.filter(w => mine.includes(w.wh_id)), wh = my.find(w => w.wh_id === db._session.wh_id) || my[0] || whs[0];
       const settings = settingsOf(db, wh && wh.wh_id); LOC_PAT = settings.loc_pattern || 'ZRLS';
       return { users, warehouses: whs, my_whs: my, user, wh, settings, has_owner: db.owner.some(o => o.is_active), last: db._session.last || null, logged: !!db._session.logged || settings.require_login === '0',
@@ -1168,7 +1180,7 @@ function createRepo(store) {
       db._session = { ...o, user_id: s.user_id, wh_id: s.wh_id, wh_of: { ...o.wh_of, [s.user_id]: s.wh_id }, last: o.last && o.last.user_id === s.user_id ? { ...o.last, wh_id: s.wh_id } : o.last }; store.save(db);
     },
     /** เข้าระบบด้วย PIN ทุกตำแหน่ง ผิดครบ PIN_TRIES ครั้งล็อก PIN_LOCK_MIN นาที (ต้นแบบ: ตรวจในเครื่อง; ระบบจริงตรวจที่ server แล้วออก token) */
-    async login(user_id, pin) {
+    async login(user_id, pin, want_wh) {
       const db = read(), u = db.app_user.find(x => x.user_id === user_id && x.is_active) || fail('NOT_FOUND', 'ไม่พบผู้ใช้');
       if (u.pin_lock_until && u.pin_lock_until > now()) fail('PIN_LOCKED', `ใส่ PIN ผิดหลายครั้ง รออีก ${Math.max(1, Math.ceil((toDate(u.pin_lock_until) - Date.now()) / 6e4))} นาที หรือให้ผู้ดูแลตั้ง PIN ใหม่`);
       if (u.pin_hash !== pinHash(String(pin || ''))) {
@@ -1177,7 +1189,7 @@ function createRepo(store) {
         store.save(db); fail(left <= 0 ? 'PIN_LOCKED' : 'BAD_PIN', left <= 0 ? `ใส่ PIN ผิด ${PIN_TRIES} ครั้ง ล็อก ${PIN_LOCK_MIN} นาที` : `PIN ไม่ถูกต้อง เหลืออีก ${left} ครั้ง`);
       }
       const mine = whsOf(db, u); if (!mine.length) fail('WRONG_WH', 'ยังไม่ได้กำหนดคลังให้ผู้ใช้นี้');
-      const o = db._session, ok = id => mine.includes(id) ? id : null, wh_id = ok((o.wh_of || {})[u.user_id]) || ok(u.default_wh_id) || ok(o.wh_id) || mine[0];
+      const o = db._session, ok = id => mine.includes(id) ? id : null, wh_id = ok(want_wh) || ok((o.wh_of || {})[u.user_id]) || ok(u.default_wh_id) || ok(o.wh_id) || mine[0];
       u.pin_fail = 0; u.pin_lock_until = null;
       db._session = { ...o, user_id: u.user_id, wh_id, logged: 1, wh_of: { ...o.wh_of, [u.user_id]: wh_id }, last: { user_id: u.user_id, wh_id, role: u.role, at: now() } }; store.save(db); return { user_id: u.user_id, wh_id };
     },
@@ -2348,6 +2360,8 @@ function createRepo(store) {
         return { items, status: j.status, kind: j.kind, title: j.title };
       });
     },
+    /** file_key ทุกไฟล์ที่ข้อมูลยังอ้างถึง ใช้ล้างไฟล์ค้างใน IndexedDB ของเครื่อง */
+    async fileKeys() { return read().attachment.map(a => a.file_key); },
     async exportJson(ctx) { const db = read(); begin(db, ctx, 'data'); return { schema: 'WMS Data Dictionary rev.2', exported_at: now(), ...Object.fromEntries(TABLES.map(t => [t, db[t]])) }; },
     async importJson(data, ctx, key) {
       return tx(key, db => {
@@ -2854,8 +2868,10 @@ const App = {
   async start() {
     $('#btnSet').innerHTML = ic('gear');
     this.nav(); Rfid.boot(); Scanner.useSdk(); Idle.start();
+    DB.onWarn = u => Feedback.bad(`พื้นที่เก็บข้อมูลในเครื่อง${usageTxt(u)} เต็มแล้วจะบันทึกไม่ได้ ดูที่หน้าฉัน`);
     DB.load(); if (DB.fresh) { DB.fresh = false; try { DB.save(await demoDb()); } catch (e) { console.error(e); } }   // เปิดครั้งแรก: ข้อมูลตัวอย่างครบทุกรายงาน
     window.addEventListener('hashchange', () => this.route()); window.addEventListener('popstate', () => this.pop()); await this.enter();
+    DB.check(); if (window.indexedDB) Repo.fileKeys().then(k => Files.prune(k)).catch(() => {});
   },
   /** อ่านผู้ใช้/คลัง แล้วเข้าหน้าปัจจุบัน ถ้ายังไม่มีให้ไปหน้าตั้งค่าเริ่มต้นก่อน */
   async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
@@ -3382,7 +3398,7 @@ async function todoScreen() {
 function meScreen() {
   const S = { parent: App.home() };
   const link = (href, icon, title) => `<a class="card" href="${href}"><div class="row"><span class="wk">${ic(icon)}</span><b class="grow">${title}</b>${ic('next')}</div></a>`;
-  S.html = () => `<div class="pane"><h1>ฉัน</h1><div class="card">${kv([['ชื่อ', esc(App.user.full_name)], ['ตำแหน่ง', esc(roleName(App.user.role))], ['คลัง', esc(App.wh.wh_name)], ['เวอร์ชัน', APP_VER]])}</div>
+  S.html = () => `<div class="pane"><h1>ฉัน</h1><div class="card">${kv([['ชื่อ', esc(App.user.full_name)], ['ตำแหน่ง', esc(roleName(App.user.role))], ['คลัง', esc(App.wh.wh_name)], ['เวอร์ชัน', APP_VER]])}</div>${usageCard()}
     <div class="cards">${App.can('label') ? link('#/labels', 'printer', 'ข้อมูลป้าย / LPN') : ''}${App.can('receive') ? link('#/grlist', 'clipboard', 'ใบรับที่ยืนยันแล้ว') : ''}</div>
     <div class="btns"><button class="btn" data-act="pickWh">${ic('warehouse')}เปลี่ยนคลัง</button><button class="btn red" data-act="out">${ic('user')}ออกจากระบบ</button></div></div>`;
   S.act = { async out() { await Repo.logout(); await App.enter(); } };
@@ -3608,6 +3624,8 @@ const Files = {
   put(k, blob) { return this.run('readwrite', s => s.put(blob, k)); },
   del(k) { if (this.urls[k]) URL.revokeObjectURL(this.urls[k]); delete this.urls[k]; return this.run('readwrite', s => s.delete(k)); },
   async url(k) { if (!(k in this.urls)) { const b = await this.run('readonly', s => s.get(k)).catch(() => null); this.urls[k] = b ? URL.createObjectURL(b) : ''; } return this.urls[k]; },
+  /** ลบไฟล์ที่ไม่มีไฟล์แนบในข้อมูลอ้างถึงแล้ว (หลังล้าง / รีเซ็ต / นำเข้าข้อมูล หรือบันทึกไฟล์แนบไม่สำเร็จ) */
+  async prune(keep = []) { const ks = await this.run('readonly', s => s.getAllKeys()).catch(() => []), set = new Set(keep); let n = 0; for (const k of ks) if (!set.has(k)) { await this.del(k).catch(() => {}); n++; } return n; },
   async fill(root) { for (const el of root.querySelectorAll('img[data-file]')) { const u = await this.url(el.dataset.file); if (u) el.src = u; else el.replaceWith(Object.assign(document.createElement('span'), { textContent: 'ไฟล์ไม่อยู่ในเครื่องนี้' })); } }
 };
 /** ย่อรูปให้ด้านยาวไม่เกิน max px เป็น JPEG (รูปจากกล้องเครื่องยิง 3–5 MB เหลือราว 200 KB) ไฟล์อื่นคืนตามเดิม */
@@ -3710,21 +3728,24 @@ async function countScreen([id]) {
    14) หน้าจอ: ข้อมูลหลัก
    ===================================================================== */
 const DOC_ST = { OPEN: ['OPEN', 'c'], PARTIAL: ['PARTIAL', 'warn'], CLOSED: ['CLOSED', 'ok'], CANCELLED: ['CANCELLED', 'bad'], ALLOCATED: ['ALLOCATED', 'warn'], PICKING: ['PICKING', 'warn'], PICKED: ['PICKED', 'ok'], SHIPPED: ['SHIPPED', 'ok'] };
+/** สำรอง / นำเข้า / รีเซ็ต / ล้างข้อมูล (สิทธิ์ data) แล้วลบไฟล์แนบที่ไม่มีข้อมูลอ้างถึงออกจากเครื่อง */
+const DATA_ACT = {
+  async exp() { saveFile(`wmslite_rev2_${stamp()}.json`, JSON.stringify(await Repo.exportJson(App.ctx), null, 2), 'application/json'); Feedback.ok('ส่งออกแล้ว (ไฟล์แนบไม่รวมอยู่ในไฟล์นี้)'); },
+  imp() {
+    const f = document.createElement('input'); f.type = 'file'; f.accept = 'application/json,.json';
+    f.onchange = async () => { const file = f.files && f.files[0]; if (!file) return; let data; try { data = JSON.parse(await file.text()); } catch (e) { return Feedback.bad('ไฟล์ไม่ใช่ JSON'); } if (!await Sheet.confirm('นำเข้าข้อมูล?', '<p>ข้อมูลในเครื่องนี้จะถูกแทนที่ด้วยไฟล์ ใช้ส่งต่อระหว่างเครื่อง ไม่ได้ซิงก์สด</p><p class="mute small">ไฟล์แนบที่ข้อมูลใหม่ไม่ได้อ้างถึงจะถูกลบออกจากเครื่องนี้</p>', 'นำเข้า', 'inbox', true)) return; await Repo.importJson(data, App.ctx, newKey('IMP')); await Files.prune(await Repo.fileKeys()); Feedback.ok('นำเข้าแล้ว'); await App.enter('#/master'); };
+    f.click();
+  },
+  async reset() { if (!await Sheet.confirm('รีเซ็ตข้อมูล?', '<p>ข้อมูลที่ลองทำไว้ในเครื่องนี้จะหายทั้งหมด รวมไฟล์แนบ และกลับเป็นข้อมูลตัวอย่าง</p>', 'รีเซ็ต', 'reset', true)) return; await Repo.reset(App.ctx); await Files.prune(); Feedback.ok('รีเซ็ตแล้ว'); await App.enter('#/master'); },
+  async clear() { if (!await Sheet.confirm('เริ่มจากข้อมูลว่าง?', '<p>ข้อมูลทั้งหมดในเครื่องนี้จะหาย รวมข้อมูลตัวอย่างและไฟล์แนบ แล้วให้ตั้งคลังและผู้ใช้แรกเอง</p>', 'ล้างทั้งหมด', 'trash', true)) return; await Repo.clear(App.ctx); await Files.prune(); await App.enter('#/master'); }
+};
+const usageCard = () => { const u = storeUsage(DB.size || 0); return `<div class="card ${u.pct >= 80 ? 'late' : ''}">${kv([['พื้นที่ในเครื่อง', usageTxt(u)]])}${u.pct >= 80 ? `<div class="notice bad">${ic('alert')}<span>ใกล้เต็ม เต็มแล้วจะบันทึกงานไม่ได้ ให้ผู้ดูแลส่งออก JSON เก็บไว้ แล้วล้างข้อมูลเก่า</span></div>` : ''}</div>`; };
 function masterExtra() {
   const S = { parent: '#/master' };
   const link = (href, icon, title, sub) => `<a class="card" href="${href}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></a>`;
   const btnCard = (act, icon, title, sub, red) => `<button class="card ${red ? 'late' : ''}" data-act="${act}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></button>`;
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'ข้อมูลหลัก')}<div class="cards">${link('#/labels', 'printer', 'ข้อมูลป้าย / LPN', 'ส่งข้อมูลให้โปรแกรมพิมพ์')}${App.can('users') ? link('#/settings', 'gear', 'ตั้งค่าระบบ / สิทธิ์', 'เปอร์เซ็นต์รับเกิน รูปแบบช่อง สิทธิ์') : ''}${link('#/selftest', 'flask', 'Self-test', 'ตรวจกฎธุรกิจในเครื่องนี้')}${App.can('data') ? btnCard('exp', 'download', 'ส่งออก JSON', 'สำเนาข้อมูลทั้งคลัง') + btnCard('imp', 'inbox', 'นำเข้า JSON', 'แทนที่ข้อมูลในเครื่องนี้') + btnCard('reset', 'reset', 'รีเซ็ตข้อมูลตัวอย่าง', 'ล้างของที่ลอง แล้วกลับเป็นตัวอย่าง', true) + btnCard('clear', 'trash', 'เริ่มจากว่าง', 'ล้างทั้งหมด แล้วตั้งคลังใหม่', true) : ''}</div></div>`;
-  S.act = {
-    async exp() { saveFile(`wmslite_rev2_${stamp()}.json`, JSON.stringify(await Repo.exportJson(App.ctx), null, 2), 'application/json'); Feedback.ok('ส่งออกแล้ว'); },
-    imp() {
-      const f = document.createElement('input'); f.type = 'file'; f.accept = 'application/json,.json';
-      f.onchange = async () => { const file = f.files && f.files[0]; if (!file) return; let data; try { data = JSON.parse(await file.text()); } catch (e) { return Feedback.bad('ไฟล์ไม่ใช่ JSON'); } if (!await Sheet.confirm('นำเข้าข้อมูล?', '<p>ข้อมูลในเครื่องนี้จะถูกแทนที่ด้วยไฟล์ ใช้ส่งต่อระหว่างเครื่อง ไม่ได้ซิงก์สด</p>', 'นำเข้า', 'inbox', true)) return; await Repo.importJson(data, App.ctx, newKey('IMP')); Feedback.ok('นำเข้าแล้ว'); await App.enter('#/master'); };
-      f.click();
-    },
-    async reset() { if (!await Sheet.confirm('รีเซ็ตข้อมูล?', '<p>ข้อมูลที่ลองทำไว้ในเครื่องนี้จะหายทั้งหมด และกลับเป็นข้อมูลตัวอย่าง</p>', 'รีเซ็ต', 'reset', true)) return; await Repo.reset(App.ctx); Feedback.ok('รีเซ็ตแล้ว'); await App.enter('#/master'); },
-    async clear() { if (!await Sheet.confirm('เริ่มจากข้อมูลว่าง?', '<p>ข้อมูลทั้งหมดในเครื่องนี้จะหาย รวมข้อมูลตัวอย่าง แล้วให้ตั้งคลังและผู้ใช้แรกเอง</p>', 'ล้างทั้งหมด', 'trash', true)) return; await Repo.clear(App.ctx); await App.enter('#/master'); }
-  };
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'ข้อมูลหลัก')}${usageCard()}<div class="cards">${link('#/labels', 'printer', 'ข้อมูลป้าย / LPN', 'ส่งข้อมูลให้โปรแกรมพิมพ์')}${App.can('users') ? link('#/settings', 'gear', 'ตั้งค่าระบบ / สิทธิ์', 'เปอร์เซ็นต์รับเกิน รูปแบบช่อง สิทธิ์') : ''}${link('#/selftest', 'flask', 'Self-test', 'ตรวจกฎธุรกิจในเครื่องนี้')}${App.can('data') ? btnCard('exp', 'download', 'ส่งออก JSON', 'สำเนาข้อมูลทั้งคลัง') + btnCard('imp', 'inbox', 'นำเข้า JSON', 'แทนที่ข้อมูลในเครื่องนี้') + btnCard('reset', 'reset', 'รีเซ็ตข้อมูลตัวอย่าง', 'ล้างของที่ลอง แล้วกลับเป็นตัวอย่าง', true) + btnCard('clear', 'trash', 'เริ่มจากว่าง', 'ล้างทั้งหมด แล้วตั้งคลังใหม่', true) : ''}</div></div>`;
+  S.act = DATA_ACT;
   return S;
 }
 async function masterScreen([ent]) {
@@ -3756,14 +3777,6 @@ async function masterScreen([ent]) {
         } catch (e) { Feedback.bad(e.message); } };
       f.click();
     },
-    async exp() { saveFile(`wmslite_rev2_${stamp()}.json`, JSON.stringify(await Repo.exportJson(App.ctx), null, 2), 'application/json'); Feedback.ok('ส่งออกแล้ว'); },
-    imp() {
-      const f = document.createElement('input'); f.type = 'file'; f.accept = 'application/json,.json';
-      f.onchange = async () => { const file = f.files && f.files[0]; if (!file) return; let data; try { data = JSON.parse(await file.text()); } catch (e) { return Feedback.bad('ไฟล์ไม่ใช่ JSON'); } if (!await Sheet.confirm('นำเข้าข้อมูล?', '<p>ข้อมูลในเครื่องนี้จะถูกแทนที่ด้วยไฟล์ ใช้ส่งต่อระหว่างเครื่อง ไม่ได้ซิงก์สด</p>', 'นำเข้า', 'inbox', true)) return; await Repo.importJson(data, App.ctx, newKey('IMP')); Feedback.ok('นำเข้าแล้ว'); await App.enter('#/master'); };
-      f.click();
-    },
-    async reset() { if (!await Sheet.confirm('รีเซ็ตข้อมูล?', '<p>ข้อมูลที่ลองทำไว้ในเครื่องนี้จะหายทั้งหมด และกลับเป็นข้อมูลตัวอย่าง</p>', 'รีเซ็ต', 'reset', true)) return; await Repo.reset(App.ctx); Feedback.ok('รีเซ็ตแล้ว'); await App.enter('#/master'); },
-    async clear() { if (!await Sheet.confirm('เริ่มจากข้อมูลว่าง?', '<p>ข้อมูลทั้งหมดในเครื่องนี้จะหาย รวมข้อมูลตัวอย่าง แล้วให้ตั้งคลังและผู้ใช้แรกเอง</p>', 'ล้างทั้งหมด', 'trash', true)) return; await Repo.clear(App.ctx); await App.enter('#/master'); }
   };
   return S;
 }
@@ -3897,25 +3910,56 @@ async function reportScreen([name, pid]) {
 const LABEL_COLS = ['label_type', 'code', 'title', 'subtitle', 'sku', 'uom', 'qty_per_base', 'lpn', 'loc_code', 'zone', 'rack', 'level', 'slot', 'wh_code', 'copies'].map(k => ({ k, l: k }));
 const exportLabels = (name, items) => { saveFile(`labels_${name}_${App.wh.wh_code}_${stamp()}.csv`, toCsv(LABEL_COLS, items.map(x => ({ wh_code: App.wh.wh_code, copies: 1, subtitle: x.sub || '', ...x }))), 'text/csv;charset=utf-8'); Feedback.ok(`ส่งออกข้อมูล ${items.length} ป้าย`); };
 const locItem = l => { const q = parseLoc(l.loc_code) || {}; return { label_type: 'LOCATION', code: l.loc_code, loc_code: l.loc_code, zone: l.zone || '', rack: q.rack || '', level: q.level || '', slot: q.slot || '' }; };
-/** รายการป้ายบนจอ: แค่ให้ตรวจก่อนส่งออก (ภาพป้ายจริงออกแบบใน BarTender / Q-Label) */
-const labelList = xs => `<div class="cards">${xs.slice(0, 200).map(x => `<div class="card lbl">${ic(x.label_type === 'SIGN' ? 'rack' : x.label_type === 'LPN' ? 'pallet' : x.label_type === 'PRODUCT' ? 'tag' : 'pin')}<div class="grow"><b>${esc(x.code || x.title)}</b>${x.code && x.title ? `<div class="wrap">${esc(x.title)}</div>` : ''}${x.sub ? `<div class="mute small">${esc(x.sub)}</div>` : ''}</div></div>`).join('')}</div>${xs.length > 200 ? `<p class="mute">แสดง 200 จาก ${fmt(xs.length)} ป้าย ไฟล์ CSV มีครบ</p>` : ''}`;
+/* Code 128 ชุด B (ASCII 32–126): ความกว้างแท่ง/ช่องของค่า 0–105 และ stop (106) */
+const C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
+const code128 = s => { if (!s || !/^[ -~]+$/.test(s)) return null; const v = [104, ...[...s].map(c => c.charCodeAt(0) - 32)]; v.push(v.reduce((a, c, i) => a + c * (i || 1), 0) % 103); return [...v, 106].map(i => C128[i]).join(''); };
+/** บาร์โค้ด SVG (เว้นขอบเงียบ 10 โมดูล) รหัสที่ไม่ใช่ ASCII คืนค่าว่าง */
+const barSvg = (s, a = '') => { const w = code128(s); if (!w) return ''; let x = 10, r = ''; [...w].forEach((d, i) => { if (i % 2 === 0) r += `M${x} 0h${d}v1h-${d}z`; x += +d; }); return `<svg ${a} viewBox="0 0 ${x + 10} 1" preserveAspectRatio="none"><path d="${r}"/></svg>`; };
+const LBL_KIND = { LOCATION: 'ช่องเก็บ', LPN: 'พาเลท', PRODUCT: 'สินค้า' };
+/** ภาพตัวอย่างป้าย 100×50 มม. (ป้ายจริงออกแบบใน BarTender / Q-Label) ป้ายหัวแร็ค/ชั้นเป็นตัวใหญ่ไม่มีบาร์โค้ด */
+const labelSvg = x => { const t = s => esc(String(s || '').slice(0, 44)), code = x.code || '', big = x.title || code;
+  if (!code) return `<svg class="lsvg" viewBox="0 0 400 200" role="img" aria-label="${t(big)}"><rect width="400" height="200" rx="8"/><text x="200" y="112" text-anchor="middle" font-size="${Math.min(64, 640 / Math.max(1, big.length))}" font-weight="700">${t(big)}</text></svg>`;
+  return `<svg class="lsvg" viewBox="0 0 400 200" role="img" aria-label="ป้าย ${t(code)}"><rect width="400" height="200" rx="8"/><text x="20" y="32" font-size="18" font-weight="700">${t(x.title && x.title !== 'Location' ? x.title : LBL_KIND[x.label_type] || '')}</text>${barSvg(code, 'x="20" y="44" width="360" height="86"') || `<text x="200" y="96" text-anchor="middle" font-size="14">พิมพ์บาร์โค้ดไม่ได้ (มีอักษรนอก ASCII)</text>`}<text class="c" x="200" y="164" text-anchor="middle" font-size="${Math.min(32, 600 / Math.max(1, code.length))}" font-weight="700">${t(code)}</text>${x.sub ? `<text x="200" y="190" text-anchor="middle" font-size="15">${t(x.sub)}</text>` : ''}</svg>`; };
+/** รายการป้ายบนจอเป็นภาพตัวอย่าง SVG ให้ตรวจก่อนส่งออก */
+const labelList = xs => `<div class="cards lbls">${xs.slice(0, 200).map(x => `<div class="card lbl">${labelSvg(x)}</div>`).join('')}</div>${xs.length > 200 ? `<p class="mute">แสดง 200 จาก ${fmt(xs.length)} ป้าย ไฟล์ CSV มีครบ</p>` : ''}`;
+/* ป้ายของที่ติดตั้งถาวรตามขอบเขตที่เลือก โซน > แร็ค > ชั้น > ช่อง: ป้ายช่อง และป้ายหัวแร็ค/ชั้น (ตัวใหญ่ไว้มองหาจากทางเดิน ไม่ใช้ยิง)
+   พาเลทย้ายได้และมากับของรับเข้า จึงไม่แสดงที่นี่ (ป้าย LPN ใหม่อยู่แท็บ LPN ใหม่) */
+const lblNum = v => /^\d+$/.test(v) ? String(Number(v)) : v;
+function labelItems(all, sel, inc) {
+  const xs = all.filter(x => LP.every(([k]) => !sel[k] || x.p[k] === sel[k])), out = [], uq = (a, k) => [...new Set(a.map(x => x.p[k]).filter(v => v !== ''))];
+  const sub = x => x.p.zone === LP_FLOOR ? (isRcv(x.l) ? 'จุดพักรับ' : x.l.storage_mode) : `แร็ค ${x.p.rack} · ชั้น ${lblNum(x.p.level)}${x.p.slot ? ' · ช่อง ' + lblNum(x.p.slot) : ''}`;
+  if (inc.sign) uq(xs.filter(x => x.p.zone !== LP_FLOOR), 'rack').forEach(rk => { if (!sel.level) out.push({ label_type: 'SIGN', code: '', title: `แร็ค ${rk}`, rack: rk }); uq(xs.filter(x => x.p.rack === rk), 'level').sort().forEach(lv => out.push({ label_type: 'SIGN', code: '', title: `${rk} · ชั้น ${lblNum(lv)}`, rack: rk, level: lv })); });
+  if (inc.loc) xs.forEach(x => out.push({ ...locItem(x.l), title: 'Location', sub: sub(x) }));
+  return out;
+}
 async function labelsScreen([g]) {
-  const all = await Repo.listLocations(App.ctx), grp = l => { const q = parseLoc(l.loc_code); return q ? q.rack : l.zone || 'อื่นๆ'; }, gs = [...new Set(all.map(grp))].sort((a, b) => (a === 'อื่นๆ') - (b === 'อื่นๆ') || a.localeCompare(b));
-  const mode = g === 'lpn' ? 'lpn' : g === 'sign' ? 'sign' : g === 'queue' ? 'queue' : 'loc', cur = mode === 'loc' && g ? decodeURIComponent(g) : gs[0], list = all.filter(l => grp(l) === cur);
-  const sub = l => { const q = parseLoc(l.loc_code); return q ? `แร็ค ${q.rack} · ชั้น ${Number(q.level)} · ช่อง ${Number(q.slot)}` : isRcv(l) ? 'จุดพักรับ' : l.storage_mode; };
-  // ป้ายหัวแร็คและป้ายชั้น: ตัวใหญ่ไว้มองหาจากทางเดิน ไม่ใช้ยิง
-  const racks = [...new Set(all.map(l => parseLoc(l.loc_code)).filter(Boolean).map(q => q.rack))].sort(), signs = racks.flatMap(rk => [{ code: `แร็ค ${rk}`, label_type: 'SIGN', rack: rk }, ...[...new Set(all.map(l => parseLoc(l.loc_code)).filter(q => q && q.rack === rk).map(q => q.level))].sort().map(lv => ({ code: `${rk} · ชั้น ${Number(lv)}`, label_type: 'SIGN', rack: rk, level: lv }))]);
-  const tabs = `<div class="seg"><button data-act="m" data-m="loc" aria-pressed="${mode === 'loc'}">ป้ายช่อง</button><button data-act="m" data-m="sign" aria-pressed="${mode === 'sign'}">หัวแร็ค/ชั้น</button><button data-act="m" data-m="lpn" aria-pressed="${mode === 'lpn'}">LPN ใหม่</button><button data-act="m" data-m="queue" aria-pressed="${mode === 'queue'}">คิวพิมพ์</button></div>`;
-  const S = { parent: '#/master/location', n: 10 }; if (mode === 'queue') S.jobs = await Repo.labelJobs(App.ctx);
-  S.html = () => `<div class="pane"><div>${top_('ข้อมูลป้าย', mode === 'loc' ? `${list.length} ป้าย` : mode === 'sign' ? `${signs.length} ป้าย` : 'พาเลทใหม่')}${tabs}${mode === 'loc' && gs.length > 1 ? `<div class="seg">${gs.map(x => `<button data-act="g" data-g="${esc(x)}" aria-pressed="${x === cur}">${esc(x)}</button>`).join('')}</div>` : ''}</div>
+  const mode = g === 'lpn' ? 'lpn' : g === 'queue' ? 'queue' : 'loc';
+  const all = (await Repo.listLocations(App.ctx)).map(l => ({ l, p: lpParts(l) })).sort((a, b) => a.l.loc_code.localeCompare(b.l.loc_code, 'en', { numeric: true }));
+  const uq = (a, k) => [...new Set(a.map(x => x.p[k]).filter(v => v !== ''))], zones = uq(all, 'zone').sort((a, b) => (a === LP_FLOOR) - (b === LP_FLOOR) || a.localeCompare(b, 'en', { numeric: true }));
+  const S = { parent: '#/master/location', n: 10, sel: { zone: zones[0] || '' }, inc: { loc: g !== 'sign', sign: g === 'sign' } }; if (mode === 'queue') S.jobs = await Repo.labelJobs(App.ctx);
+  const tabs = `<div class="seg"><button data-act="m" data-m="loc" aria-pressed="${mode === 'loc'}">เลือกป้าย</button><button data-act="m" data-m="lpn" aria-pressed="${mode === 'lpn'}">LPN ใหม่</button><button data-act="m" data-m="queue" aria-pressed="${mode === 'queue'}">คิวพิมพ์</button></div>`;
+  const zname = z => z === LP_FLOOR ? 'พื้น / จุดพัก' : `โซน ${z}`, path = () => [App.wh.wh_name, S.sel.zone && zname(S.sel.zone), S.sel.rack && `แร็ค ${S.sel.rack}`, S.sel.level && `ชั้น ${lblNum(S.sel.level)}`, S.sel.slot && (S.sel.zone === LP_FLOOR ? S.sel.slot : `ช่อง ${lblNum(S.sel.slot)}`)].filter(Boolean);
+  const chip = (k, v, html) => `<button data-act="pk" data-k="${k}" data-v="${esc(v)}" aria-pressed="${(S.sel[k] || '') === v}">${html}</button>`;
+  const picker = () => { const s = S.sel, out = [], z = all.filter(x => x.p.zone === s.zone), r = z.filter(x => x.p.rack === s.rack), lv = r.filter(x => x.p.level === s.level);    out.push(`<p class="lpk">เลือกโซน</p><div class="seg pk">${zones.map(v => chip('zone', v, ic(v === LP_FLOOR ? 'pallet' : 'pin') + esc(zname(v)))).join('')}${zones.length > 1 ? chip('zone', '', ic('box') + 'ทุกโซน') : ''}</div>`);
+    if (s.zone && s.zone !== LP_FLOOR) out.push(`<p class="lpk">แร็คในโซน ${esc(s.zone)}</p><div class="cards">${uq(z, 'rack').map(rk => { const n = z.filter(x => x.p.rack === rk); return `<button class="card rk ${s.rack === rk ? 'on' : ''}" data-act="pk" data-k="rack" data-v="${esc(rk)}" aria-pressed="${s.rack === rk}"><div class="row"><span class="rki">${ic('rack')}</span><div class="grow"><b>แร็ค ${esc(rk)}</b><div class="mute small">${uq(n, 'level').length} ชั้น · ${n.length} ช่อง</div></div>${ic('next')}</div></button>`; }).join('')}</div>`);
+    if (s.rack) out.push(`<p class="lpk">เลือกชั้นในแร็ค ${esc(s.rack)}</p><div class="seg pk">${uq(r, 'level').sort().map(v => chip('level', v, ic('rack') + `ชั้น ${lblNum(v)}`)).join('')}</div>`);
+    if (s.level && uq(lv, 'slot').length) out.push(`<p class="lpk">เลือกช่องในชั้น ${lblNum(s.level)}</p><div class="seg pk">${uq(lv, 'slot').map(v => chip('slot', v, ic('scan') + `ช่อง ${lblNum(v)}`)).join('')}</div>`);
+    if (s.zone === LP_FLOOR) out.push(`<p class="lpk">เลือกช่องพื้น / จุดพัก</p><div class="seg pk">${z.map(x => chip('slot', x.p.slot, ic('pin') + esc(x.p.slot))).join('')}</div>`);    return out.join(''); };
+  const items = () => labelItems(all, S.sel, S.inc), cnt = k => labelItems(all, S.sel, { [k]: true }).length;
+  const kinds = () => `<p class="lpk">ป้ายที่จะพิมพ์</p><div class="seg pk">${[['loc', 'scan', 'ป้ายช่อง'], ['sign', 'rack', 'หัวแร็ค/ชั้น']].map(([k, i, t]) => `<button data-act="inc" data-k="${k}" aria-pressed="${!!S.inc[k]}">${ic(i)}${t} ${fmt(cnt(k))}</button>`).join('')}</div>`;
+  S.html = () => { const xs = mode === 'loc' ? items() : [];
+    return `<div class="pane"><div>${top_('ข้อมูลป้าย', mode === 'loc' ? `${fmt(xs.length)} ป้าย` : mode === 'lpn' ? 'พาเลทใหม่' : 'คิวพิมพ์')}${tabs}</div>
     ${mode === 'lpn' ? `<div class="ask">สร้าง LPN ใหม่กี่ใบ?</div>${stepper(S.n, { min: 1, max: 500 })}<p class="mute">ระบบรันเลขต่อจากเดิม ไม่ซ้ำ แปะที่พาเลทแล้วยิงตอนรับของหรือย้ายของ</p>${act(btn('mk', 'plus', 'สร้างเลข LPN'))}`
       : mode === 'queue' ? `<div class="cards">${S.jobs.map(j => `<button class="card" data-act="job" data-id="${j.job_id}"><div class="row"><b class="grow wrap">${esc(j.title)}</b><span class="pill ${j.status === 'DONE' ? 'ok' : 'warn'}">${j.status === 'DONE' ? 'ส่งออกแล้ว' : 'รอส่งออก'}</span></div><div class="mute small">${esc(j.kind)} · ${j.n} ป้าย · ${when(j.created_at)}</div></button>`).join('') || empty('printer', 'ยังไม่มีคิว')}</div>`
-      : mode === 'sign' ? (signs.length ? `${labelList(signs.map(x => ({ ...x, title: x.code, code: '' })))}<div class="actions btns two">${btn('queueSign', 'printer', 'เข้าคิว', { main: false })}${btn('csvSign', 'download', 'ส่งออก CSV')}</div>` : need_('ยังไม่มีแร็คตามรูปแบบรหัสช่องที่ตั้งไว้', 'location'))
-      : list.length ? `${labelList(list.map(l => ({ ...locItem(l), sub: sub(l) })))}<div class="actions btns two">${btn('queueLoc', 'printer', 'เข้าคิว', { main: false })}${btn('csvLoc', 'download', 'ส่งออก CSV')}</div>` : need_('คลังนี้ยังไม่มี location', 'location')}</div>`;
+      : !all.length ? need_('คลังนี้ยังไม่มี location', 'location')
+      : `${picker()}<p class="lpath">${path().map(esc).join(' › ')}</p>${kinds()}${xs.length ? labelList(xs) : empty('printer', 'ไม่มีป้ายในขอบเขตนี้')}<div class="actions btns two">${btn('queueSel', 'printer', 'เข้าคิว', { main: false })}${btn('csvSel', 'download', 'ส่งออก CSV')}</div>`}</div>`; };
   S.live = () => { const q = readQty(); if (q >= 1) S.n = q; };
   const queue = async (kind, title, items) => { await Repo.queueLabel({ kind, title, items }, App.ctx, newKey('QUE')); Feedback.ok('เข้าคิวแล้ว'); App.go('#/labels/queue'); };
-  S.act = { g: d => App.go('#/labels/' + encodeURIComponent(d.g)), m: d => App.go('#/labels/' + (d.m === 'loc' ? '' : d.m)), csvLoc: () => exportLabels(`location_${cur}`, list.map(l => ({ ...locItem(l), title: 'Location', sub: sub(l) }))), csvSign: () => exportLabels('sign', signs.map(x => ({ ...x, code: '', title: x.code }))),
-    queueLoc: () => queue('LOCATION', `ป้ายช่อง ${cur || ''}`, list.map(l => ({ ...locItem(l), title: 'Location', sub: sub(l) }))), queueSign: () => queue('SIGN', 'ป้ายหัวแร็ค', signs.map(x => ({ ...x, code: '', title: x.code }))),
+  const picked = () => { const xs = items(); if (!xs.length) fail('REQUIRED', 'ไม่มีป้ายในขอบเขตนี้'); const ks = [...new Set(xs.map(x => x.label_type))]; return { xs, kind: ks.length === 1 ? ks[0] : 'LABEL', name: path().slice(1).join(' ') || 'ทั้งคลัง' }; };
+  S.act = { m: d => App.go('#/labels/' + (d.m === 'loc' ? '' : d.m)),
+    pk: d => { const ks = LP.map(x => x[0]), v = S.sel[d.k] === d.v ? '' : d.v; ks.slice(ks.indexOf(d.k)).forEach(k => delete S.sel[k]); if (v) S.sel[d.k] = v; App.render(false); },
+    inc: d => { S.inc[d.k] = !S.inc[d.k]; App.render(false); },
+    csvSel: () => { const o = picked(); exportLabels(o.name.replace(/\s+/g, '_'), o.xs); }, queueSel: () => { const o = picked(); return queue(o.kind, `ป้าย ${o.name}`, o.xs); },
     async job(d) { const o = await Repo.finishLabel(+d.id, App.ctx, newKey('LBL')); exportLabels(o.kind || 'label', o.items); if (o.status === 'DONE') { S.jobs = await Repo.labelJobs(App.ctx); App.render(false); } },
     async mk() { const q = readQty(); if (!Number.isInteger(q) || q < 1) fail('BAD_QTY', 'จำนวนต้องเป็นจำนวนเต็ม'); const o = await Repo.newLpns(q, App.ctx, newKey('LPN'));
       App.printJob = { title: `LPN ใหม่ ${o.lpns.length} ใบ`, back: location.hash, items: o.lpns.map(code => ({ label_type: 'LPN', code, lpn: code, title: 'พาเลท', sub: App.wh.wh_name })), kind: 'lpn', note: `${o.lpns[0]} ถึง ${o.lpns[o.lpns.length - 1]}` }; App.go('#/print'); } };
@@ -4047,6 +4091,8 @@ async function runSelfTest() {
     await t.R.login(23, '1234'); await t.R.saveSession({ user_id: 23, wh_id: 1 }); await t.R.logout();
     await t.R.login(1, '1234'); await t.R.logout(); const a = await t.R.login(23, '1234'), s = await t.R.session();
     is([a.wh_id, s.last.user_id, s.last.wh_id, s.last.role, (await t.R.login(1, '1234')).wh_id], [1, 23, 1, 'OPERATOR', 1], 'คลังล่าสุด');
+    const k = (await t.R.session()).users.find(u => u.user_id === 23);
+    is([k.work_whs, k.last_wh, (await t.R.login(23, '1234', 2)).wh_id, (await t.R.session()).users.find(u => u.user_id === 23).last_wh, (await t.R.login(19, '1234', 1)).wh_id], [[2, 1], 1, 2, 2, 2], 'เลือกคลังตอนเข้า / คลังที่ไม่มีสิทธิ์ไม่เข้า');
   });
   await T('Auth', 'คลังที่ทำงานได้: คลังเริ่มต้น + คลังที่เพิ่ม หรือทุกคลัง; เขียนข้ามคลังไม่ได้', async t => {
     const S = id => t.R.login(id, '1234').then(() => t.R.session()).then(s => s.my_whs.map(w => w.wh_id));
@@ -4080,6 +4126,20 @@ async function runSelfTest() {
   await T('Login', 'รายชื่อแบ่งตามคลัง คลังล่าสุดขึ้นก่อน ผู้บริหารนำในกลุ่ม คลังปิดรวมท้าย', async () => {
     const W = [{ wh_id: 1, wh_name: 'A' }, { wh_id: 2, wh_name: 'B' }], U = [['ต', 'OPERATOR', 1], ['ก', 'ADMIN', 1], ['ข', 'OPERATOR', 2], ['ค', 'VIEWER', 9]].map(([n, r, w], i) => ({ user_id: i + 1, full_name: n, role: r, default_wh_id: w }));
     is(usersByWh(U, W, 2).map(g => [g.wh ? g.wh.wh_name : null, g.users.map(u => u.full_name)]), [['B', ['ข']], ['A', ['ก', 'ต']], [null, ['ค']]], 'กลุ่ม');
+    U[2].work_whs = [2, 1]; U[1].work_whs = [1, 2];
+    is(usersByWh(U, W, 1).map(g => [g.wh ? g.wh.wh_name : null, g.users.map(u => u.full_name)]), [['A', ['ก', 'ข', 'ต']], ['B', ['ก', 'ข']], [null, ['ค']]], 'ทำได้หลายคลังขึ้นทุกกลุ่ม');
+  });
+  await T('Label', 'บาร์โค้ด Code 128 B เป็น SVG ทุกป้าย', async () => {
+    const sum = p => [...p].reduce((a, d) => a + +d, 0), w = code128('PJJ123C');
+    is([C128.length, new Set(C128).size, C128.slice(0, 106).every(p => sum(p) === 11), sum(C128[106]), C128[0], C128[33], C128[104]], [107, 107, true, 13, '212222', '111323', '211214'], 'ตาราง');
+    is([w.slice(0, 6), w.slice(-13, -7), w.length, code128('ก'), barSvg('')], ['211214', C128[55], 6 * 9 + 7, null, ''], 'checksum (PJJ123C = 55)');
+    is([/<path/.test(labelSvg({ label_type: 'LOCATION', code: 'A-01-02-03' })), /<path/.test(labelSvg({ label_type: 'SIGN', title: 'แร็ค A' }))], [true, false], 'ป้ายช่องมีบาร์โค้ด ป้ายหัวแร็คไม่มี');
+  });
+  await T('Label', 'เลือกป้ายตามขอบเขต โซน > แร็ค > ชั้น > ช่อง (ไม่มีป้ายพาเลท)', async t => {
+    const all = (await t.R.listLocations(ADM)).map(l => ({ l, p: lpParts(l) })), rk = all.find(x => x.p.rack).p, inR = all.filter(x => x.p.rack === rk.rack), lvs = new Set(inR.map(x => x.p.level)).size;
+    const sel = { zone: rk.zone, rack: rk.rack }, L = (s, inc) => labelItems(all, s, inc);
+    is([L(sel, { loc: true }).length, L(sel, { sign: true }).map(x => x.title)[0], L(sel, { sign: true }).length, L({ ...sel, level: rk.level }, { sign: true }).length, L(sel, { loc: true, sign: true, lpn: true }).some(x => x.label_type === 'LPN'), L({}, { loc: true }).length],
+      [inR.length, 'แร็ค ' + rk.rack, 1 + lvs, 1, false, all.length], 'ขอบเขต');
   });
   await T('Rack', 'เลือกช่องทีละขั้น โซน > แร็ค > ชั้น > ช่อง', async () => {
     const L = [[1, 'C-01-01-01'], [2, 'C-01-01-02'], [3, 'A-01-02'], [4, 'F-01', 'FLOOR'], [5, 'RCV-01', 'FLOOR', 'RCV']].map(([id, c, m, z]) => ({ location_id: id, loc_code: c, storage_mode: m || 'RACK', zone: z || '' })), f = { n: 'location_id', l: 'ช่องประจำ' };
@@ -4221,6 +4281,11 @@ async function runSelfTest() {
     await t.R.importMaster('product', [{ sku: 'ACME-002', product_name: 'นำเข้า', owner_id: 'acme' }], SUP, 'K'); is(t.db().product.find(x => x.sku === 'ACME-002').owner_id, o.id, 'นำเข้าด้วยรหัสเจ้าของ');
     await t.no('NOT_FOUND', () => t.R.importMaster('product', [{ sku: 'ACME-003', product_name: 'ผิด', owner_id: 'NOPE' }], SUP, 'L'));
   });
+  await T('Storage', 'พื้นที่ในเครื่อง: คิดเปอร์เซ็นต์ถูก และรู้ว่าไฟล์ไหนยังมีข้อมูลอ้างถึง', async t => {
+    is([storeUsage(0).pct, storeUsage(4e6).pct, storeUsage(4.75e6).pct, storeUsage(9e6).pct, storeUsage(1234567).mb], [0, 80, 95, 100, 1.2], 'เปอร์เซ็นต์');
+    is(await t.R.fileKeys(), [], 'ยังไม่มีไฟล์'); await t.R.addAttachment({ ref_type: 'PO', ref_id: 4, file_key: 'keep00001', file_name: 'a.jpg', mime: 'image/jpeg', size_bytes: 1000 }, OP, 'A');
+    const a = await t.R.addAttachment({ ref_type: 'PO', ref_id: 4, file_key: 'gone00001', file_name: 'b.jpg', mime: 'image/jpeg', size_bytes: 1000 }, OP, 'B'); await t.R.removeAttachment(a.att_id, OP, 'C');
+    is(await t.R.fileKeys(), ['keep00001'], 'เหลือเฉพาะไฟล์ที่ยังแนบอยู่'); });
   await T('Attach', 'ไฟล์แนบ: แนบได้ตามสิทธิ์ของเอกสาร รูป/PDF ไม่เกิน 3 MB เอกสารละ 10 ไฟล์ ลบได้เฉพาะคนแนบหรือหัวหน้า', async t => {
     const f = (k, o = {}) => ({ ref_type: 'PO', ref_id: 4, file_key: 'k' + k.padStart(8, '0'), file_name: 'box.jpg', mime: 'image/jpeg', size_bytes: 200000, ...o });
     const a = await t.R.addAttachment(f('1', { note: 'กล่องบุบ' }), OP, 'A'); is([a.ref_type, a.ref_id, a.created_by, a.wh_id], ['PO', 4, 12, 1], 'แนบ');
@@ -4484,7 +4549,7 @@ async function selftestScreen() {
 async function setupScreen() {
   const key = newKey('SETUP'), f = (n, l, v, max) => `<label class="fld"><span>${l}</span><input name="${n}" maxlength="${max}" value="${v}" autocomplete="off"></label>`;
   return { html: () => `<div class="pane"><h1>ตั้งค่าเริ่มต้น</h1>${f('wh_name', 'ชื่อคลัง', '', 100)}${f('wh_code', 'รหัสคลัง', 'WH01', 20)}${f('full_name', 'ชื่อผู้ดูแล', '', 100)}${f('username', 'ชื่อเข้าระบบ', 'admin', 50)}<label class="fld"><span>PIN 4-6 หลัก</span><input name="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>${act(btn('seed', 'reset', 'ใช้ตัวอย่าง', { main: false }), btn('ok', 'check', 'เริ่มใช้'))}</div>`,
-    act: { async ok() { const d = {}; mainEl.querySelectorAll('[name]').forEach(i => { d[i.name] = i.value; }); await Repo.setup(d, key); Feedback.ok('พร้อมใช้งาน'); await App.enter('#/master'); }, async seed() { await Repo.reset(); await App.enter('#/receive'); } } };
+    act: { async ok() { const d = {}; mainEl.querySelectorAll('[name]').forEach(i => { d[i.name] = i.value; }); await Repo.setup(d, key); Feedback.ok('พร้อมใช้งาน'); await App.enter('#/master'); }, async seed() { await Repo.reset(); await Files.prune(); await App.enter('#/receive'); } } };
 }
 
 /* =====================================================================
@@ -4492,18 +4557,21 @@ async function setupScreen() {
    ===================================================================== */
 async function loginScreen() {
   const s = await Repo.session(), S = { u: null, pin: '' };
-  const pad = () => `<div class="pin"><div class="pin-top"><button class="ico" data-act="who" aria-label="เปลี่ยนคน">${ic('back')}</button><div class="grow"><b class="cut">${esc(S.u.full_name)}</b><div class="pin-dots" aria-label="PIN ${S.pin.length} หลัก">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < S.pin.length ? 'on' : ''}"></i>`).join('')}</div></div></div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn" data-act="n" data-n="${n}">${n}</button>`).join('')}<button class="btn" data-act="del" aria-label="ลบ">${ic('back')}</button><button class="btn" data-act="n" data-n="0">0</button><button class="btn main" data-act="go" aria-label="เข้าระบบ">${ic('check')}</button></div></div>`;
+  const pad = () => `<div class="pin"><div class="pin-top"><button class="ico" data-act="who" aria-label="เปลี่ยนคน">${ic('back')}</button><div class="grow"><b class="cut">${esc(S.u.full_name)}</b>${S.wh && (S.u.work_whs || []).length > 1 ? `<div class="mute small cut">เข้า ${esc(whName(S.wh))}</div>` : ''}<div class="pin-dots" aria-label="PIN ${S.pin.length} หลัก">${[0, 1, 2, 3, 4, 5].map(i => `<i class="${i < S.pin.length ? 'on' : ''}"></i>`).join('')}</div></div></div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn" data-act="n" data-n="${n}">${n}</button>`).join('')}<button class="btn" data-act="del" aria-label="ลบ">${ic('back')}</button><button class="btn" data-act="n" data-n="0">0</button><button class="btn main" data-act="go" aria-label="เข้าระบบ">${ic('check')}</button></div></div>`;
   /* คนเยอะ (หลายคลัง) เปิดเฉพาะคลังที่เครื่องนี้ใช้ล่าสุด คลังอื่นพับไว้ ค้นหาแล้วกางทุกกลุ่มที่เจอ */
-  const card = u => `<button class="card" data-act="u" data-id="${u.user_id}"><div class="row">${ic('user')}<div class="grow"><b>${esc(u.full_name)}</b><div class="mute small">${esc(roleName(u.role))}${u.all_wh ? ' · ทุกคลัง' : ''}</div></div>${ic('next')}</div></button>`;
-  const list = () => { const q = norm(S.q || ''), many = s.users.length > 12, gs = usersByWh(s.users.filter(u => !q || norm(u.full_name + ' ' + u.username).includes(q)), s.warehouses, s.wh && s.wh.wh_id); return gs.map((x, i) => whGroup(x, !many || q || i === 0, x.users.map(card).join(''))).join('') || empty('user', 'ไม่พบ'); };
+  /* คนที่ทำได้หลายคลังขึ้นทุกกลุ่มที่ทำงานได้ แตะในกลุ่มไหนเข้าคลังนั้น และบอกคลังที่ใช้ล่าสุด */
+  const whName = id => (s.warehouses.find(w => w.wh_id === id) || {}).wh_name || '';
+  const card = (u, w) => { const multi = (u.work_whs || []).length > 1, last = multi && u.last_wh ? whName(u.last_wh) : '';
+    return `<button class="card" data-act="u" data-id="${u.user_id}" data-wh="${w ? w.wh_id : ''}"><div class="row">${ic('user')}<div class="grow"><b>${esc(u.full_name)}</b><div class="mute small">${esc(roleName(u.role))}${u.all_wh ? ' · ทุกคลัง' : multi ? ` · ${u.work_whs.length} คลัง` : ''}</div>${last ? `<div class="mute small">ล่าสุด: ${esc(last)}${w && w.wh_id === u.last_wh ? ' (คลังนี้)' : ''}</div>` : ''}</div>${ic('next')}</div></button>`; };
+  const list = () => { const q = norm(S.q || ''), many = s.users.length > 12, gs = usersByWh(s.users.filter(u => !q || norm(u.full_name + ' ' + u.username).includes(q)), s.warehouses, s.wh && s.wh.wh_id); return gs.map((x, i) => whGroup(x, !many || q || i === 0, x.users.map(u => card(u, x.wh)).join(''))).join('') || empty('user', 'ไม่พบ'); };
   const lu = s.last && s.users.find(u => u.user_id === s.last.user_id), lw = lu && (s.warehouses.find(w => w.wh_id === s.last.wh_id) || {}).wh_name;
   const lastCard = () => lu ? `<p class="mute small" style="margin-top:12px">เข้าล่าสุดในเครื่องนี้ · ${esc(when(s.last.at))}</p><button class="card last" data-act="u" data-id="${lu.user_id}"><div class="row">${ic('user')}<div class="grow"><b>${esc(lu.full_name)}</b><div class="mute small">${esc(roleName(lu.role))}${lw ? ' · ' + esc(lw) : ''}</div></div>${ic('next')}</div></button>` : '';
   S.html = () => S.u ? pad() : `<div class="pane" style="max-width:480px"><h1>เข้าระบบ</h1>${lastCard()}${s.users.length > 8 ? `<input id="lq" class="lq" type="search" placeholder="ค้นหาชื่อ" autocomplete="off" value="${esc(S.q || '')}" aria-label="ค้นหาชื่อ">` : ''}<div id="llist">${list()}</div><p class="mute small" style="text-align:center;margin-top:16px">WMS Lite ${APP_VER}</p></div>`;
   S.after = () => { const i = $('#lq'); if (i) i.dataset.keep = 1; };
   S.live = e => { if (e && e.target.id === 'lq') { S.q = e.target.value; $('#llist').innerHTML = list(); } };
-  S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); S.u = u; S.pin = ''; App.render(); }, who: () => { S.u = null; App.render(); },
+  S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); S.u = u; S.wh = d.wh ? +d.wh : null; S.pin = ''; App.render(); }, who: () => { S.u = null; App.render(); },
     n: d => { if (S.pin.length < 6) S.pin += d.n; App.render(false); }, del: () => { S.pin = S.pin.slice(0, -1); App.render(false); },
-    async go() { try { await Repo.login(S.u.user_id, S.pin); } catch (e) { S.pin = ''; App.render(false); throw e; } Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(homeOf(S.u.role)); } };
+    async go() { try { await Repo.login(S.u.user_id, S.pin, S.wh); } catch (e) { S.pin = ''; App.render(false); throw e; } Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(homeOf(S.u.role)); } };
   return S;
 }
 async function settingsScreen() {
