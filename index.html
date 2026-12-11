@@ -448,7 +448,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.77';
+const APP_VER = '2026.12.10.78';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3354,7 +3354,9 @@ const Feedback = {
   hide() { toastEl.classList.remove('show'); },
   ok(msg) { this.bar('ok', 'check', msg, 1800); if (this.noVib()) { this.flash('ok', 1000); this.tone([[880, .1], [1320, .16]], 'sine', .3); return; } this.flash('ok', 600); this.tone([[880, .07], [1320, .11]], 'sine'); this.buzz('ok'); },
   /** กดปุ่มตัวเลข (PIN/แป้นสั้น): เสียงคลิกสั้นเหมือนแป้นของระบบ + สั่นเบา (เครื่องไม่มีมอเตอร์สั่นได้แค่เสียง) */
-  key() { this.tone([[2200, .012], [1700, .01]], 'square', .07); if (!this.noVib()) this.buzz([28]); },
+  key() { this.tone([[2200, .012], [1700, .01]], 'square', .07); if (!this.noVib()) this.buzz([60]); },
+  /** สั่นเบาทุกครั้งที่แตะปุ่มในระบบ (ไม่มีเสียง) เครื่องไม่มีมอเตอร์สั่นก็ไม่ทำอะไร */
+  tap() { if (!this.noVib()) this.buzz([35]); },
   tick() { this.hide(); this.flash('ok', 250); this.tone([[1320, .06]], 'sine'); this.buzz('tick'); },
   /** เสียงตอนยิง ใช้ลำโพงเครื่องเมื่อมีสะพาน RFID ไม่เช่นนั้นใช้ลำโพงของหน้าเว็บ */
   blip() {
@@ -3627,7 +3629,7 @@ const Hold = { t: 0,
   bump(btn, by) { const i = btn.parentElement.querySelector('input'), dir = +btn.dataset.step, max = i.dataset.max === '' ? Infinity : +i.dataset.max, v = Math.min(max, Math.max(+i.dataset.min, r3((parseFloat(i.value) || 0) + dir * by))); if (String(v) !== i.value) { i.value = v; i.dispatchEvent(new Event('input', { bubbles: true })); } },
   start(btn) { this.stop(); this.bump(btn, 1); let n = 0; const run = () => { n++; this.bump(btn, n > 30 ? 100 : n > 10 ? 10 : 1); this.t = setTimeout(run, 110); }; this.t = setTimeout(run, 420); },
   stop() { clearTimeout(this.t); } };
-document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('[data-step]'); if (b && e.button === 0) { e.preventDefault(); Hold.start(b); } });
+document.addEventListener('pointerdown', e => { const t = e.target.closest && e.target.closest('button, a[href], [data-act], [data-step], [data-dial]'); if (t && e.button === 0 && !t.disabled && !e.target.closest('.pin')) Feedback.tap(); const b = e.target.closest && e.target.closest('[data-step]'); if (b && e.button === 0) { e.preventDefault(); Hold.start(b); } });
 ['pointerup', 'pointercancel', 'blur'].forEach(n => window.addEventListener(n, () => Hold.stop()));
 document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-step]')) e.preventDefault(); });
 document.addEventListener('focusin', e => { if (e.target.id === 'qty') e.target.select(); });
