@@ -8,4 +8,6 @@ services:
       - "8790:8790"
     volumes:
       - ./server/data:/data
+    environment:
+      - TZ=Asia/Bangkok
     restart: unless-stopped

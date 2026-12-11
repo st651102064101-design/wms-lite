@@ -448,7 +448,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.71';
+const APP_VER = '2026.12.10.72';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4427,7 +4427,7 @@ async function auditScreen() {
   S.reload = async () => { S.d = await Repo.listAudit({ days: S.days, user_id: S.user_id, action: S.action, log: S.first }, App.ctx); S.first = false; }; await S.reload();
   const sel = (n, opts, cur) => `<select data-f="${n}">${opts.map(([v, l]) => `<option value="${v}" ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
   S.html = () => `<div class="pane">${top_('ประวัติการใช้งาน', `${fmt(S.d.total)} รายการ${S.d.total > 500 ? ' (แสดง 500 ล่าสุด)' : ''} · เก็บ ${S.d.keep_days ? S.d.keep_days + ' วัน' : 'ตลอด'}`, 'back1')}
-    <div class="row">${sel('days', [[1, 'วันนี้'], [7, '7 วัน'], [30, '30 วัน'], [365, '1 ปี']], S.days)}${sel('user_id', [['', 'ทุกคน'], ...S.d.users.map(u => [u.user_id, u.name])], S.user_id)}${sel('action', [['', 'ทุกเหตุการณ์'], ...Object.entries(AUDIT_ACTIONS)], S.action)}</div>
+    <div class="row" style="flex-wrap:wrap;gap:6px">${sel('days', [[1, 'วันนี้'], [7, '7 วัน'], [30, '30 วัน'], [365, '1 ปี']], S.days)}${sel('user_id', [['', 'ทุกคน'], ...S.d.users.map(u => [u.user_id, u.name])], S.user_id)}${sel('action', [['', 'ทุกเหตุการณ์'], ...Object.entries(AUDIT_ACTIONS)], S.action)}</div>
     <div class="cards">${S.d.rows.map(r => `<button class="card" data-act="open" data-id="${r.log_id}"><div class="row"><div class="grow"><b class="wrap">${esc(AUDIT_ACTIONS[r.action] || r.action)}</b><div class="mute small wrap">${esc(r.at.slice(5, 16))} · ${esc(r.actor || '-')} · ${esc(r.summary)}</div></div>${r.result !== 'OK' ? `<span class="pill ${col[r.result]}">${esc(r.result)}</span>` : ''}</div></button>`).join('') || empty('check', 'ไม่มีรายการ')}</div>
     <div class="foot">${btn('csv', 'download', 'ส่งออก CSV')}</div></div>`;
   S.act = {
