@@ -414,6 +414,7 @@ const COL_DEFAULTS = {
   po_line: { unit_cost: null, lot_id: null },
   issue_order: { to_wh_id: null, parent_issue_id: null, cancelled_at: null, cancelled_by: null, cancel_note: null, carrier: null, tracking_no: null, vehicle_no: null, driver_name: null, shipped_at: null, shipped_by: null },   // ข้อมูลส่งออก NVARCHAR NULL, shipped_at DATETIME2 NULL, shipped_by FK NULL
   goods_receipt_line: { disposition: 'GOOD' },
+  epc_map: { is_prefix: 0 },   // is_prefix BIT: 1 = epc เป็นส่วนหัว แท็กที่ขึ้นต้นแบบนี้ทั้งหมดเป็นสินค้านี้ (ผู้ขายเดียวกัน ต่างกันแค่เลขท้าย)
   ship_package: { status: 'CLOSED', closed_at: null, closed_by: null }   // กล่องก่อนมีรายการของ = ปิดแล้ว
 };
 /** คนตัวอย่างที่เพิ่มทีหลัง ให้ทุกคลังมีครบทุกตำแหน่ง: ข้อมูลตัวอย่างเดิมได้คนเพิ่มโดยไม่ต้องรีเซ็ต (เทียบด้วย username) */
@@ -442,7 +443,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.45';
+const APP_VER = '2026.12.10.46';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -478,9 +479,9 @@ const IMPORT_KEY = { product: 'sku', supplier: 'supplier_code', customer: 'custo
 /** ชนิดป้าย: แม่แบบ ZPL ตั้งแยกคลังได้ (zpl_<ชนิด>) ว่าง = ใช้ ZPL_DEFAULT */
 const LABEL_TYPES = [['LOCATION', 'ป้ายช่อง'], ['SIGN', 'ป้ายหัวแร็ค/ชั้น'], ['LPN', 'ป้าย LPN / พาเลท'], ['PRODUCT', 'ป้ายสินค้า (รหัสภายใน)'], ['PACKAGE', 'ป้ายกล่องตอนแพ็ค']];
 const ZPL_KEYS = LABEL_TYPES.map(([t]) => 'zpl_' + t);
-const SETTING_DEFAULTS = { over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, idle_min: 15, adjust_limit_qty: 0, adjust_limit_value: 0, reasons: '', require_pack: 0, blind_qty: 1, feat_abc: 0, feat_transit: 0, docks: '', ...Object.fromEntries(ZPL_KEYS.map(k => [k, ''])) };
+const SETTING_DEFAULTS = { over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, idle_min: 15, adjust_limit_qty: 0, adjust_limit_value: 0, reasons: '', require_pack: 0, blind_qty: 1, feat_abc: 0, feat_transit: 0, docks: '', epc_rules: '', ...Object.fromEntries(ZPL_KEYS.map(k => [k, ''])) };
 /** ค่าที่ตั้งแยกคลังได้ (key@wh_id) ที่เหลือเป็นค่าทั้งระบบ แก้ได้เฉพาะ admin ที่ดูแลทุกคลัง */
-const WH_SETTINGS = ['over_receive_pct', 'loc_pattern', 'adjust_limit_qty', 'adjust_limit_value', 'reasons', 'require_pack', 'blind_qty', 'docks', ...ZPL_KEYS];
+const WH_SETTINGS = ['over_receive_pct', 'loc_pattern', 'adjust_limit_qty', 'adjust_limit_value', 'reasons', 'require_pack', 'blind_qty', 'docks', 'epc_rules', ...ZPL_KEYS];
 const PIN_TRIES = 5, PIN_LOCK_MIN = 5;
 /** รูปแบบรหัสช่องของคลังที่หน้าจอเปิดอยู่ ตั้งใน App.enter เท่านั้น: Repo ห้ามใช้/ตั้ง (บนเซิร์ฟเวอร์ใช้ร่วมหลายเครื่องหลายคลัง) ให้ส่ง setting(db, 'loc_pattern', wh_id) เข้า parseLoc เอง */
 let LOC_PAT = 'ZRLS';
@@ -1166,12 +1167,36 @@ function createRepo(store) {
     if (!p.location_id) return t.wh_id === ctx.wh_id;
     const l = get(db, 'location', 'location_id', p.location_id); return !!(l && l.wh_id === ctx.wh_id);
   }
-  /** SGTIN ไม่มีเลขตรวจสอบในแท็ก จึงเทียบ 13 หลักแรกของ GTIN-14 (บาร์โค้ดในข้อมูลหลักที่เลขตรวจสอบผิดก็ยังจับคู่ได้) */
-  /** แท็กนี้คือสินค้าอะไร: ที่สอนไว้ก่อน ไม่งั้นดู GTIN ในแท็ก (SGTIN) */
+  /** แท็กนี้คือสินค้าอะไร ไล่ตามลำดับ ไม่ต้องตั้งค่าก่อนก็ใช้ได้กับแท็กส่วนใหญ่:
+      1 สอนไว้ทั้งแท็ก  2 สอนไว้ทั้งกลุ่ม (ส่วนหัวยาวสุดที่ตรง)  3 กฎของคลัง (ตั้งค่า → กฎแท็ก)  4 SGTIN-96/198 (GTIN ของหน่วยไหนก็คิดจำนวนตามหน่วยนั้น)
+      5 ข้อความ ASCII ในแท็ก = SKU / บาร์โค้ด  6 ตัวเลขในแท็กขึ้นต้นด้วยบาร์โค้ด
+      คืน { p, qty, lot_id, serial (เลข S/N ที่อยู่ในแท็ก ถ้ามี), taught, how } */
   function epcProduct(db, ctx, epc) {
-    const m = (db.epc_map || []).find(x => x.wh_id === ctx.wh_id && x.epc === epc);
-    if (m) { const p = get(db, 'product', 'product_id', m.product_id); return p ? { p, qty: m.qty_each, lot_id: m.lot_id, taught: true } : null; }
-    const p = productByGtin(db, sgtinGtin(epc)); return p ? { p, qty: 1, lot_id: null, taught: false } : null;
+    const maps = (db.epc_map || []).filter(x => x.wh_id === ctx.wh_id);
+    const m = maps.find(x => !x.is_prefix && x.epc === epc) || maps.filter(x => x.is_prefix && epc.startsWith(x.epc)).sort((a, b) => b.epc.length - a.epc.length)[0];
+    if (m) { const p = get(db, 'product', 'product_id', m.product_id); return p ? { p, qty: m.qty_each, lot_id: m.lot_id, serial: m.is_prefix ? epcText(epc) : null, taught: true, how: m.is_prefix ? 'group' : 'taught' } : null; }
+    const asc = epcText(epc);
+    for (const line of reasonList(setting(db, 'epc_rules', ctx.wh_id))) {
+      const r = epcRule(line); if (!r) continue;
+      const src = r.ascii ? asc : epc; if (src == null) continue; const x = r.re.exec(src); if (!x) continue;
+      const hit = codeProduct(db, r.to || (x[1] !== undefined ? x[1] : x[0]).replace(/^0+(?=\d{8,})/, ''));
+      if (hit) return { ...hit, lot_id: null, serial: x.groups && x.groups.sn ? x.groups.sn : null, taught: false, how: 'rule' };
+    }
+    const g = sgtinGtin(epc); if (g) { const hit = codeProduct(db, g, true); if (hit) return { ...hit, lot_id: null, serial: sgtinSerial(epc), taught: false, how: 'sgtin' }; }
+    if (asc) { const t = asc.trim(), parts = [t, ...t.split(/[\s|,;:/_]+|-(?=\d{3,}$)/)].filter(x => x.length >= 3);
+      for (const c of parts) { const hit = codeProduct(db, c); if (hit) return { ...hit, lot_id: null, serial: c === t ? null : t.slice(t.indexOf(c) + c.length).replace(/^[\s|,;:/_-]+/, '') || null, taught: false, how: 'ascii' }; } }
+    if (/^\d+$/.test(epc)) { const d = epc.replace(/^0+/, ''); for (const n of [14, 13, 12, 8]) { const c = d.slice(0, n); if (c.length === n) { const hit = codeProduct(db, c, true); if (hit) return { ...hit, lot_id: null, serial: d.slice(n).replace(/^0+/, '') || null, taught: false, how: 'digits' }; } } }
+    return null;
+  }
+  /** รหัสนี้คือสินค้าอะไร (SKU / บาร์โค้ดสินค้า / บาร์โค้ดหน่วย / บาร์โค้ดเพิ่มเติม) qty = หน่วยฐานต่อ 1 รหัส; gtin = เทียบเลข 13 หลักแรกแบบ GTIN */
+  function codeProduct(db, code, gtin) {
+    const c = String(code || '').trim(); if (!c) return null;
+    const body = v => /^\d{8,14}$/.test(String(v || '')) ? String(v).padStart(14, '0').slice(0, 13) : '', k = gtin || /^\d{8,14}$/.test(c) ? body(c) : '';
+    const same = v => v != null && (eq(v, c) || (k && body(v) === k)), act = p => p && p.is_active !== 0 ? p : null;
+    let p = db.product.find(x => same(x.barcode) || eq(x.sku, c)); if (act(p)) return { p, qty: 1 };
+    const u = db.product_uom.find(x => same(x.barcode)); if (u && (p = act(get(db, 'product', 'product_id', u.product_id)))) return { p, qty: Number(u.qty_per_base) || 1 };
+    const b = db.product_barcode.find(x => x.is_active && same(x.barcode)); if (b && (p = act(get(db, 'product', 'product_id', b.product_id)))) { const uu = db.product_uom.find(x => x.product_id === p.product_id && eq(x.uom_code, b.uom_code)); return { p, qty: uu ? Number(uu.qty_per_base) || 1 : 1 }; }
+    return null;
   }
   function productByGtin(db, gtin) {
     const k = gtin ? gtin.slice(0, 13) : '', body = c => /^\d{8,14}$/.test(String(c || '')) ? String(c).padStart(14, '0').slice(0, 13) : '';
@@ -1367,6 +1392,11 @@ function createRepo(store) {
           const ds = reasonList(d.docks); if (ds.length > 30) fail('BAD_VALUE', 'ประตู/ลานได้ไม่เกิน 30');
           ds.forEach((x, i) => { if (x.length > 20) fail('BAD_VALUE', `ประตู "${x.slice(0, 20)}…" ยาวเกิน 20 ตัว`); if (ds.findIndex(y => eq(y, x)) !== i) fail('BAD_VALUE', `ประตู "${x}" ซ้ำ`); });
           put(here('docks'), ds.join('\n'));
+        }
+        if (d.epc_rules !== undefined) {
+          const rs = reasonList(d.epc_rules); if (rs.length > 30) fail('BAD_VALUE', 'กฎแท็กได้ไม่เกิน 30 บรรทัด');
+          rs.forEach(x => { if (x.startsWith('#')) return; const r = epcRule(x); if (!r) fail('BAD_VALUE', `กฎแท็ก "${x.slice(0, 40)}" ไม่ถูกต้อง`); if (r.to && !codeProduct(db, r.to)) fail('NOT_FOUND', `กฎแท็ก "${x.slice(0, 40)}": ไม่พบสินค้า ${r.to}`); });
+          put(here('epc_rules'), rs.join('\n'));
         }
         if (d.reasons !== undefined) {
           const rs = reasonList(d.reasons), names = Object.values(REASONS).map(r => r[0]);
@@ -1612,10 +1642,18 @@ function createRepo(store) {
         const { user } = begin(db, ctx, 'label'), p = productOf(db, d.product_id), q = d.qty_each == null || d.qty_each === '' ? 1 : qtyOf(d.qty_each); if (!(q > 0)) fail('BAD_QTY', 'จำนวนต่อแท็กต้องมากกว่า 0');
         if (p.is_serial_tracked && q !== 1) fail('BAD_QTY', 'สินค้าคุม S/N แท็กละ 1 ชิ้น');
         const lot = d.lot_id ? need(db, 'lot', 'lot_id', Number(d.lot_id), 'lot') : null; if (lot && lot.product_id !== p.product_id) fail('BAD_VALUE', 'lot ไม่ใช่ของสินค้านี้');
+        if (d.group) {   // สอนทั้งกลุ่ม: เก็บส่วนหัวร่วมของแท็กที่ยิงมา (อย่างน้อย 8 หลัก และต้องเหลือเลขท้ายที่ต่างกัน)
+          const es = [...new Set((d.epcs || []).map(normEpc))]; if (es.length < 2) fail('BAD_VALUE', 'จำทั้งกลุ่มต้องอ่านแท็กอย่างน้อย 2 อัน');
+          let k = 0; while (es.every(e => e[k] && e[k] === es[0][k])) k++;
+          if (k < 8) fail('BAD_VALUE', 'แท็กเหล่านี้ขึ้นต้นไม่เหมือนกัน จำเป็นกลุ่มไม่ได้'); const pre = es[0].slice(0, k);
+          const x = db.epc_map.find(m => m.wh_id === ctx.wh_id && m.epc === pre && m.is_prefix);
+          if (x) Object.assign(x, { product_id: p.product_id, lot_id: lot ? lot.lot_id : null, qty_each: q }); else db.epc_map.push({ map_id: nextId(db, 'epc_map', 'map_id'), wh_id: ctx.wh_id, epc: pre, is_prefix: 1, product_id: p.product_id, lot_id: lot ? lot.lot_id : null, qty_each: q, created_at: now(), created_by: user.user_id });
+          return { count: es.length, sku: p.sku, prefix: pre };
+        }
         let n = 0; for (const raw of d.epcs || []) {
           const epc = normEpc(raw); if (db.rfid_tag.some(t => t.status === 'ACTIVE' && t.epc === epc)) fail('TAG_USED', `${epc} เป็นแท็กผูกกับกล่อง LPN แล้ว`);
-          const x = db.epc_map.find(m => m.wh_id === ctx.wh_id && m.epc === epc);
-          if (x) Object.assign(x, { product_id: p.product_id, lot_id: lot ? lot.lot_id : null, qty_each: q }); else db.epc_map.push({ map_id: nextId(db, 'epc_map', 'map_id'), wh_id: ctx.wh_id, epc, product_id: p.product_id, lot_id: lot ? lot.lot_id : null, qty_each: q, created_at: now(), created_by: user.user_id });
+          const x = db.epc_map.find(m => m.wh_id === ctx.wh_id && m.epc === epc && !m.is_prefix);
+          if (x) Object.assign(x, { product_id: p.product_id, lot_id: lot ? lot.lot_id : null, qty_each: q }); else db.epc_map.push({ map_id: nextId(db, 'epc_map', 'map_id'), wh_id: ctx.wh_id, epc, is_prefix: 0, product_id: p.product_id, lot_id: lot ? lot.lot_id : null, qty_each: q, created_at: now(), created_by: user.user_id });
           n++;
         }
         if (!n) fail('NOTHING', 'ไม่มีแท็กให้ผูก');
@@ -1634,8 +1672,16 @@ function createRepo(store) {
           if (db.pack_epc.some(x => x.issue_order_id === o.issue_order_id && x.epc === epc)) { out.dup++; continue; }
           const lots = pickedLots(db, o).filter(x => x.product_id === e.p.product_id), left = sum(lots, x => x.picked - x.packed);
           if (!lots.some(x => x.picked > 0)) { out.over.push(`${e.p.sku} ไม่ได้หยิบมาในใบนี้`); continue; }
-          if (e.p.is_serial_tracked) { out.over.push(`${e.p.sku} ต้องยิง S/N ทีละชิ้น`); continue; }
+          if (e.p.is_serial_tracked) {   // แท็กรายชิ้น: S/N มาจากในแท็ก (SGTIN / ข้อความ / กลุ่มที่สอน) หรือใช้ EPC ทั้งเส้นเป็น S/N
+            const cand = [e.serial, epc, epcText(epc)].filter(Boolean), sn = db.serial.find(x => x.product_id === e.p.product_id && x.issue_order_id === o.issue_order_id && x.status === 'ISSUED' && cand.some(c => eq(x.serial_no, c)));
+            if (!sn) { out.over.push(`${e.p.sku}: S/N ในแท็ก${e.serial ? ' ' + e.serial : ''} ไม่ได้หยิบมาในใบนี้ ยิง S/N แทน`); continue; }
+            const had = db.ship_package_line.find(l => l.serial_id === sn.serial_id); if (had) { out.dup++; continue; }
+            packPut(db, b, o, user, e.p.product_id, serialLot(db, o, sn), 1, sn.serial_id);
+            db.pack_epc.push({ pe_id: nextId(db, 'pack_epc', 'pe_id'), pkg_id: b.pkg_id, issue_order_id: o.issue_order_id, epc, product_id: e.p.product_id, qty_base: 1 });
+            out.added++; out.skus[e.p.sku] = r3((out.skus[e.p.sku] || 0) + 1); continue;
+          }
           if (e.qty > left) { out.over.push(`${e.p.sku} เกินที่หยิบ`); continue; }
+          if (e.lot_id) lots.sort((a, c) => (c.lot_id === e.lot_id) - (a.lot_id === e.lot_id));   // แท็กบอก lot: ลง lot นั้นก่อน
           let rest = e.qty; lots.forEach(x => { const n = r3(Math.min(rest, x.picked - x.packed)); if (n > 0) { packPut(db, b, o, user, e.p.product_id, x.lot_id, n); rest = r3(rest - n); } });
           db.pack_epc.push({ pe_id: nextId(db, 'pack_epc', 'pe_id'), pkg_id: b.pkg_id, issue_order_id: o.issue_order_id, epc, product_id: e.p.product_id, qty_base: e.qty });
           out.added++; out.skus[e.p.sku] = r3((out.skus[e.p.sku] || 0) + e.qty);
@@ -1764,8 +1810,8 @@ function createRepo(store) {
         const epc = normEpcOrNull(raw); if (!epc || tags.some(t => t.epc === epc)) continue;
         const hit = db.rfid_tag.find(t => t.status === 'ACTIVE' && t.epc === epc);
         if (!hit) {
-          const p = productByGtin(db, sgtinGtin(epc)), line = p && lines.find(l => l.product_id === p.product_id);
-          tags.push({ epc, kind: 'in', lpn: '', product_id: line ? p.product_id : null, off_sku: p && !line ? p.sku : '' }); continue;
+          const e = epcProduct(db, ctx, epc), p = e && e.p, line = p && lines.find(l => l.product_id === p.product_id);
+          tags.push({ epc, kind: 'in', lpn: '', product_id: line ? p.product_id : null, qty: e ? e.qty : 1, serial: e ? e.serial : null, off_sku: p && !line ? p.sku : '' }); continue;
         }
         if (!tagHere(db, ctx, hit)) fail('WRONG_WH', 'แท็กนี้เป็นของอีกคลัง');
         const info = tagInfo(db, hit);
@@ -2878,6 +2924,26 @@ function sgtinGtin(epc) {
   if (cs.length > cd || is.length > 13 - cd) return '';
   const body = is[0] + cs + is.slice(1); return body + gtinCheck(body);
 }
+/** SGTIN-96: serial 38 บิตท้ายเป็นตัวเลข · SGTIN-198: serial 140 บิตเป็นตัวอักษร 7 บิต */
+function sgtinSerial(epc) {
+  const h = String(epc || '').toUpperCase(); if (!sgtinGtin(h)) return null;
+  const v = BigInt('0x' + h); if (h.startsWith('30')) return String(v & ((1n << 38n) - 1n));
+  const bits = h.length * 4; let out = ''; for (let i = 0; i < 20; i++) { const sh = BigInt(bits - 58 - 7 * (i + 1)); if (sh < 0n) break; const c = Number((v >> sh) & 127n); if (!c) break; out += String.fromCharCode(c); } return out || null;
+}
+/** EPC ที่ผู้ขายเขียนเป็นตัวอักษร (ASCII) เช่น "SKU-1001 0001" → ข้อความ; ไม่ใช่ตัวอักษรที่อ่านได้คืน null */
+function epcText(epc) {
+  const h = String(epc || ''); if (!/^[0-9A-F]+$/i.test(h) || h.length % 2) return null;
+  let t = ''; for (let i = 0; i < h.length; i += 2) { const c = parseInt(h.slice(i, i + 2), 16); if (c === 0) { t += ' '; continue; } if (c < 32 || c > 126) return null; t += String.fromCharCode(c); }
+  t = t.trim(); return t.length >= 3 ? t : null;
+}
+/** กฎแท็กของคลัง บรรทัดละข้อ:  <regex>  หรือ  ascii:<regex>  (กลุ่มแรกในวงเล็บ = SKU/บาร์โค้ด, (?<sn>...) = S/N)  หรือ  <regex> => <SKU/บาร์โค้ด>
+ *  เช่น ^E2801160(\w{6})  ·  ascii:^(\w+)-(?<sn>\d+)$  ·  ^3034257BF4 => SKU-1001 */
+function epcRule(line) {
+  let t = String(line || '').trim(), to = null; if (!t || t.startsWith('#')) return null;
+  const i = t.indexOf('=>'); if (i >= 0) { to = t.slice(i + 2).trim(); t = t.slice(0, i).trim(); if (!to) return null; }
+  const ascii = /^ascii:/i.test(t); if (ascii) t = t.slice(6).trim(); if (!t || t.length > 200) return null;
+  try { return { re: new RegExp(t, ascii ? '' : 'i'), ascii, to }; } catch (e) { return null; }
+}
 /* ==core-end== */
 /** หน้าที่เซิร์ฟเวอร์ส่งมาจะมี window.WMS_API: ทุกเมธอดของ Repo ไปทำที่เซิร์ฟเวอร์ (ไม่มีโหมดข้อมูลในเครื่องปน) เปิดจาก GitHub Pages ยังเก็บในเครื่องเหมือนเดิม */
 const API = (typeof window !== 'undefined' && window.WMS_API) || '';
@@ -3979,9 +4045,9 @@ async function packScreen(oid) {
   const teach = async (epcs) => {
     const list = S.d.pack_left.filter(p => !p.is_serial); if (!list.length) fail('NOTHING', 'ไม่มีสินค้าที่ลงด้วยแท็กได้ในใบนี้');
     const v = await new Promise(res => Sheet.open({ title: `แท็กที่ยังไม่รู้จัก ${epcs.length} อัน`,
-      body: `<p>แท็กเหล่านี้เป็นสินค้าอะไร ระบบจะจำไว้ ครั้งหน้ายิงแล้วลงกล่องให้เลย</p><div class="cards">${list.map((p, i) => `<button class="card" data-act="pick" data-i="${i}"><b>${esc(p.sku)}</b><span class="mute small">${esc(p.name)} · เหลือ ${fmt(p.left)} ${esc(p.base_uom)}</span></button>`).join('')}</div><label class="fld"><span>กี่ชิ้นต่อแท็ก</span><input name="each" inputmode="numeric" value="1" autocomplete="off"></label>`,
-      act: { pick: d => Sheet.close({ p: list[+d.i], each: sheetEl.querySelector('[name=each]').value.trim() }) }, onClose: x => res(x) }));
-    if (!v) return false; await Repo.learnEpc({ epcs, product_id: v.p.product_id, qty_each: v.each }, App.ctx, newKey('EPL')); return true;
+      body: `<p>แท็กเหล่านี้เป็นสินค้าอะไร ระบบจะจำไว้ ครั้งหน้ายิงแล้วลงกล่องให้เลย</p><div class="cards">${list.map((p, i) => `<button class="card" data-act="pick" data-i="${i}"><b>${esc(p.sku)}</b><span class="mute small">${esc(p.name)} · เหลือ ${fmt(p.left)} ${esc(p.base_uom)}</span></button>`).join('')}</div><label class="fld"><span>กี่ชิ้นต่อแท็ก</span><input name="each" inputmode="numeric" value="1" autocomplete="off"></label>${epcs.length > 1 ? `<label class="tog"><span>จำทั้งกลุ่ม<br><span class="mute small">แท็กอื่นที่ขึ้นต้นเหมือนกันเป็นสินค้านี้ด้วย (ผู้ขายเขียนรหัสสินค้าไว้หน้า เลขท้ายต่างกัน)</span></span><input type="checkbox" name="grp"></label>` : ''}`,
+      act: { pick: d => Sheet.close({ p: list[+d.i], each: sheetEl.querySelector('[name=each]').value.trim(), grp: !!(sheetEl.querySelector('[name=grp]') || {}).checked }) }, onClose: x => res(x) }));
+    if (!v) return false; await Repo.learnEpc({ epcs, product_id: v.p.product_id, qty_each: v.each, group: v.grp }, App.ctx, newKey('EPL')); return true;
   };
   const sweep = async epcs => {
     const c = cur(); if (!live() || !c || S.d.order.issue_status === 'PACKED') fail('NO_BOX', 'เปิดกล่องก่อนแล้วค่อยกวาด');
@@ -5030,6 +5096,23 @@ async function runSelfTest() {
     is([sgtinGtin(sgtin('4006381333931', 7)), sgtinGtin(sgtin('14006381333938', 99)), sgtinGtin('E2000000000000000B07'), sgtinGtin('A10001000013880000000000')], ['04006381333931', '14006381333938', '', ''], 'ถอดรหัส 96');
     const t198 = sgtin198('4006381333931', 'AB-12'); is([t198.length, sgtinGtin(t198), sgtinGtin(t198 + '00'), sgtinGtin('36' + '0'.repeat(20))], [50, '04006381333931', '04006381333931', ''], 'ถอดรหัส 198 (50 หลัก / 52 หลักตามหน่วยความจำแท็ก)');
   });
+  await T('RFID', 'แท็กผู้ขายหลายแบบ: ข้อความ ASCII / ตัวเลขบาร์โค้ด / SGTIN ลัง / กฎคลัง / สอนทั้งกลุ่ม', async t => {
+    const ADM = { user_id: 1, wh_id: 1 }, p = t.db().product.find(x => x.product_id === 1002), hex = str => { let h = [...str].map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('').toUpperCase(); while (h.length % 4) h += '00'; return h; };
+    const q = async es => (await t.R.epcQuery(es, ADM));
+    let r = await q([hex(p.sku + ' 0001')]); is([r.known.length, r.known[0] && r.known[0].product_id], [1, 1002], 'ASCII: SKU + เลขท้าย');
+    r = await q([('00' + p.barcode + '000000001').padStart(24, '0')]); is(r.known.map(x => x.product_id), [1002], 'ตัวเลข: ขึ้นต้นด้วยบาร์โค้ด');
+    r = await q([sgtin('18850000001000', 9)]); is(r.known.length === 1 && r.known[0].qty >= 1, true, 'SGTIN ลังคิดจำนวนตามหน่วย');
+    r = await q(['E2801160AAAA11110000AB01']); is(r.unknown.length, 1, 'แท็กสุ่มยังไม่รู้จัก');
+    const base = { over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1 };
+    await t.no('BAD_VALUE', () => t.R.saveSettings({ ...base, epc_rules: '^AB([' }, ADM, 'ER0'));
+    await t.no('NOT_FOUND', () => t.R.saveSettings({ ...base, epc_rules: '^ABCD => ไม่มีสินค้านี้' }, ADM, 'ER1'));
+    await t.R.saveSettings({ ...base, epc_rules: `# ผู้ขาย A\n^ABCD0001 => ${p.sku}` }, ADM, 'ER2');
+    r = await q(['ABCD00010000000000000777']); is(r.known.map(x => x.product_id), [1002], 'กฎคลัง regex => SKU');
+    await t.R.learnEpc({ epcs: ['E2801160AAAA11110000AB01', 'E2801160AAAA11110000CD02'], product_id: 1002, qty_each: 1, group: true }, ADM, 'EG1');
+    r = await q(['E2801160AAAA11110000EF03', 'E2801160BBBB11110000EF03']); is([r.known.map(x => x.product_id), r.unknown.length], [[1002], 1], 'สอนทั้งกลุ่ม: ขึ้นต้นเหมือนกันรู้จัก ต่างกลุ่มไม่รู้จัก');
+    await t.no('BAD_VALUE', () => t.R.learnEpc({ epcs: ['E2801160AAAA11110000AB01', '30340000000000000000AB01'], product_id: 1002, group: true }, ADM, 'EG2'));
+    is([sgtinSerial(sgtin('4006381333931', 77)), epcText(hex('AB-12')), epcText('E2801160AAAA11110000AB01')], ['77', 'AB-12', null], 'ตัวช่วยถอด S/N / ข้อความ');
+  });
   await T('PO', 'รับเข้าด้วย RFID: แท็ก SGTIN จับคู่สินค้าในใบเอง ไม่อยู่ในใบบอกรหัสสินค้า', async t => {
     const r = await t.R.receiveRead(4, [sgtin('8850000001002', 1), sgtin('18850000001000', 2), 'E2000000000000000B07'], OP);
     is(r.tags.map(x => [x.product_id, x.off_sku]), [[1002, ''], [1003, ''], [null, '']], 'ชิ้น / ลัง / แท็กไม่มีรหัสสินค้า');
@@ -5607,6 +5690,7 @@ async function settingsScreen() {
     <label class="tog"><span>ใบขายต้องแพ็คก่อนส่ง<br><span class="mute small">ยิงของลงกล่องครบและปิดทุกกล่องจึงกดส่งออกได้</span></span><input type="checkbox" name="require_pack" ${Number(st.values.require_pack) ? 'checked' : ''}></label>
     <label class="tog"><span>รับ / หยิบ ต้องพิมพ์จำนวนเอง<br><span class="mute small">ช่องจำนวนเริ่มว่าง พนักงานต้องนับแล้วใส่ ไม่ใส่ยอดตามใบให้</span></span><input type="checkbox" name="blind_qty" ${Number(st.values.blind_qty) ? 'checked' : ''}></label>
     <label class="fld"><span>ประตู / ลานรับของ สำหรับนัดรถ (บรรทัดละ 1 ประตู ว่าง = ไม่แยกประตู)</span><textarea name="docks" rows="2" placeholder="เช่น D1&#10;D2&#10;ลานหลัง">${esc(st.values.docks)}</textarea></label>
+    <details class="zpl"${st.values.epc_rules ? ' open' : ''}><summary><b>กฎแท็ก RFID ของผู้ขาย</b> <span class="mute small">${st.values.epc_rules ? 'ตั้งไว้แล้ว' : 'ไม่ต้องตั้งก็ได้'}</span></summary><p class="mute small">ระบบรู้จักแท็ก SGTIN, แท็กที่เขียน SKU/บาร์โค้ดเป็นตัวอักษร และแท็กที่ขึ้นต้นด้วยเลขบาร์โค้ดอยู่แล้ว ใช้กฎนี้เฉพาะแท็กแบบอื่น บรรทัดละข้อ: <code>regex</code> (วงเล็บแรก = SKU/บาร์โค้ด), <code>ascii:regex</code> (เทียบกับข้อความในแท็ก), <code>regex =&gt; SKU</code>, <code>(?&lt;sn&gt;...)</code> = S/N</p><textarea name="epc_rules" rows="3" placeholder="เช่น ^E2801160(\\w{6})&#10;ascii:^(\\w+)-(?&lt;sn&gt;\\d+)$&#10;^3034257BF4 => SKU-1001">${esc(st.values.epc_rules || '')}</textarea></details>
     <label class="fld"><span>เหตุผลปรับยอดเพิ่มเติมของคลังนี้ (บรรทัดละ 1 ข้อ)</span><textarea name="reasons" rows="3" placeholder="เช่น หมดอายุ&#10;ตัวอย่างให้ลูกค้า">${esc(st.values.reasons)}</textarea></label>
     <h2>แม่แบบป้าย ZPL (เครื่องพิมพ์ Zebra)</h2><p class="mute small">ใช้ตอนกด ส่งออกไฟล์ → ZPL ว่าง = ใช้แม่แบบเริ่มต้น (203 dpi, 100×50 มม.) ทำแม่แบบเอง: ออกแบบใน ZebraDesigner → Print to file แล้วเปิดไฟล์ด้วย Notepad คัดลอกมาวาง เปลี่ยนข้อความตัวอย่างเป็น ${ZPL_VARS.map(k => `{{${k}}}`).join(' ')} ภาษาไทยต้องโหลดฟอนต์ TTF ลงเครื่องพิมพ์ แล้วใช้ ^A@N,40,40,E:ชื่อฟอนต์.TTF</p>
     ${LABEL_TYPES.map(([t, l]) => `<details class="zpl"${st.values['zpl_' + t] ? ' open' : ''}><summary><b>${esc(l)}</b> <span class="mute small">${st.values['zpl_' + t] ? 'แม่แบบของคลังนี้' : 'ใช้แม่แบบเริ่มต้น'}</span></summary><textarea name="zpl_${t}" rows="6" spellcheck="false" placeholder="${esc(ZPL_DEFAULT[t])}">${esc(st.values['zpl_' + t])}</textarea></details>`).join('')}
@@ -5622,7 +5706,7 @@ async function settingsScreen() {
     <label class="fld"><span>ออกจากระบบอัตโนมัติเมื่อไม่ได้ใช้ (นาที, 0 = ไม่ออก)</span><input name="idle_min" inputmode="numeric" value="${esc(st.values.idle_min)}"></label>
     <h2>สิทธิ์รายตำแหน่ง</h2><p class="mute small">${esc(roleName('ADMIN'))} ทำได้ทุกอย่างเสมอ</p><div class="cards">${st.perms.map(p => `<div class="card"><b>${esc(p.l)}</b><div class="grid" style="margin-top:8px;gap:0 16px">${roles.map(r => `<label class="tog"><span style="line-height:1.25">${{ OPERATOR: 'พนักงาน', SUPERVISOR: 'คุมสต็อก', MANAGER: 'ผู้จัดการ', VIEWER: 'ผู้ดู' }[r]}<br><span class="mute small">${{ OPERATOR: 'Operator', SUPERVISOR: 'Controller', MANAGER: 'Manager', VIEWER: 'Viewer' }[r]}</span></span><input type="checkbox" data-perm="${p.k}" data-role="${r}" ${p.roles.includes(r) ? 'checked' : ''}></label>`).join('')}</div></div>`).join('')}</div>` : `<div class="notice">${ic('lock')}ค่าทั้งระบบและสิทธิ์รายตำแหน่ง แก้ได้เฉพาะผู้ดูแลที่ดูแลทุกคลัง</div>`}
     ${act(btn('save', 'check', 'บันทึก'))}</div>`;
-  S.act = { gen() { mainEl.querySelector('[name=api_token]').value = newKey('K').slice(2); }, async save() { const v = n => mainEl.querySelector(`[name=${n}]`), d = { over_receive_pct: v('over_receive_pct').value, loc_pattern: v('loc_pattern').value, adjust_limit_qty: v('adjust_limit_qty').value.trim(), adjust_limit_value: v('adjust_limit_value').value.trim(), reasons: v('reasons').value, require_pack: v('require_pack').checked, blind_qty: v('blind_qty').checked, docks: v('docks').value, ...Object.fromEntries(ZPL_KEYS.map(k => [k, v(k).value])) };
+  S.act = { gen() { mainEl.querySelector('[name=api_token]').value = newKey('K').slice(2); }, async save() { const v = n => mainEl.querySelector(`[name=${n}]`), d = { over_receive_pct: v('over_receive_pct').value, loc_pattern: v('loc_pattern').value, adjust_limit_qty: v('adjust_limit_qty').value.trim(), adjust_limit_value: v('adjust_limit_value').value.trim(), reasons: v('reasons').value, require_pack: v('require_pack').checked, blind_qty: v('blind_qty').checked, docks: v('docks').value, epc_rules: v('epc_rules').value, ...Object.fromEntries(ZPL_KEYS.map(k => [k, v(k).value])) };
     if (st.global) { d.perms = {}; st.perms.forEach(p => { d.perms[p.k] = roles.filter(r => mainEl.querySelector(`[data-perm="${p.k}"][data-role="${r}"]`).checked); }); d.feat_abc = v('feat_abc').checked; d.feat_transit = v('feat_transit').checked; d.api_token = v('api_token').value.trim(); d.webhook_url = v('webhook_url').value.trim(); d.require_login = v('require_login').checked; d.idle_min = v('idle_min').value.trim(); }
     await Repo.saveSettings(d, App.ctx, newKey('SET')); Feedback.ok('บันทึกแล้ว'); await App.enter('#/master'); } };
   return S;
