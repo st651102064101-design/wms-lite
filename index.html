@@ -433,7 +433,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.33';
+const APP_VER = '2026.12.10.34';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3234,6 +3234,10 @@ const Rfid = {
       if (t.RSSI != null || t.rssi != null) prev.rssi = t.RSSI != null ? t.RSSI : t.rssi;
       if (t.relativeDistance != null) prev.dist = Number(t.relativeDistance);
       this.tags.set(epc, prev);
+      if (this.phase === 'locate' && epc === this.target) {   // ตามหาแท็ก: เจอครั้งแรกสั่นสองจังหวะ ถึงตัวแท็ก (ใกล้มาก) สั่นสามจังหวะ
+        if (!this._locSeen) { this._locSeen = true; Feedback.ok('เจอแท็กแล้ว'); }
+        if (!this._locNear && prev.dist >= 90) { this._locNear = true; Feedback.done('ถึงแท็กแล้ว'); }
+      }
       const ok = t.accessStatus === 0 || t.accessStatus === '0' || String(t.accessStatus || '').toUpperCase() === 'OK';
       if (ok && this._writeWait) { const done = this._writeWait; this._writeWait = null; done(true); }
     });
@@ -3259,7 +3263,7 @@ const Rfid = {
     this.arm(h); h.performInventory(); this.paint();
   },
   locate(epc) {
-    this.phase = 'locate'; this.target = epc; this.err = ''; clearInterval(this._simT);
+    this.phase = 'locate'; this.target = epc; this.err = ''; this._locSeen = false; this._locNear = false; clearInterval(this._simT);
     const h = this.hw();
     if (!h) {
       this.sim = true; let d = 6;
@@ -3369,7 +3373,7 @@ const App = {
   mark() { document.querySelectorAll('#nav a').forEach(a => a.dataset.k === this.navKey ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); },
   async start() {
     $('#btnSet').innerHTML = ic('gear'); $('#btnMenu').innerHTML = ic('menu'); $('#nav').addEventListener('click', () => Menu.set(false));
-    this.nav(); Rfid.boot(); Scanner.useSdk(); Idle.start();
+    this.nav(); Rfid.boot(); Scanner.useSdk(); Idle.start(); Alerts.start();
     if (!API) {
       DB.onWarn = u => Feedback.bad(`พื้นที่เก็บข้อมูลในเครื่อง${usageTxt(u)} เต็มแล้วจะบันทึกไม่ได้ ดูที่หน้าฉัน`);
       DB.load(); if (DB.fresh) { DB.fresh = false; try { DB.save(await demoDb()); } catch (e) { console.error(e); } }   // เปิดครั้งแรก: ข้อมูลตัวอย่างครบทุกรายงาน
@@ -3494,7 +3498,20 @@ const Idle = {
   async tick() {
     const m = Number((App.settings || {}).idle_min) || 0;
     if (!m || !App.logged || App.settings.require_login === '0' || document.body.classList.contains('gate') || Date.now() - Idle.at < m * 6e4) return;
-    Idle.bump(); Sheet.close(); await Repo.logout(); await App.enter(); Feedback.bad(`ออกจากระบบอัตโนมัติ ไม่ได้ใช้งานเกิน ${m} นาที`);
+    Idle.bump(); Sheet.close(); await Repo.logout(); await App.enter(); Feedback.bar('bad', 'alert', `ออกจากระบบอัตโนมัติ ไม่ได้ใช้งานเกิน ${m} นาที`, 4500); Feedback.flash('bad', 1200); Feedback.buzz('warn');
+  }
+};
+/** หัวหน้า: มีงานรออนุมัติ/รอตัดสินใจรายการใหม่เข้ามาขณะเปิดแอปอยู่ ให้สั่นเตือนและขึ้นแถบสั้น ๆ (เช็กทุก 45 วินาที ข้ามตอนแอปอยู่เบื้องหลัง) */
+const Alerts = {
+  seen: null, uid: 0,
+  start() { setInterval(() => Alerts.tick().catch(() => {}), 45e3); },
+  async tick() {
+    if (document.hidden || !App.logged || !App.user || !BOSS_ROLES.includes(App.user.role) || document.body.classList.contains('gate')) { Alerts.seen = null; return; }
+    const w = await Repo.work(App.ctx), keys = new Set((w.boss || []).map(x => x.href + '|' + x.title));
+    if (Alerts.uid !== App.user.user_id) { Alerts.uid = App.user.user_id; Alerts.seen = null; }
+    const fresh = Alerts.seen ? [...keys].filter(k => !Alerts.seen.has(k)) : [];
+    Alerts.seen = keys;
+    if (fresh.length) { Feedback.bar('ok', 'mark', `มีงานรอหัวหน้าใหม่ ${fresh.length} รายการ`, 4000); Feedback.buzz('warn'); }
   }
 };
 /** เปลี่ยนคลังแล้วโหลดผู้ใช้ใหม่ทั้งชุด เพราะตำแหน่ง สิทธิ์ เมนู และค่าตั้งเปลี่ยนตามคลังได้ */
@@ -3928,7 +3945,7 @@ async function packScreen(oid) {
     let r = await Repo.packEpcs({ pkg_id: c.pkg_id, epcs }, App.ctx, newKey('PKE'));
     if (r.unknown.length && await teach(r.unknown)) { const r2 = await Repo.packEpcs({ pkg_id: c.pkg_id, epcs: r.unknown }, App.ctx, newKey('PKE')); const skus = { ...r.skus }; Object.entries(r2.skus).forEach(([k, q]) => { skus[k] = (skus[k] || 0) + q; }); r = { ...r2, added: r.added + r2.added, skus, dup: r.dup + r2.dup, over: r.over.concat(r2.over) }; }
     Feedback.tick(); const sk = Object.entries(r.skus).map(([k, q]) => `${k} ${fmt(q)}`).join(', ');
-    if (r.over.length) Feedback.bad(r.over[0]); else Feedback.ok(r.added ? `ลง ${fmt(r.added)} แท็ก ${sk}` : r.dup ? 'แท็กเหล่านี้ลงกล่องแล้ว' : 'ไม่มีแท็กลงกล่อง');
+    if (r.over.length) Feedback.bad(r.over[0]); else if (r.added) Feedback.done(`ลง ${fmt(r.added)} แท็ก ${sk}`); else Feedback.ok(r.added ? `ลง ${fmt(r.added)} แท็ก ${sk}` : r.dup ? 'แท็กเหล่านี้ลงกล่องแล้ว' : 'ไม่มีแท็กลงกล่อง');
     await S.reload(); App.render(false);
   };
   S.act = {
@@ -4407,7 +4424,7 @@ async function countScreen([id]) {
         const payload = { task_id: id, ...(line ? { line_no: line.line_no } : { product_id: product.product_id, lot_no: lot ? sheetEl.querySelector('#lotno').value : null }) };
         if (serial) payload.serials = serials; else payload.counted_qty = readQty();
         if (!serial && Number.isNaN(payload.counted_qty)) fail('BAD_QTY', 'จำนวนไม่ถูกต้อง');
-        await Repo.saveCount(payload, App.ctx, newKey('CC')); Sheet.close(); Feedback.ok('บันทึกจำนวนแล้ว'); await S.reload(); App.render(false);
+        await Repo.saveCount(payload, App.ctx, newKey('CC')); Sheet.close(); await S.reload(); if (task().status === 'COUNTED') Feedback.done('นับครบทุกรายการแล้ว รออนุมัติ'); else Feedback.ok('บันทึกจำนวนแล้ว'); App.render(false);
       } } });
     if (serial) sheetEl.querySelectorAll('#sns button').forEach(b => b.addEventListener('click', () => { b.classList.toggle('on'); const on = b.classList.contains('on'); b.innerHTML = (on ? ic('check') : '') + esc(b.dataset.sn); if (on) picked.add(b.dataset.sn); else picked.delete(b.dataset.sn); }));
   }
