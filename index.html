@@ -433,7 +433,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.31';
+const APP_VER = '2026.12.10.32';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3482,7 +3482,7 @@ const GLOBAL = {
     Sheet.open({ title: 'เพิ่มเติม', body: `<div class="btns">${box.innerHTML}</div>`, act: Object.fromEntries(names.map(n => [n, () => { Sheet.close(); return App.click(box.querySelector(`[data-act="${n}"]`)); }])) }); },
   kbd(d, el) { const f = el.closest('form'); if (!f.classList.contains('open')) Scanner.show(f, true); else { const i = f.querySelector('.scan'); if (i && i.value.trim()) f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); else Scanner.show(f, false); } },
   async pickWh() { const s = await Repo.session(); if (s.my_whs.length < 2) return Feedback.bad(`${App.user.full_name} ทำงานได้คลังเดียว ให้ผู้ดูแลเพิ่มคลังที่ ข้อมูลหลัก → ผู้ใช้`); const v = await Sheet.choose('เลือกคลัง', s.my_whs.map(w => ({ label: w.wh_name, sub: w.wh_code, icon: 'warehouse', on: w.wh_id === App.wh.wh_id, value: w }))); if (v) { App.wh = v; await switched(); } },
-  async pickUser() { if (!await Sheet.confirm(App.user.full_name, `<p>${esc(App.user.username)} · ${esc(roleName(App.user.role))}</p>`, 'ออกจากระบบ / เปลี่ยนผู้ใช้', 'user')) return; await Repo.logout(); await App.enter(); }
+  async pickUser() { if (!await Sheet.confirm(App.user.full_name, `<p>${esc(App.user.username)} · ${esc(roleName(App.user.role))}</p>`, 'ออกจากระบบ', 'logout')) return; await Repo.logout(); await App.enter(); }
 };
 /** ออกจากระบบเองเมื่อไม่ได้แตะจอหรือยิงนานเกิน idle_min นาที เครื่องที่วางทิ้งไว้จะไม่ค้างชื่อคนเดิม */
 const Idle = {
