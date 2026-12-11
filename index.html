@@ -433,7 +433,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.32';
+const APP_VER = '2026.12.10.33';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3030,9 +3030,12 @@ const Feedback = {
   vibOn() { try { return localStorage.getItem('wmslite_vib') !== '0'; } catch (e) { return true; } },
   setVib(on) { try { localStorage.setItem('wmslite_vib', on ? '1' : '0'); } catch (e) { /* ข้าม */ } if (on) this.buzz('ok'); },
   buzzAt: 0,
+  /** เครื่องที่ไม่มีมอเตอร์สั่น (เช่น MC3390R): ชดเชยด้วยเสียงที่แยกชัดและกรอบสีที่ค้างนานขึ้น */
+  noVib() { if (this._nv === undefined) { try { this._nv = !!(window.AndroidRfid && AndroidRfid.hasVibrator && !AndroidRfid.hasVibrator()); } catch (e) { this._nv = false; } } return this._nv; },
   buzz(p) {
     try {
       if (!this.vibOn()) return;
+      if (this.noVib()) { if (p === 'warn') this.tone([[660, .14], [1, .08], [660, .14]], 'triangle', .3); return; }
       const pat = typeof p === 'string' ? this.PAT[p] : p; if (pat == null) return;
       const now = Date.now(); if (now - this.buzzAt < 70 && (typeof pat === 'number' || pat.length === 1)) return; this.buzzAt = now;
       const a = Array.isArray(pat) ? pat : [pat];
@@ -3040,26 +3043,26 @@ const Feedback = {
       if (navigator.vibrate) navigator.vibrate(a);
     } catch (e) { /* ไม่รองรับ */ }
   },
-  done(msg) { this.ok(msg); this.buzz('done'); },
+  done(msg) { if (this.noVib()) { this.bar('ok', 'check', msg, 1800); this.flash('ok', 1400); this.tone([[660, .1], [880, .1], [1320, .3]], 'sine', .3); return; } this.ok(msg); this.buzz('done'); },
   /** กรอบสีทั้งจอ: มองจากหางตาก็รู้ว่าผ่านหรือไม่ผ่าน ไม่ต้องอ่านข้อความ */
   flash(cls, ms) { document.body.dataset.flash = cls; clearTimeout(this.ft); this.ft = setTimeout(() => { delete document.body.dataset.flash; }, ms); },
-  tone(list, type) {
+  tone(list, type, gain = .18) {
     try {
       this.ctx = this.ctx || new (window.AudioContext || window.webkitAudioContext)(); if (this.ctx.state === 'suspended') this.ctx.resume();
       let t = this.ctx.currentTime + .01;
-      list.forEach(([f, d]) => { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(.18, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(this.ctx.destination); o.start(t); o.stop(t + d); t += d; });
+      list.forEach(([f, d]) => { const o = this.ctx.createOscillator(), g = this.ctx.createGain(); o.type = type; o.frequency.value = f; g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g).connect(this.ctx.destination); o.start(t); o.stop(t + d); t += d; });
     } catch (e) { /* เครื่องไม่รองรับเสียง */ }
   },
   bar(cls, icon, msg, ms) { toastEl.className = 'show ' + cls; toastEl.innerHTML = ic(icon) + `<span>${esc(msg)}</span>`; clearTimeout(this.timer); this.timer = setTimeout(() => this.hide(), ms); },
   hide() { toastEl.classList.remove('show'); },
-  ok(msg) { this.bar('ok', 'check', msg, 1800); this.flash('ok', 600); this.tone([[880, .07], [1320, .11]], 'sine'); this.buzz('ok'); },
+  ok(msg) { this.bar('ok', 'check', msg, 1800); if (this.noVib()) { this.flash('ok', 1000); this.tone([[880, .1], [1320, .16]], 'sine', .3); return; } this.flash('ok', 600); this.tone([[880, .07], [1320, .11]], 'sine'); this.buzz('ok'); },
   tick() { this.hide(); this.flash('ok', 250); this.tone([[1320, .06]], 'sine'); this.buzz('tick'); },
   /** เสียงตอนยิง ใช้ลำโพงเครื่องเมื่อมีสะพาน RFID ไม่เช่นนั้นใช้ลำโพงของหน้าเว็บ */
   blip() {
     try { if (window.AndroidRfid && AndroidRfid.beep) { AndroidRfid.beep(); return; } } catch (e) { /* หน้าเว็บธรรมดา */ }
     this.tone([[2400, .05]], 'square');
   },
-  bad(msg) { this.bar('bad', 'alert', msg, 4500); this.flash('bad', 1200); this.tone([[170, .16], [120, .28]], 'square'); this.buzz('bad'); }
+  bad(msg) { this.bar('bad', 'alert', msg, 4500); if (this.noVib()) { this.flash('bad', 2400); this.tone([[220, .28], [1, .12], [220, .28], [1, .12], [150, .5]], 'square', .3); return; } this.flash('bad', 1200); this.tone([[170, .16], [120, .28]], 'square'); this.buzz('bad'); }
 };
 toastEl.onclick = () => Feedback.hide();
 
