@@ -79,7 +79,7 @@ const serial = fn => { const p = queue.then(fn, fn); queue = p.catch(() => {}); 
 
 const PUBLIC = new Set(['session', 'login', 'logout', 'setup']);
 const NEED_CTX = new Set(['reset', 'clear']);
-const isCtx = v => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 2 && 'user_id' in v && 'wh_id' in v;
+const isCtx = v => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).filter(k => k !== 'lang').length === 2 && 'user_id' in v && 'wh_id' in v;
 const err = (code, message) => Object.assign(new Error(message), { code });
 
 // เครื่องที่ไม่ได้เรียกเซิร์ฟเวอร์นานเกิน idle_min ถูกออกจากระบบที่นี่ ไม่พึ่งตัวจับเวลาในแอป (token ที่หลุดไปใช้ต่อไม่ได้)
@@ -128,7 +128,7 @@ async function call(dev, m, a) {
     const s = await loggedIn();
     // ไม่เชื่อ user_id จากเครื่อง: ใช้คนที่เข้าระบบอยู่ในเครื่องนี้ คลังมาจากเครื่องได้ แต่ต้องเป็นคลังที่คนนั้นทำงาน (เมธอดอ่านหลายตัวไม่ผ่าน begin())
     const mine = new Set((s.my_whs || []).map(w => w.wh_id));
-    a = a.map(v => { if (!isCtx(v)) return v; if (!mine.has(v.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้'); return { user_id: s.user.user_id, wh_id: v.wh_id }; });
+    a = a.map(v => { if (!isCtx(v)) return v; if (!mine.has(v.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้'); return { user_id: s.user.user_id, wh_id: v.wh_id, lang: v.lang === 'en' ? 'en' : 'th' }; });
     if (NEED_CTX.has(m) && !a.some(isCtx)) throw err('FORBIDDEN', 'ต้องเข้าระบบด้วยสิทธิ์จัดการข้อมูล');
   }
   if (m === 'addAttachment') {
