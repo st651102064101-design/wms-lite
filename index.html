@@ -448,7 +448,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.65';
+const APP_VER = '2026.12.10.66';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4830,7 +4830,7 @@ async function openForm(ent, id, saved) {
         const d = { [E.pk]: id, lines: F.lines, uoms: F.uoms, extra_remove: F.rm }; sheetEl.querySelectorAll('[name]').forEach(i => { d[i.name] = i.type === 'checkbox' ? (i.checked ? 1 : 0) : i.value; });
         if (ent === 'app_user') { d.perm_extra = Object.fromEntries([...sheetEl.querySelectorAll('[data-px]')].filter(s => s.value !== '').map(s => [s.dataset.px, Number(s.value)])); d.wh_ids = [...sheetEl.querySelectorAll('[data-wh]:checked')].map(i => Number(i.dataset.wh)); d.wh_roles = Object.fromEntries([...sheetEl.querySelectorAll('[data-whrole]')].map(s => [s.dataset.whrole, s.value])); }
         if (E.lines && F.lines.some(l => !l.product_id)) fail('REQUIRED', 'ยังไม่ได้เลือกสินค้า');
-        const o = await Repo.saveMaster(ent, d, App.ctx, key.v); Sheet.close(); Feedback.ok(`บันทึกแล้ว ${o.name}`);
+        const o = await Repo.saveMaster(ent, d, App.ctx, key.v); Sheet.close(); Feedback.ok(o.name ? `บันทึกแล้ว ${o.name}` : 'บันทึกแล้ว');
         const s = await Repo.session(); App.user = s.users.find(u => u.user_id === App.user.user_id) || App.user; App.wh = s.warehouses.find(w => w.wh_id === App.wh.wh_id) || App.wh; App.header(); await saved();
       },
       async cancel() { if (!await Sheet.confirm(`ยกเลิก ${E.name(F.row)}?`, '<p>ใบที่ยกเลิกแล้วเปิดใหม่ไม่ได้</p>', 'ยกเลิกใบ', 'x', true)) return; await Repo.cancelDoc(ent, id, App.ctx, newKey('CXL')); Feedback.ok('ยกเลิกใบแล้ว'); await saved(); }
