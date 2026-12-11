@@ -448,7 +448,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.76';
+const APP_VER = '2026.12.10.77';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3353,6 +3353,8 @@ const Feedback = {
   bar(cls, icon, msg, ms) { toastEl.className = 'show ' + cls; toastEl.innerHTML = ic(icon) + `<span>${esc(msg)}</span>`; clearTimeout(this.timer); this.timer = setTimeout(() => this.hide(), ms); },
   hide() { toastEl.classList.remove('show'); },
   ok(msg) { this.bar('ok', 'check', msg, 1800); if (this.noVib()) { this.flash('ok', 1000); this.tone([[880, .1], [1320, .16]], 'sine', .3); return; } this.flash('ok', 600); this.tone([[880, .07], [1320, .11]], 'sine'); this.buzz('ok'); },
+  /** กดปุ่มตัวเลข (PIN/แป้นสั้น): เสียงคลิกสั้นเหมือนแป้นของระบบ + สั่นเบา (เครื่องไม่มีมอเตอร์สั่นได้แค่เสียง) */
+  key() { this.tone([[2200, .012], [1700, .01]], 'square', .07); if (!this.noVib()) this.buzz([28]); },
   tick() { this.hide(); this.flash('ok', 250); this.tone([[1320, .06]], 'sine'); this.buzz('tick'); },
   /** เสียงตอนยิง ใช้ลำโพงเครื่องเมื่อมีสะพาน RFID ไม่เช่นนั้นใช้ลำโพงของหน้าเว็บ */
   blip() {
@@ -6070,8 +6072,8 @@ async function loginScreen() {
   });
   S.live = e => { if (e && e.target.id === 'lq') { S.q = e.target.value; $('#llist').innerHTML = list(); sel(0); } };
   S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); S.u = u; S.wh = d.wh ? +d.wh : null; S.pin = ''; S.thaiKb = false; App.render(); lockTick(); }, who: () => { S.u = null; App.render(); },
-    n: d => { if (lockLeft() > 0) { Feedback.buzz('warn'); return; } Feedback.buzz(12); if (S.pin.length < 6) S.pin += d.n; App.render(false); if (S.pin.length >= (S.u.pin_len || 4)) S.act.go().catch(er => App.error(er)); },
-    del: () => { Feedback.buzz(8); S.pin = S.pin.slice(0, -1); App.render(false); },
+    n: d => { if (lockLeft() > 0) { Feedback.buzz('warn'); return; } Feedback.key(); if (S.pin.length < 6) S.pin += d.n; App.render(false); if (S.pin.length >= (S.u.pin_len || 4)) S.act.go().catch(er => App.error(er)); },
+    del: () => { Feedback.key(); S.pin = S.pin.slice(0, -1); App.render(false); },
     async go() { let o; try { o = await Repo.login(S.u.user_id, S.pin, S.wh); } catch (e) { S.pin = ''; Feedback.buzz([0, 90, 70, 90]); if (e.code === 'PIN_LOCKED') { try { const f = (await Repo.session()).users.find(x => x.user_id === S.u.user_id); if (f) S.u = { ...S.u, pin_lock_until: f.pin_lock_until }; } catch (e2) { /* ใช้ค่าเดิม */ } } App.render(false); lockTick(); const pn = document.querySelector('.pin'); if (pn) { pn.classList.add('shake'); pn.addEventListener('animationend', () => pn.classList.remove('shake'), { once: true }); } throw e; } Feedback.buzz(30); Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(homeOf(o.role)); } };
   return S;
 }
