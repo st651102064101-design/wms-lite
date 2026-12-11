@@ -12,6 +12,7 @@
 - ค่าใหม่ใน CHECK ต้องเพิ่มใน `CHECKS` เพราะ `integrity()` รันใน `tx()`
 - ฟีเจอร์ใหม่ต้องมี `await T(...)` ใน `runSelfTest()` ก่อนบรรทัด `const live = await Repo.check()` แล้วรันให้ผ่านทั้งก้อน
 - ตรวจผ่านแล้ว commit + tag `v<APP_VER>` + push ขึ้น `main` ได้เลย ไม่ต้องถาม (ข้อ 1) ห้ามแก้ git config ห้าม amend; ห้ามคอมมิต `server/data/`, `dist/`, `.claude/`, `_t.js`, `local.properties`, `test-videos/`, `ขอบเขตระบบ.md`
+- **ทุกครั้งที่ทำงานเสร็จและ push แล้ว ต้องลง APK ใหม่ให้ปืนทั้งสองเครื่องเอง ไม่ต้องรอผู้ใช้สั่ง** (ผู้ใช้สั่ง 2026-12-11): `adb kill-server && adb connect 192.168.3.115:5555 && adb connect 192.168.3.124:5555` แล้ว `adb -s <ip>:5555 install -r ~/Projects/box-tracking-demo-mobile/rfid_html_app/app/build/outputs/apk/debug/app-debug.apk` ทั้ง TC52 (`.115`) และ MC3390R (`.124`) ถ้าแก้โค้ดแอปโฮสต์ให้ build APK ใหม่ก่อน; ต่อไม่ได้ (ปืนรีบูต / ไม่อยู่ในวง) ให้บอกผู้ใช้ว่าเครื่องไหนยังไม่ได้ลง พร้อมกับ `docker compose up -d --build`
 - อย่าฆ่าโปรเซสที่ครอบพอร์ต 4000 หรือ 8765 ถ้าไม่ใช่เซิร์ฟเวอร์ของหน้านี้
 
 ## 0. งานที่เหลือ (เริ่มตรงนี้, อัปเดต 2026-12-11 หลัง `v2026.12.10.33`)
