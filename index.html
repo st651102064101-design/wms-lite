@@ -432,7 +432,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.29';
+const APP_VER = '2026.12.10.30';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2895,7 +2895,7 @@ const Q = {
   get(k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* เต็ม/ไม่มี: ข้าม */ } this.paint(); },
   items() { return this.get(QKEY); }, bad() { return this.get(QXKEY); },
-  add(m, a) { const q = this.items(); if (!q.some(x => x.a[x.a.length - 1] === a[a.length - 1])) q.push({ m, a, t: Date.now() }); this.set(QKEY, q); },
+  add(m, a) { const q = this.items(); if (!q.some(x => x.a[x.a.length - 1] === a[a.length - 1])) q.push({ m, a, t: Date.now() }); this.set(QKEY, q); if (typeof Feedback !== 'undefined') Feedback.buzz('warn'); },
   stub() { return new Proxy({ queued: true }, { get: (o, k) => k in o ? o[k] : typeof k !== 'string' || k === 'then' ? undefined : '(รอส่ง)' }); },
   paint() {
     if (typeof document === 'undefined' || !document.body) return;
@@ -2912,7 +2912,7 @@ const Q = {
   },
   busy: false,
   async flush() {
-    if (this.busy || !API) return; this.busy = true;
+    if (this.busy || !API) return; this.busy = true; let sent = 0, rej = 0;
     try {
       for (;;) {
         const q = this.items(); if (!q.length) break; const e = q[0]; let r;
@@ -2921,9 +2921,10 @@ const Q = {
         const j = await r.json().catch(() => ({}));
         if (j.error && j.error.code === 'LOGIN') break;   // ยังไม่ได้เข้าระบบ: รอไว้
         this.set(QKEY, this.items().slice(1));
+        if (j.error || !r.ok) rej++; else sent++;
         if (j.error || !r.ok) this.set(QXKEY, this.bad().concat([{ ...e, err: (j.error && j.error.message) || `ผิดพลาด (${r.status})` }]));
       }
-    } finally { this.busy = false; this.paint(); }
+    } finally { this.busy = false; this.paint(); if (typeof Feedback !== 'undefined') { if (rej) Feedback.buzz('bad'); else if (sent) Feedback.buzz('ok'); } }
   }
 };
 if (typeof window !== 'undefined' && API) { window.addEventListener('online', () => Q.flush()); setInterval(() => Q.flush(), 20000); setTimeout(() => { Q.paint(); Q.flush(); }, 1500); }
@@ -3022,7 +3023,22 @@ const I18N = {
 const Feedback = {
   ctx: null, timer: 0, ft: 0,
   /** สั่นเครื่อง (ถ้าเครื่องมีและแอปได้สิทธิ์) เสียงหรือพรอมต์ไม่ได้ก็ยังรู้สึกได้ */
-  buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ไม่รองรับ */ } },
+  /** ลายสั่นตามเหตุการณ์ (มิลลิวินาที: สั่น, พัก, สั่น…) เรียก buzz('ok') หรือส่งตัวเลข/อาร์เรย์เองก็ได้ */
+  PAT: { key: 12, tick: 25, ok: [50, 40, 50], done: [90, 50, 90, 50, 160], warn: [80, 60, 80], bad: [150, 70, 250] },
+  vibOn() { try { return localStorage.getItem('wmslite_vib') !== '0'; } catch (e) { return true; } },
+  setVib(on) { try { localStorage.setItem('wmslite_vib', on ? '1' : '0'); } catch (e) { /* ข้าม */ } if (on) this.buzz('ok'); },
+  buzzAt: 0,
+  buzz(p) {
+    try {
+      if (!this.vibOn()) return;
+      const pat = typeof p === 'string' ? this.PAT[p] : p; if (pat == null) return;
+      const now = Date.now(); if (now - this.buzzAt < 70 && (typeof pat === 'number' || pat.length === 1)) return; this.buzzAt = now;
+      const a = Array.isArray(pat) ? pat : [pat];
+      if (window.AndroidRfid && AndroidRfid.vibrate) { AndroidRfid.vibrate(a.join(',')); return; }
+      if (navigator.vibrate) navigator.vibrate(a);
+    } catch (e) { /* ไม่รองรับ */ }
+  },
+  done(msg) { this.ok(msg); this.buzz('done'); },
   /** กรอบสีทั้งจอ: มองจากหางตาก็รู้ว่าผ่านหรือไม่ผ่าน ไม่ต้องอ่านข้อความ */
   flash(cls, ms) { document.body.dataset.flash = cls; clearTimeout(this.ft); this.ft = setTimeout(() => { delete document.body.dataset.flash; }, ms); },
   tone(list, type) {
@@ -3034,14 +3050,14 @@ const Feedback = {
   },
   bar(cls, icon, msg, ms) { toastEl.className = 'show ' + cls; toastEl.innerHTML = ic(icon) + `<span>${esc(msg)}</span>`; clearTimeout(this.timer); this.timer = setTimeout(() => this.hide(), ms); },
   hide() { toastEl.classList.remove('show'); },
-  ok(msg) { this.bar('ok', 'check', msg, 1800); this.flash('ok', 600); this.tone([[880, .07], [1320, .11]], 'sine'); },
-  tick() { this.hide(); this.flash('ok', 250); this.tone([[1320, .06]], 'sine'); },
+  ok(msg) { this.bar('ok', 'check', msg, 1800); this.flash('ok', 600); this.tone([[880, .07], [1320, .11]], 'sine'); this.buzz('ok'); },
+  tick() { this.hide(); this.flash('ok', 250); this.tone([[1320, .06]], 'sine'); this.buzz('tick'); },
   /** เสียงตอนยิง ใช้ลำโพงเครื่องเมื่อมีสะพาน RFID ไม่เช่นนั้นใช้ลำโพงของหน้าเว็บ */
   blip() {
     try { if (window.AndroidRfid && AndroidRfid.beep) { AndroidRfid.beep(); return; } } catch (e) { /* หน้าเว็บธรรมดา */ }
     this.tone([[2400, .05]], 'square');
   },
-  bad(msg) { this.bar('bad', 'alert', msg, 4500); this.flash('bad', 1200); this.tone([[170, .16], [120, .28]], 'square'); if (navigator.vibrate) { try { navigator.vibrate([120, 60, 200]); } catch (e) { /* ไม่รองรับ */ } } }
+  bad(msg) { this.bar('bad', 'alert', msg, 4500); this.flash('bad', 1200); this.tone([[170, .16], [120, .28]], 'square'); this.buzz('bad'); }
 };
 toastEl.onclick = () => Feedback.hide();
 
@@ -3208,7 +3224,7 @@ const Rfid = {
     const list = (j && (j.TagData || j.tagData)) || [];
     list.forEach(t => {
       const epc = String(t.tagID || t.tagId || '').toUpperCase(); if (!epc) return;
-      const prev = this.tags.get(epc) || { epc, n: 0 };
+      const prev = this.tags.get(epc) || (Feedback.buzz('tick'), { epc, n: 0 });
       prev.n++; prev.at = Date.now();
       if (t.RSSI != null || t.rssi != null) prev.rssi = t.RSSI != null ? t.RSSI : t.rssi;
       if (t.relativeDistance != null) prev.dist = Number(t.relativeDistance);
@@ -3747,7 +3763,7 @@ async function receiveScreen([id]) {
     async close() {
       const ls = S.d.lines.filter(l => l.remain_base > 0);
       if (!await Sheet.confirm('สรุปปิดยอด', `<div class="card">${kv([['PO', `<span class="mono">${esc(S.d.po.po_no)}</span>`], ...ls.map(l => [esc(l.product.sku), `ขาด <span class="mid">${fmt(l.remain_base)}</span> ${esc(l.product.base_uom)}`])])}</div><div class="notice">${ic('alert')}ปิดแล้วรับเพิ่มไม่ได้</div>`, 'ปิดยอด', 'lock', true)) return;
-      const o = await Repo.closePO(poId, App.ctx, S.key); Feedback.ok(`ปิดยอดแล้ว ${o.po_no}`); App.go('#/receive');
+      const o = await Repo.closePO(poId, App.ctx, S.key); Feedback.done(`ปิดยอดแล้ว ${o.po_no}`); App.go('#/receive');
     },
     async dropOther(d) { const g = S.d.others.find(x => x.gr_id === +d.id); if (!await Sheet.confirm('ทิ้งร่างนี้?', `<p>${esc(g.gr_no)} ของ ${esc(g.by)} มี ${g.lines} รายการ จะไม่เข้าสต็อก</p>`, 'ทิ้งร่าง', 'trash', true)) return; await Repo.cancelReceipt(g.gr_id, App.ctx, newKey('DROP')); Feedback.ok('ทิ้งร่างแล้ว'); await S.reload(); App.render(); },
     async post() { const o = await Repo.receive({ gr_id: S.d.gr.gr_id, versions: S.d.versions }, App.ctx, S.key); Feedback.ok(`รับเข้าแล้ว ${o.gr_no}`); await App.rewind('scan'); App.go(App.up('#/receive')); }
@@ -3891,7 +3907,7 @@ async function packScreen(oid) {
       const q = (p.uoms.find(u => u.uom_code === (x.uom_code || p.base_uom)) || { qty_per_base: 1 }).qty_per_base;
       r = await Repo.packItem({ pkg_id: c.pkg_id, product_id: p.product_id, qty_base: q }, App.ctx, newKey('PKI'));
     }
-    Feedback.tick(); if (r.left === 0) Feedback.ok(`${r.sku} ลงกล่องครบแล้ว`); await S.reload(); App.render(false);
+    Feedback.tick(); if (r.left === 0) Feedback.done(`${r.sku} ลงกล่องครบแล้ว`); await S.reload(); App.render(false);
   };
   /** ลงกล่องด้วยแท็ก: ที่รู้จักลงเลย ที่ไม่รู้จักให้เลือกสินค้า (สอนระบบ) แล้วลงต่อ; แท็กที่สอนแล้วจำไว้ใช้ครั้งหน้า */
   const epcOk = v => { const t = String(v == null ? '' : v).trim().toUpperCase().replace(/^(EPC|RFID|TAG)[:\s]*/, '').replace(/\s+/g, ''); return /^[0-9A-F]{8,64}$/.test(t) && t.length % 4 === 0; };
@@ -3926,7 +3942,7 @@ async function packScreen(oid) {
         foot: btn('ok', 'check', 'ปิดกล่อง'), act: { ok: () => Sheet.close({ kg: sheetEl.querySelector('[name=kg]').value.trim(), note: sheetEl.querySelector('[name=pn]').value }) }, onClose: v => res(v) }));
       if (!f) return;
       const r = await Repo.closePackage({ pkg_id: c.pkg_id, weight_kg: f.kg, note: f.note }, App.ctx, newKey('PKC')); await S.reload();
-      if (r.issue_status === 'PACKED') Feedback.ok('แพ็คครบแล้ว'); else { Feedback.ok(`ปิด ${r.pkg_no} แล้ว`); await openNext(); }
+      if (r.issue_status === 'PACKED') Feedback.done('แพ็คครบแล้ว'); else { Feedback.ok(`ปิด ${r.pkg_no} แล้ว`); await openNext(); }
       App.render(false);
     },
     async fill() {
@@ -4072,8 +4088,9 @@ function meScreen() {
   S.html = () => `<div class="pane"><h1>ฉัน</h1><div class="card">${kv([['ชื่อ', esc(App.user.full_name)], ['ตำแหน่ง', esc(roleName(App.user.role)) + (App.user.base_role && App.user.base_role !== App.user.role ? `<div class="mute small">เฉพาะคลังนี้ · ตำแหน่งหลัก ${esc(roleName(App.user.base_role))}</div>` : '')], ['คลัง', esc(App.wh.wh_name)], ['เวอร์ชัน', APP_VER]])}</div>${usageCard()}
     <div class="cards">${link('#/help', 'clipboard', 'วิธีใช้')}${App.can('master') ? link('#/master', 'gear', 'ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า ผู้ใช้)') : ''}${App.can('label') ? link('#/labels', 'printer', 'ข้อมูลป้าย / LPN') : ''}${App.can('receive') ? link('#/grlist', 'clipboard', 'ใบรับที่ยืนยันแล้ว') : ''}</div>
     <div class="seg" role="group" aria-label="ภาษา / Language"><button class="btn thin" data-act="lang" data-l="th" aria-pressed="${I18N.lang === 'th'}">ไทย</button><button class="btn thin" data-act="lang" data-l="en" aria-pressed="${I18N.lang === 'en'}">English</button></div>
+    <div class="seg" role="group" aria-label="การสั่น"><button class="btn thin" data-act="vib" data-v="1" aria-pressed="${Feedback.vibOn()}">สั่น: เปิด</button><button class="btn thin" data-act="vib" data-v="0" aria-pressed="${!Feedback.vibOn()}">สั่น: ปิด</button></div>
     <div class="btns"><button class="btn" data-act="pickWh">${ic('warehouse')}เปลี่ยนคลัง</button><button class="btn" data-act="out">${ic('logout')}ออกจากระบบ</button></div></div>`;
-  S.act = { lang(d) { I18N.set(d.l); }, async out() { await Repo.logout(); await App.enter(); } };
+  S.act = { lang(d) { I18N.set(d.l); }, vib(d) { Feedback.setVib(d.v === '1'); App.render(false); }, async out() { await Repo.logout(); await App.enter(); } };
   return S;
 }
 
