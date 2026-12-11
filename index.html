@@ -134,7 +134,7 @@ main .fab:not(#gfab){display:none}#app:has(#gfab:not([hidden])) main::after{cont
 .fld textarea{width:100%;border:2px solid var(--line);border-radius:var(--r);background:#fff;padding:10px 12px;font:inherit;font-size:18px;resize:vertical}
 .grp{margin-top:12px}.grp>summary{list-style:none;min-height:48px;display:flex;align-items:center;gap:8px;cursor:pointer;border-bottom:1px solid var(--line);margin-bottom:8px}.grp>summary::-webkit-details-marker{display:none}.grp>summary b{font-size:18px}.grp>summary svg{width:20px;height:20px;transition:transform .2s;color:var(--mute)}.grp[open]>summary svg{transform:rotate(90deg)}
 .card.last{border:2px solid var(--c);margin-top:4px}.fld.whs{display:grid;gap:6px}.fld.whs>span{margin-bottom:0}.whr{display:grid;gap:4px}.whr:not(:has(input:checked)) select{display:none}
-.kbhint{display:none}.fgrp{border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;background:#fff}.fgrp>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px}.fgrp[open]>summary{margin-bottom:6px}#thaikb[hidden]{display:none!important}
+.kbhint{display:none}.wrapok{min-width:0;overflow-wrap:anywhere}.fgrp{border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;background:#fff}.fgrp>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px}.fgrp[open]>summary{margin-bottom:6px}#thaikb[hidden]{display:none!important}
 .lq{width:100%;height:52px;border:2px solid var(--line);border-radius:var(--r);padding:0 12px;font-size:18px;margin-top:12px;background:#fff}.lq:focus{border-color:var(--c);outline:none}
 .lp{display:grid;gap:8px}.lph{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.lpg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.lpg .fld>span{font-weight:400;font-size:14px;color:var(--mute)}.lpc{margin:0;font-size:18px}.lpc.mono{font-weight:700}
 .tog{display:flex;align-items:center;justify-content:space-between;min-height:56px;font-weight:600;cursor:pointer}
@@ -186,6 +186,7 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 #sheet .sfoot{padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);flex:none}
 
 @media (max-width:767px){nav a[data-k=master]{display:none}}
+@media (max-width:360px){.btns.two .btn>svg.i{display:none}}
 @media (max-width:420px){#btnWh>svg.i:first-child{display:none}.btns.two .btn{padding:8px;font-size:18px;gap:8px}#btnUser span{display:none}.stepper{grid-template-columns:72px minmax(0,1fr) 72px}.stats .mid{font-size:28px}nav a{font-size:12px;gap:0}nav a svg.i{width:22px;height:22px}}
 /* จอเตี้ย (TC52 ใน Chrome เหลือ 512px): ลดช่องว่าง/ตัวใหญ่ แต่เป้าแตะยังไม่ต่ำกว่า 56px */
 @media (max-height:620px){
@@ -447,7 +448,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.61';
+const APP_VER = '2026.12.10.62';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4370,7 +4371,7 @@ async function stockScreen([k, id]) {
   const results = () => {
     const r = S.r, mini = (href, icon, t, sub) => `<a class="card" href="${href}"><div class="row">${ic(icon)}<div class="grow"><b class="mono wrap">${esc(t)}</b><div class="mute small cut">${esc(sub)}</div></div>${ic('next')}</div></a>`;
     const html = r.locations.map(l => mini('#/stock/l/' + l.location_id, 'pin', l.loc_code, locWords(l))).join('') + r.pallets.map(p => mini('#/stock/t/' + p.pallet_id, 'pallet', p.lpn, p.status)).join('') + r.serials.map(s => mini('#/stock/s/' + s.serial_id, 'tag', s.serial_no, s.product.product_name + ' · ' + SN_ST[s.status][0])).join('') +
-      r.products.map(x => `<a class="card ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div style="text-align:right"><div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(x.product.base_uom)}</div></div></div><div class="pills"><span class="pill ok">พร้อมใช้ ${fmt(x.available)}</span>${x.allocated ? `<span class="pill warn">${ic('mark')}จอง ${fmt(x.allocated)}</span>` : ''}</div>${x.rows.slice(0, 3).map(i => `<div class="row small mute" style="margin-top:6px"><span class="mono">${esc(i.location.loc_code)}</span><span class="grow cut mono">${esc([i.lot.lot_no !== 'NO-LOT' && i.lot.lot_no, i.pallet && i.pallet.lpn].filter(Boolean).join(' · '))}</span><b class="num">${fmt(i.on_hand_qty)}</b></div>`).join('')}${x.rows.length > 3 ? `<div class="small mute" style="margin-top:6px">อีก ${x.rows.length - 3} ที่</div>` : ''}</a>`).join('');
+      r.products.map(x => `<a class="card ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div style="text-align:right"><div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(x.product.base_uom)}</div></div></div><div class="pills"><span class="pill ok">พร้อมใช้ ${fmt(x.available)}</span>${x.allocated ? `<span class="pill warn">${ic('mark')}จอง ${fmt(x.allocated)}</span>` : ''}</div>${x.rows.slice(0, 3).map(i => `<div class="row small mute" style="margin-top:6px"><span class="mono">${esc(i.location.loc_code)}</span><span class="grow mono wrapok">${esc([i.lot.lot_no !== 'NO-LOT' && i.lot.lot_no, i.pallet && i.pallet.lpn].filter(Boolean).join(' · '))}</span><b class="num">${fmt(i.on_hand_qty)}</b></div>`).join('')}${x.rows.length > 3 ? `<div class="small mute" style="margin-top:6px">อีก ${x.rows.length - 3} ที่</div>` : ''}</a>`).join('');
     return html || (S.q ? empty('search', 'ไม่พบ') : empty('box', 'ยังไม่มีสินค้า') + link_('product', 'เพิ่มสินค้า'));
   };
   const listHtml = () => `<h1>สต็อก</h1>${methodSeg('stock', false)}${Scanner.box('ยิงหรือค้นหา', { icon: 'search', value: S.q, id: 'q' })}<div class="cards" id="res">${results()}</div>${App.can('count') ? moreCard('#/stock/extra', Rfid.ready ? 'นับสต็อก · เขียนแท็ก · เรดาร์' : 'นับสต็อก') : ''}`;
