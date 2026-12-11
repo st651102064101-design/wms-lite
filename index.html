@@ -346,7 +346,7 @@ const fail = (code, msg) => { throw new RepoError(code, msg); };
    ===================================================================== */
 const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'product_uom', 'lot', 'serial', 'inventory',
   'supplier', 'purchase_order', 'po_line', 'goods_receipt', 'goods_receipt_line', 'customer', 'issue_order', 'issue_line',
-  'issue_allocation', 'inventory_transaction', 'barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line', 'epc_map', 'pack_epc', 'shift'];
+  'issue_allocation', 'inventory_transaction', 'barcode_log', 'product_barcode', 'product_location', 'reorder_wh', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line', 'epc_map', 'pack_epc', 'shift'];
 /** ตารางที่เพิ่มจาก rev.2 ต้องเพิ่มใน SQL Server ด้วย
     barcode_log: บันทึกทุกครั้งที่ผูก/เพิ่ม/แก้/ลบบาร์โค้ดของหน่วยสินค้า (ใครทำ เมื่อไร ค่าเดิม ค่าใหม่ ทำจากเอกสารไหน)
       log_id INT PK, product_id INT FK -> product, uom_code VARCHAR(10), old_barcode VARCHAR(40) NULL, new_barcode VARCHAR(40) NULL,
@@ -394,7 +394,7 @@ const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'produ
       owner_id PK, owner_code VARCHAR(20) UK, owner_name NVARCHAR(200), contact NVARCHAR(255) NULL, is_active BIT
       PO / ใบงาน 1 ใบต้องเป็นสินค้าของเจ้าของเดียวกันทั้งใบ, สินค้าที่มีความเคลื่อนไหวแล้วเปลี่ยนเจ้าของไม่ได้, ปิดเจ้าของที่ยังมีสต็อกไม่ได้
     คอลัมน์ที่เพิ่มในตารางเดิม: ดู COL_DEFAULTS */
-const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line', 'epc_map', 'pack_epc', 'shift'];
+const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'reorder_wh', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line', 'epc_map', 'pack_epc', 'shift'];
 /** ค่าเริ่มต้นของคอลัมน์ที่เพิ่มจาก rev.2 ใช้เติมให้ข้อมูลเก่า (ไม่ล้างข้อมูลเดิม) */
 /** ชื่อหลายภาษา: คอลัมน์ names (NVARCHAR(MAX) เก็บ JSON array) = [{"lang":"th","text":"..."},{"lang":"en","text":"..."}]
     ใช้กับ warehouse, product, supplier, customer, owner · คอลัมน์ชื่อเดิม (wh_name, product_name ...) ยังเป็นชื่อไทย/ชื่อหลัก ใช้ค้นหาและเรียงเหมือนเดิม
@@ -448,7 +448,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.64';
+const APP_VER = '2026.12.10.65';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -524,7 +524,7 @@ const UNIQUE = {
   goods_receipt: [['gr_id'], ['gr_no']], goods_receipt_line: [['gr_id', 'line_no']], customer: [['customer_id'], ['customer_code']],
   issue_order: [['issue_order_id'], ['issue_no']], issue_line: [['issue_order_id', 'line_no']], issue_allocation: [['alloc_id']],
   inventory_transaction: [['txn_id'], ['idempotency_key']], barcode_log: [['log_id']],
-  product_barcode: [['barcode_id'], ['barcode']], product_location: [['pl_id'], ['product_id', 'location_id']], count_task: [['task_id']], shift: [['shift_id'], ['wh_id', 'shift_code']],
+  product_barcode: [['barcode_id'], ['barcode']], product_location: [['pl_id'], ['product_id', 'location_id']], reorder_wh: [['reorder_id'], ['wh_id', 'product_id']], count_task: [['task_id']], shift: [['shift_id'], ['wh_id', 'shift_code']],
   count_line: [['task_id', 'line_no']], label_job: [['job_id']], app_setting: [['key']],
   rfid_tag: [['tag_id'], ['epc']], epc_map: [['map_id'], ['wh_id', 'epc']], pack_epc: [['pe_id'], ['issue_order_id', 'epc']], user_warehouse: [['user_id', 'wh_id']], adjust_request: [['req_id']], ship_package: [['pkg_id'], ['pkg_no']], ship_package_line: [['pl_id']], dock_appointment: [['appt_id']], attachment: [['att_id'], ['file_key']], owner: [['owner_id'], ['owner_code']]
 };
@@ -543,7 +543,7 @@ const ENT = {
     { n: 'owner_id', l: 'เจ้าของสินค้า (3PL, ว่าง = ของบริษัท)', ref: 'owner', int: 1 },
     { n: 'barcode', l: 'บาร์โค้ด', max: 40, code: 1 }, { n: 'base_uom', l: 'หน่วยฐาน', max: 10, req: 1, code: 1, def: 'EA' },
     { n: 'is_lot_tracked', l: 'ติดตาม Lot', bit: 1 }, { n: 'is_serial_tracked', l: 'ติดตาม S/N', bit: 1 },
-    { n: 'require_qc', l: 'รับแล้วเข้าช่อง QC ก่อน', bit: 1 }, { n: 'unit_cost', l: 'ต้นทุนต่อหน่วยฐาน', num: 1 }, { n: 'reorder_qty', l: 'จุดสั่งซื้อ: เหลือต่ำกว่านี้ให้สั่ง (หน่วยฐาน)', num: 1 },
+    { n: 'require_qc', l: 'รับแล้วเข้าช่อง QC ก่อน', bit: 1 }, { n: 'unit_cost', l: 'ต้นทุนต่อหน่วยฐาน', num: 1 }, { n: 'reorder_qty', l: 'จุดสั่งซื้อ (ค่าทั่วไปทุกคลัง; ตั้งแยกคลังที่ ข้อมูลหลัก → จุดสั่งซื้อรายคลัง) เหลือต่ำกว่านี้ให้สั่ง (หน่วยฐาน)', num: 1 },
     { n: 'weight_kg', l: 'น้ำหนักต่อหน่วยฐาน (กก.)', num: 1 }, { n: 'volume_l', l: 'ปริมาตรต่อหน่วยฐาน (ลิตร)', num: 1 }] },
   supplier: { title: 'ผู้จำหน่าย', icon: 'factory', pk: 'supplier_id', name: r => nm(r, 'supplier_name'), sub: r => r.supplier_code, fields: [
     { n: 'supplier_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'supplier_name', l: 'ชื่อผู้จำหน่าย', max: 200, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'supplier_name' }, { n: 'phone', l: 'โทรศัพท์', max: 30, tel: 1 }, { n: 'over_receive_pct', l: 'รับเกินได้ % (ว่าง = ตามค่าตั้งระบบ)', num: 1 }] },
@@ -574,7 +574,9 @@ const ENT = {
     { n: 'required_at', l: 'ต้องการเมื่อ', req: 1, dt: 1 }, { n: 'to_wh_id', l: 'โอนไปคลัง (เฉพาะ TRANSFER)', ref: 'warehouse', int: 1 }] },
   product_location: { title: 'ช่องประจำ / จุดเติม', icon: 'rack', pk: 'pl_id', name: r => r._name, sub: r => r._sub, wh: true, fields: [
     { n: 'product_id', l: 'สินค้า', req: 1, ref: 'product', int: 1 }, { n: 'location_id', l: 'ช่องประจำ', req: 1, ref: 'location', int: 1 },
-    { n: 'min_qty', l: 'ต่ำกว่านี้ให้เติม (หน่วยฐาน)', num: 1 }, { n: 'max_qty', l: 'เติมจนถึง (หน่วยฐาน)', num: 1 }] }
+    { n: 'min_qty', l: 'ต่ำกว่านี้ให้เติม (หน่วยฐาน)', num: 1 }, { n: 'max_qty', l: 'เติมจนถึง (หน่วยฐาน)', num: 1 }] },
+  reorder_wh: { title: 'จุดสั่งซื้อรายคลัง', icon: 'box', pk: 'reorder_id', name: r => r._name, sub: r => r._sub, wh: true, fields: [
+    { n: 'product_id', l: 'สินค้า', req: 1, ref: 'product', int: 1 }, { n: 'reorder_qty', l: 'จุดสั่งซื้อของคลังนี้ (หน่วยฐาน, ใช้แทนค่าในข้อมูลสินค้า)', req: 1, num: 1 }] }
 };
 
 /* =====================================================================
@@ -1326,6 +1328,8 @@ function createRepo(store) {
   /** R8: เฉพาะยอดพร้อมใช้ในคลังเดียวกัน lot เก่าสุดก่อน ข้าม location/พาเลทที่ปิดใช้งาน */
   /** FIFO ตามวันรับของ lot / ข้าม lot หมดอายุ / ข้ามช่องกักกัน-QC / ข้ามช่องที่กำลังนับ */
   /** แถวที่จองได้ เรียงตามกฎ: rule = { pick_rule, min_shelf_days, single_lot } ของลูกค้า (ไม่มี = FIFO ตามวันรับ) */
+  /** จุดสั่งซื้อของสินค้าในคลังนี้: ค่ารายคลัง (reorder_wh) ใช้แทนค่าทั่วไปในข้อมูลสินค้า; null = ไม่ได้ตั้ง */
+  const reorderOf = (db, pr, wh_id) => { const o = (db.reorder_wh || []).find(x => x.wh_id === wh_id && x.product_id === pr.product_id); const q = o ? o.reorder_qty : pr.reorder_qty; return q == null || q === '' ? null : Number(q); };
   const fifoRows = (db, product_id, here, rule) => { const t = today(), r = rule || {}, minExp = r.min_shelf_days > 0 ? dt(new Date(toDate(t).getTime() + r.min_shelf_days * 864e5)).slice(0, 10) : null;
     const fifo = (a, b) => a.lot.received_at.localeCompare(b.lot.received_at) || a.lot_id - b.lot_id, exp = x => x.lot.expiry_date || '9999-12-31';
     const by = r.pick_rule === 'LIFO' ? (a, b) => -fifo(a, b) : r.pick_rule === 'FEFO' ? (a, b) => exp(a).localeCompare(exp(b)) || fifo(a, b) : fifo;
@@ -2464,6 +2468,7 @@ function createRepo(store) {
       if (ent === 'product') rows = rows.map(r => r.owner_id ? { ...r, _owner: (get(db, 'owner', 'owner_id', r.owner_id) || {}).owner_code || '' } : r);
       if (ent === 'owner') rows = rows.map(r => ({ ...r, _sku: db.product.filter(x => x.owner_id === r.owner_id && x.is_active).length }));
       if (ent === 'location') { const q = {}; db.inventory.forEach(i => { if (i.on_hand_qty > 0) q[i.location_id] = (q[i.location_id] || 0) + 1; }); rows = rows.map(r => ({ ...r, _items: q[r.location_id] || 0 })); }
+      if (ent === 'reorder_wh') rows = rows.map(r => { const p = get(db, 'product', 'product_id', r.product_id); return { ...r, _name: p.sku, _sub: `${nm(p, 'product_name')} · สั่งเมื่อต่ำกว่า ${r.reorder_qty} ${p.base_uom}` }; });
       if (ent === 'product_location') rows = rows.map(r => { const p = get(db, 'product', 'product_id', r.product_id), l = get(db, 'location', 'location_id', r.location_id); return { ...r, _name: `${l.loc_code} · ${p.sku}`, _sub: `${nm(p, 'product_name')} · เติมเมื่อต่ำกว่า ${r.min_qty ?? '-'} ถึง ${r.max_qty ?? '-'} ${p.base_uom}` }; });
       if (ent === 'app_user') { const me = need(db, 'app_user', 'user_id', ctx.user_id, 'ผู้ใช้'), mine = whsOf(db, me); rows = rows.filter(r => me.all_wh || !r.all_wh && mine.includes(r.default_wh_id)).map(r => { const { pin_hash, ...x } = r; return { ...x, _whs: whsOf(db, r) }; }); }
       return rows;
@@ -2516,6 +2521,7 @@ function createRepo(store) {
         (UNIQUE[ent] || []).filter(c => c[0] !== E.pk && c.every(k => k in v || k === 'wh_id')).forEach(c => dup(c, label(c[c.length - 1])));
         if (ent === 'issue_order' && v.order_type === 'SALES' && !v.customer_id) fail('REQUIRED', 'ใบขายต้องเลือกลูกค้า');
         if (ent === 'issue_order') { if (v.order_type === 'TRANSFER') { if (!v.to_wh_id) fail('REQUIRED', 'ใบโอนต้องเลือกคลังปลายทาง'); if (v.to_wh_id === (old ? old.wh_id : ctx.wh_id)) fail('BAD_VALUE', 'คลังปลายทางต้องไม่ใช่คลังเดียวกัน'); v.customer_id = null; } else v.to_wh_id = null; }
+        if (ent === 'reorder_wh' && !(Number(v.reorder_qty) >= 0)) fail('BAD_VALUE', 'จุดสั่งซื้อต้องไม่ติดลบ');
         if (ent === 'product_location') { const l = need(db, 'location', 'location_id', v.location_id, 'ช่อง'); if (l.wh_id !== (old ? old.wh_id : ctx.wh_id)) fail('WRONG_WH', 'ช่องอยู่คนละคลัง'); if (v.max_qty != null && v.min_qty != null && v.max_qty < v.min_qty) fail('BAD_VALUE', 'เติมจนถึงต้องไม่น้อยกว่าจุดเติม'); }
         if (ent === 'shift') ['start_time', 'end_time'].forEach(k => { if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v[k] || '')) fail('BAD_VALUE', `${label(k)} ต้องเป็น HH:MM เช่น 08:00`); });
         if (E.doc && old && old[E.doc] !== 'OPEN') fail('DOC_STATUS', 'แก้ได้เฉพาะใบที่ยัง OPEN');
@@ -2743,21 +2749,21 @@ function createRepo(store) {
         const rows = db.warehouse.filter(w => whsOf(db, me).includes(w.wh_id)).map(w => {
           const locs = new Set(db.location.filter(l => l.wh_id === w.wh_id && l.is_active).map(l => l.location_id)), inv = db.inventory.filter(i => locs.has(i.location_id) && i.on_hand_qty > 0);
           const adj = db.inventory_transaction.filter(t => t.txn_type === 'ADJUST' && t.created_at >= since && locs.has(t.to_location_id));
-          const low = db.product.filter(pr => pr.is_active && pr.reorder_qty != null && pr.reorder_qty !== '' && sum(inv.filter(i => i.product_id === pr.product_id), i => i.available_qty) < Number(pr.reorder_qty)).length;
+          const low = db.product.filter(pr => pr.is_active && reorderOf(db, pr, w.wh_id) != null && sum(inv.filter(i => i.product_id === pr.product_id), i => i.available_qty) < reorderOf(db, pr, w.wh_id)).length;
           const po = db.purchase_order.filter(o => o.wh_id === w.wh_id && ['OPEN', 'PARTIAL'].includes(o.po_status)).length, iss = db.issue_order.filter(o => o.wh_id === w.wh_id && !['CLOSED', 'CANCELLED', 'SHIPPED'].includes(o.issue_status)).length, cnt = db.count_task.filter(x => x.wh_id === w.wh_id && x.status !== 'POSTED').length;
           return { wh: nm(w, 'wh_name'), sku: new Set(inv.map(i => i.product_id)).size, val: r3(sum(inv, i => i.on_hand_qty * cost(i.product_id))), fill: locs.size ? Math.round(new Set(inv.map(i => i.location_id)).size / locs.size * 100) : 0, low, po, iss, cnt, adj: adj.length, adjv: r3(sum(adj, t => Math.abs(t.qty_base) * cost(t.product_id))), late: low > 0 || cnt > 0 };
         });
         return { kpi: [['คลัง', rows.length], ['มูลค่ารวม', r3(sum(rows, x => x.val))], ['งานค้าง', sum(rows, x => x.po + x.iss + x.cnt)]], cols: [c('wh', 'คลัง'), c('sku', 'SKU ที่มีของ', 1), c('val', 'มูลค่าคงคลัง', 1), c('fill', 'ช่องใช้ %', 1), c('low', 'ต่ำกว่าจุดสั่ง', 1), c('po', 'PO ค้างรับ', 1), c('iss', 'ใบงานค้าง', 1), c('cnt', 'นับค้าง', 1), c('adj', 'ปรับยอด 30 วัน', 1), c('adjv', 'มูลค่าที่ปรับ', 1)], rows };
       }
       if (name === 'reorder') {   // สินค้าเหลือต่ำกว่าจุดสั่งซื้อ (ทั้งคลัง) หักที่จองแล้ว บวกที่สั่งไว้แต่ยังไม่มา
-        const rows = db.product.filter(pr => pr.reorder_qty != null && pr.reorder_qty !== '').map(pr => {
+        const rows = db.product.filter(pr => reorderOf(db, pr, ctx.wh_id) != null).map(pr => {
           const inv = db.inventory.filter(i => i.product_id === pr.product_id && here(i)), on = r3(sum(inv, i => i.on_hand_qty)), av = r3(sum(inv, i => i.available_qty));
           const coming = r3(sum(db.purchase_order.filter(o => o.wh_id === ctx.wh_id && ['OPEN', 'PARTIAL'].includes(o.po_status)), o => sum(poLines(db, o.po_id).filter(l => l.product_id === pr.product_id), l => Math.max(0, l.ordered_base - l.received_base))));
-          const min = Number(pr.reorder_qty), need = r3(min - av - coming);
+          const min = reorderOf(db, pr, ctx.wh_id), need = r3(min - av - coming);
           return { sku: pr.sku, name: nm(pr, 'product_name'), on, av, coming, min, need: need > 0 ? need : 0, uom: pr.base_uom, late: av < min };
         }).filter(x => x.late).sort((a, b) => b.need - a.need || a.sku.localeCompare(b.sku));
         return { kpi: [['ต่ำกว่าจุดสั่ง', rows.length], ['ต้องสั่งเพิ่ม', rows.filter(x => x.need > 0).length]], cols: [c('sku', 'SKU'), c('name', 'สินค้า'), c('av', 'พร้อมใช้', 1), c('min', 'จุดสั่งซื้อ', 1), c('coming', 'สั่งแล้วรอรับ', 1), c('need', 'ควรสั่งอีก', 1), c('uom', 'หน่วย')], rows,
-          need: db.product.some(pr => pr.reorder_qty != null && pr.reorder_qty !== '') ? '' : 'ยังไม่ได้ตั้งจุดสั่งซื้อ: ไปที่ ข้อมูลหลัก → สินค้า → "จุดสั่งซื้อ"' };
+          need: db.product.some(pr => reorderOf(db, pr, ctx.wh_id) != null) ? '' : 'ยังไม่ได้ตั้งจุดสั่งซื้อ: ไปที่ ข้อมูลหลัก → สินค้า → "จุดสั่งซื้อ"' };
       }
       if (name === 'expiry') {   // ใกล้หมดอายุ / หมดอายุแล้ว แยกตาม Lot
         const lim = Number(p.days) || 90, m = new Map();
@@ -3211,6 +3217,7 @@ EN_PAT.push(
   [/^(\d+)\/(\d+) รายการ · ช่องถูกล็อกจนกว่าจะบันทึกหรือยกเลิก$/, '$1/$2 lines · slots are locked until saved or cancelled'],
   [/^ใช้ตอนกด ส่งออกไฟล์ → ZPL ว่าง = ใช้แม่แบบเริ่มต้น \(203 dpi, 100×50 มม\.\) ทำแม่แบบเอง: ออกแบบใน ZebraDesigner → Print to file แล้วเปิดไฟล์ด้วย Notepad คัดลอกมาวาง เปลี่ยนข้อความตัวอย่างเป็น (.+) ภาษาไทยต้องโหลดฟอนต์ TTF ลงเครื่องพิมพ์ แล้วใช้ (.+)$/, 'Used when you press Export file → ZPL. Empty = default template (203 dpi, 100×50 mm). To make your own: design it in ZebraDesigner → Print to file, open the file in Notepad, copy and paste it here, and replace the sample text with $1. Thai needs a TTF font loaded onto the printer, then use $2']
 );
+Object.assign(EN, {"จุดสั่งซื้อรายคลัง": "Reorder points by warehouse", "จุดสั่งซื้อของคลังนี้ (หน่วยฐาน, ใช้แทนค่าในข้อมูลสินค้า)": "Reorder point for this warehouse (base unit; overrides the product value)", "จุดสั่งซื้อต้องไม่ติดลบ": "Reorder point cannot be negative"});
 const I18N = {
   lang: 'th',
   init() { try { this.lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'th'; } catch (e) { this.lang = 'th'; } document.documentElement.lang = this.lang; if (this.lang === 'en') this.watch(); },
@@ -5784,6 +5791,11 @@ async function runSelfTest() {
     a.rows.forEach(x => is(x.close, r3(sum(st.rows.filter(y => y.sku === x.sku), y => y.on)), x.sku)); const b = await t.R.report('move', { from: '2999-01-01 00:00' }, VW); is(b.rows.every(x => x.in === 0 && x.out === 0), true, 'ทั้งหมดเป็นยอดยกมา'); });
   await T('Report', 'ถึงจุดสั่งซื้อ: คิดของพร้อมใช้ + ที่สั่งไว้ยังไม่มา', async t => { is((await t.R.report('reorder', {}, VW)).need.length > 0, true, 'ยังไม่ตั้ง'); const d = t.db(); d.product.find(p => p.product_id === 1002).reorder_qty = 100000; t.store.save(d);
     const r = (await t.R.report('reorder', {}, VW)).rows; is([r.length, r[0].sku, r[0].need > 0], [1, d.product.find(p => p.product_id === 1002).sku, true], 'ต้องสั่ง'); });
+  await T('Report', 'จุดสั่งซื้อรายคลัง: ใช้แทนค่าทั่วไป และไม่กระทบคลังอื่น', async t => { const d = t.db(); d.product.find(p => p.product_id === 1002).reorder_qty = 100000; t.store.save(d);
+    await t.no('BAD_VALUE', () => t.R.saveMaster('reorder_wh', { product_id: 1002, reorder_qty: -1 }, ADM, 'RW0'));
+    await t.R.saveMaster('reorder_wh', { product_id: 1002, reorder_qty: 0 }, ADM, 'RW1');
+    is((await t.R.report('reorder', {}, VW)).rows.length, 0, 'คลัง 1 ตั้ง 0 ต้องไม่ติด');
+    const w2 = (await t.R.report('reorder', {}, { user_id: 21, wh_id: 2 })).rows; is(w2.some(x => x.sku === d.product.find(p => p.product_id === 1002).sku && x.min === 100000), true, 'คลัง 2 ยังใช้ค่าทั่วไป'); });
   await T('Report', 'ใกล้หมดอายุและค้างสต็อกเปิดได้', async t => { const d = t.db(); const lot = d.lot.find(l => l.lot_no !== 'NO-LOT'); const td = new Date(); td.setHours(0, 0, 0, 0); lot.expiry_date = dt(td).slice(0, 10); t.store.save(d);
     const e = await t.R.report('expiry', { days: 90 }, VW); is(e.rows.some(x => x.lot === lot.lot_no && x.d === 0), true, 'เจอ lot'); const z = await t.R.report('dead', { days: 30 }, VW); is(Array.isArray(z.rows), true, 'dead'); });
   await T('RFID', 'แท็กที่ยิงซ้ำมากกว่าอยู่บนสุด และมีใบเดียวที่ได้คำว่าใกล้สุด', async () => {
