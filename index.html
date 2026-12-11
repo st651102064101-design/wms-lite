@@ -403,7 +403,8 @@ const nameLang = (r, lang) => { const x = namesOf(r).find(n => n.lang === lang);
 let NAME_LANG = 'th';   // ฝั่งเซิร์ฟเวอร์: ตั้งตาม ctx.lang ของคำขอที่กำลังทำ · ฝั่งเบราว์เซอร์ใช้ I18N.lang
 const nm = (r, base) => ((NAME_LANG === 'en' || (typeof I18N !== 'undefined' && I18N.lang === 'en')) && r && nameLang(r, 'en')) || (r ? r[base] : undefined);
 const COL_DEFAULTS = {
-  warehouse: { names: null }, customer: { names: null }, owner: { names: null },
+  warehouse: { names: null }, owner: { names: null },
+  customer: { names: null, pick_rule: null, min_shelf_days: null, single_lot: 0 },   // กฎหยิบของลูกค้า: pick_rule NVARCHAR(10) NULL (NULL = FIFO ตามสินค้า | FIFO | LIFO | FEFO), min_shelf_days INT NULL, single_lot BIT
   app_user: { pin_hash: () => pinHash('1234'), all_wh: 0, pin_fail: 0, pin_lock_until: null, pin_locks: 0, pin_len: null, perm_extra: null },   // all_wh BIT, pin_fail INT, pin_lock_until DATETIME2 NULL
   user_warehouse: { role: null },   // role NVARCHAR(20) NULL = ตำแหน่งที่คลังนี้ (NULL = ใช้ app_user.role)
   lot: { expiry_date: null },
@@ -497,7 +498,7 @@ const CHECKS = {
   issue_allocation: { alloc_status: ['OPEN', 'PICKED', 'RELEASED'] },
   inventory_transaction: { txn_type: ['RECEIVE', 'PICK', 'MOVE', 'SPLIT', 'RETURN', 'ADJUST'] },
   barcode_log: { action: ['LINK', 'ADD', 'CHANGE', 'REMOVE'] },
-  product: { pick_rule: ['FIFO'] },
+  product: { pick_rule: ['FIFO'] }, customer: { pick_rule: [null, 'FIFO', 'LIFO', 'FEFO'] },
   purchase_order: { po_status: ['OPEN', 'PARTIAL', 'CLOSED', 'CANCELLED'], po_type: ['PO', 'NOPO', 'RETURN', 'TRANSFER'] },
   product_barcode: { source: ['SUPPLIER', 'INTERNAL', 'GS1'] },
   count_task: { status: ['OPEN', 'COUNTED', 'POSTED', 'CANCELLED'] },
@@ -541,7 +542,9 @@ const ENT = {
   supplier: { title: 'ผู้จำหน่าย', icon: 'factory', pk: 'supplier_id', name: r => nm(r, 'supplier_name'), sub: r => r.supplier_code, fields: [
     { n: 'supplier_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'supplier_name', l: 'ชื่อผู้จำหน่าย', max: 200, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'supplier_name' }, { n: 'phone', l: 'โทรศัพท์', max: 30, tel: 1 }, { n: 'over_receive_pct', l: 'รับเกินได้ % (ว่าง = ตามค่าตั้งระบบ)', num: 1 }] },
   customer: { title: 'ลูกค้า', icon: 'users', pk: 'customer_id', name: r => nm(r, 'customer_name'), sub: r => r.customer_code, fields: [
-    { n: 'customer_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'customer_name', l: 'ชื่อลูกค้า', max: 200, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'customer_name' }, { n: 'address', l: 'ที่อยู่จัดส่ง', max: 255 }] },
+    { n: 'customer_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'customer_name', l: 'ชื่อลูกค้า', max: 200, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'customer_name' }, { n: 'address', l: 'ที่อยู่จัดส่ง', max: 255 },
+    { n: 'pick_rule', l: 'ลำดับหยิบของลูกค้านี้', opts: [['', 'ตามระบบ (รับก่อนจ่ายก่อน)'], ['FIFO', 'FIFO รับก่อนจ่ายก่อน'], ['LIFO', 'LIFO รับทีหลังจ่ายก่อน'], ['FEFO', 'FEFO หมดอายุก่อนจ่ายก่อน']] },
+    { n: 'min_shelf_days', l: 'รับของที่เหลืออายุอย่างน้อย (วัน)', int: 1 }, { n: 'single_lot', l: 'ขอ lot เดียวต่อรายการ (ถ้ามี lot ที่พอ)', bit: 1 }] },
   owner: { title: 'เจ้าของสินค้า', icon: 'mark', pk: 'owner_id', name: r => nm(r, 'owner_name'), sub: r => `${r.owner_code}${r._sku ? ` · ${r._sku} SKU` : ''}`, active: true, fields: [
     { n: 'owner_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'owner_name', l: 'ชื่อเจ้าของสินค้า', max: 200, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'owner_name' }, { n: 'contact', l: 'ผู้ติดต่อ / โทร', max: 255 }] },
   app_user: { title: 'ผู้ใช้', icon: 'user', pk: 'user_id', name: r => r.full_name, sub: r => `${r.username} · ${roleName(r.role)}${r.all_wh ? ' · ทุกคลัง' : r._whs && r._whs.length > 1 ? ` · ${r._whs.length} คลัง` : ''}`, active: true, fields: [
@@ -1286,10 +1289,17 @@ function createRepo(store) {
   }
   /** R8: เฉพาะยอดพร้อมใช้ในคลังเดียวกัน lot เก่าสุดก่อน ข้าม location/พาเลทที่ปิดใช้งาน */
   /** FIFO ตามวันรับของ lot / ข้าม lot หมดอายุ / ข้ามช่องกักกัน-QC / ข้ามช่องที่กำลังนับ */
-  const fifoRows = (db, product_id, here) => { const t = today();
+  /** แถวที่จองได้ เรียงตามกฎ: rule = { pick_rule, min_shelf_days, single_lot } ของลูกค้า (ไม่มี = FIFO ตามวันรับ) */
+  const fifoRows = (db, product_id, here, rule) => { const t = today(), r = rule || {}, minExp = r.min_shelf_days > 0 ? dt(new Date(toDate(t).getTime() + r.min_shelf_days * 864e5)).slice(0, 10) : null;
+    const fifo = (a, b) => a.lot.received_at.localeCompare(b.lot.received_at) || a.lot_id - b.lot_id, exp = x => x.lot.expiry_date || '9999-12-31';
+    const by = r.pick_rule === 'LIFO' ? (a, b) => -fifo(a, b) : r.pick_rule === 'FEFO' ? (a, b) => exp(a).localeCompare(exp(b)) || fifo(a, b) : fifo;
     return db.inventory.filter(i => i.product_id === product_id && here(i) && r3(i.on_hand_qty - i.allocated_qty) > 0)
-    .map(i => fullRow(db, i)).filter(f => f.location.is_active && !f.location.is_hold && !locked(db, f.location_id) && (!f.pallet || f.pallet.is_active) && !(f.lot.expiry_date && f.lot.expiry_date < t))
-    .sort((a, b) => a.lot.received_at.localeCompare(b.lot.received_at) || a.lot_id - b.lot_id || a.location.loc_code.localeCompare(b.location.loc_code) || a.stock_id - b.stock_id); };
+    .map(i => fullRow(db, i)).filter(f => f.location.is_active && !f.location.is_hold && !locked(db, f.location_id) && (!f.pallet || f.pallet.is_active) && !(f.lot.expiry_date && f.lot.expiry_date < t) && !(minExp && f.lot.expiry_date && f.lot.expiry_date.slice(0, 10) < minExp))
+    .sort((a, b) => by(a, b) || a.location.loc_code.localeCompare(b.location.loc_code) || a.stock_id - b.stock_id); };
+  /** กฎหยิบของใบงาน: ใบขายใช้ของลูกค้า ใบอื่นใช้ FIFO */
+  const ruleOf = (db, o) => { const c = o.customer_id ? get(db, 'customer', 'customer_id', o.customer_id) : null; return c ? { pick_rule: c.pick_rule || null, min_shelf_days: c.min_shelf_days || null, single_lot: !!c.single_lot } : null; };
+  /** ขอ lot เดียว: เอา lot แรกตามลำดับที่มีของพอทั้งรายการขึ้นก่อน (ไม่มี lot ไหนพอ = ใช้ลำดับเดิมหลาย lot) */
+  const oneLotFirst = (rows, need) => { const tot = new Map(); rows.forEach(f => tot.set(f.lot_id, r3((tot.get(f.lot_id) || 0) + f.available_qty))); const lot = [...new Set(rows.map(f => f.lot_id))].find(id => tot.get(id) >= need); return lot == null ? rows : [...rows.filter(f => f.lot_id === lot), ...rows.filter(f => f.lot_id !== lot)]; };
   const issueOf = (db, id, ctx) => {
     const o = need(db, 'issue_order', 'issue_order_id', id, 'ใบเบิก');
     if (o.wh_id !== ctx.wh_id) fail('WRONG_WH', `${o.issue_no} เป็นของคลังอื่น`);
@@ -1747,7 +1757,7 @@ function createRepo(store) {
       return { issue_order_id: o.issue_order_id, issue_no: o.issue_no, customer: o.order_type === 'TRANSFER' ? 'โอนคลัง' : (customerName(db, o.customer_id) || 'เบิกภายใน'), status: o.issue_status, need_reserve, tasks, tags,
         versions: versionsOf(db.inventory.filter(i => tasks.some(t => t.stock_id === i.stock_id))) };
     },
-    async allocOptions(issue_order_id, line_no, ctx) { const db = read(), o = issueOf(db, issue_order_id, ctx), l = issueLines(db, o, ctx).find(x => x.line_no === line_no); return { line: l, rows: fifoRows(db, l.product_id, inWh(db, ctx)), versions: versionsOf(db.inventory) }; },
+    async allocOptions(issue_order_id, line_no, ctx) { const db = read(), o = issueOf(db, issue_order_id, ctx), l = issueLines(db, o, ctx).find(x => x.line_no === line_no); return { line: l, rows: fifoRows(db, l.product_id, inWh(db, ctx), ruleOf(db, o)), versions: versionsOf(db.inventory) }; },
     /** หยิบรวม: งานหยิบเรียงตามช่อง รวมการจองที่ใช้แถวสต็อกเดียวกัน ใบที่ต้องส่งก่อนได้ของก่อน */
     async getWave(ids, ctx) {
       const db = read(), os = ids.map(id => issueOf(db, id, ctx)), tasks = new Map();
@@ -2049,7 +2059,7 @@ function createRepo(store) {
         if (!['OPEN', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED'].includes(o.issue_status)) fail('ISSUE_STATUS', `${o.issue_no} จองไม่ได้แล้ว`);
         const here = inWh(db, ctx), inv = invWriter(db, d.versions), res = [];
         if (d.manual) {   // เลือก lot/ช่องเอง (ลูกค้าขอ lot เฉพาะ)
-          const l = issueLines(db, o, ctx).find(x => x.line_no === d.manual.line_no) || fail('NOT_FOUND', 'ไม่พบรายการ'), f = fifoRows(db, l.product_id, here).find(x => x.stock_id === d.manual.stock_id) || fail('NOT_FOUND', 'แถวนี้จองไม่ได้ (หมดอายุ/กักกัน/กำลังนับ/ไม่มีของพร้อมใช้)');
+          const l = issueLines(db, o, ctx).find(x => x.line_no === d.manual.line_no) || fail('NOT_FOUND', 'ไม่พบรายการ'), f = fifoRows(db, l.product_id, here, ruleOf(db, o)).find(x => x.stock_id === d.manual.stock_id) || fail('NOT_FOUND', 'แถวนี้จองไม่ได้ (หมดอายุ/กักกัน/กำลังนับ/ไม่มีของพร้อมใช้)');
           const q = qtyOf(d.manual.qty); if (!(q > 0)) fail('BAD_QTY', 'จำนวนต้องมากกว่า 0'); if (q > l.short_base) fail('OVER_ALLOC', `จองได้อีก ${fmt(l.short_base)} ${l.product.base_uom}`); if (q > f.available_qty) fail('OVER_AVAILABLE', `แถวนี้พร้อมใช้ ${fmt(f.available_qty)}`);
           if (l.product.is_serial_tracked && !Number.isInteger(q)) fail('BAD_QTY', 'สินค้า S/N ต้องเป็นจำนวนเต็ม');
           const row = get(db, 'inventory', 'stock_id', f.stock_id); inv.change(row, 0, q);
@@ -2057,8 +2067,8 @@ function createRepo(store) {
           rebalance(db, row); syncIssue(db, o); return { issue_no: o.issue_no, issue_status: o.issue_status, lines: [{ line_no: l.line_no, sku: l.product.sku, uom: l.product.base_uom, got: q, short: r3(l.short_base - q) }] };
         }
         for (const l of issueLines(db, o, ctx)) {
-          productOf(db, l.product_id); let left = l.short_base;
-          for (const f of fifoRows(db, l.product_id, here)) {
+          productOf(db, l.product_id); let left = l.short_base; const rule = ruleOf(db, o); let rows = fifoRows(db, l.product_id, here, rule); if (rule && rule.single_lot) rows = oneLotFirst(rows, left);
+          for (const f of rows) {
             if (left <= 0) break;
             const row = get(db, 'inventory', 'stock_id', f.stock_id), q = r3(Math.min(left, f.available_qty));
             inv.change(row, 0, q); left = r3(left - q);
@@ -2444,7 +2454,7 @@ function createRepo(store) {
           if (f.req && x === null) fail('REQUIRED', `ต้องใส่ ${f.l}`);
           if (x !== null && f.code) x = codeText(x, f.l, f.max); else if (x !== null && f.max && x.length > f.max) fail('TOO_LONG', `${f.l} ยาวเกิน ${f.max} ตัว`);
           if (f.count && x !== null && !(Number.isInteger(x) && x >= 1 && x <= 999)) fail('BAD_VALUE', `${f.l} ต้องเป็นจำนวนเต็ม 1 ขึ้นไป`);
-          if (f.opts && !f.opts.some(o => o[0] === x)) fail('BAD_VALUE', `${f.l} ไม่ถูกต้อง`);
+          if (f.opts && !f.opts.some(o => o[0] === x || (o[0] === '' && x === null))) fail('BAD_VALUE', `${f.l} ไม่ถูกต้อง`);
           if (f.ref && x !== null) { const r = need(db, f.ref, ENT[f.ref].pk, x, f.l); if (ENT[f.ref].active) active(r, f.l); }
           v[f.n] = x;
         }
@@ -4879,6 +4889,14 @@ async function runSelfTest() {
   await T('R7', 'รับเกิน PO ถูกปฏิเสธ (รวมยอดในร่าง)', async t => { await t.no('OVER_PO', () => t.R.addReceiptLine({ po_id: 4, ...LBL, qty: 51, location_id: 102 }, OP, 'A')); await t.recv([{ ...LBL, qty: 45 }]); await t.no('OVER_PO', () => t.R.addReceiptLine({ po_id: 4, ...LBL, qty: 6, location_id: 102 }, OP, 'B')); });
   await T('R7', 'สถานะ PO: OPEN → PARTIAL → CLOSED', async t => { const st = () => t.db().purchase_order.find(p => p.po_id === 4).po_status, sn = Array.from({ length: 10 }, (_, i) => 'NEW' + i); is((await (await t.recv([{ ...LBL, qty: 50 }])).post()).po_status, 'PARTIAL', 'รอบแรก'); await (await t.recv([{ ...BOX, qty: 5 }, { product_id: 1001, serials: sn }])).post(); is(st(), 'CLOSED', 'ครบ'); await t.no('PO_CLOSED', () => t.R.addReceiptLine({ po_id: 4, ...LBL, qty: 1, location_id: 102 }, OP, 'Z')); });
   await T('R8', 'จอง FIFO: lot เก่าหมดก่อนแล้วจึง lot ใหม่', async t => { await t.R.allocate({ issue_order_id: 10, versions: t.ver() }, OP, 'A'); is(t.db().issue_allocation.filter(a => a.issue_order_id === 10 && a.line_no === 1).map(a => [a.stock_id, a.alloc_qty_base]), [[2, 148], [3, 12]], 'การจอง'); is(t.stock(2).allocated_qty, 150, 'allocated'); });
+  await T('R8', 'กฎหยิบของลูกค้า: LIFO จอง lot ใหม่ก่อน, ว่าง = กลับเป็น FIFO, ค่าที่ไม่รู้จักถูกปฏิเสธ', async t => {
+    const ADM = { user_id: 1, wh_id: 1 }, c = t.db().customer.find(x => x.customer_id === 1);
+    await t.no('BAD_VALUE', () => t.R.saveMaster('customer', { ...c, pick_rule: 'RANDOM' }, ADM, 'C0'));
+    await t.R.saveMaster('customer', { ...c, pick_rule: 'LIFO', min_shelf_days: 30 }, ADM, 'C1');
+    await t.R.allocate({ issue_order_id: 10, versions: t.ver() }, OP, 'A');
+    is(t.db().issue_allocation.filter(a => a.issue_order_id === 10 && a.line_no === 1)[0].stock_id, 3, 'LIFO: แถว lot ใหม่ก่อน');
+    await t.R.saveMaster('customer', { ...c, pick_rule: '' }, ADM, 'C2'); is(t.db().customer.find(x => x.customer_id === 1).pick_rule, null, 'ว่าง = NULL');
+  });
   await T('R8', 'ของไม่พอ: จองเท่าที่มีและบอกยอดขาด', async t => { const r = await t.R.allocate({ issue_order_id: 11, versions: t.ver() }, OP, 'A'); is([r.lines[0].got, r.lines[0].short], [15, 5], 'จอง/ขาด'); await t.no('NO_STOCK', () => t.R.allocate({ issue_order_id: 11, versions: t.ver() }, OP, 'B')); });
   await T('R8', 'ไม่จองของคลังอื่น', async t => { const { R } = t; await R.addReceiptLine({ po_id: 2, ...LBL, qty: 20, location_id: 301 }, { user_id: 22, wh_id: 2 }, 'A'); const d = await R.getPO(2, { user_id: 22, wh_id: 2 }); await R.receive({ gr_id: d.gr.gr_id, versions: d.versions }, { user_id: 22, wh_id: 2 }, 'B'); await R.allocate({ issue_order_id: 10, versions: t.ver() }, OP, 'C'); is(t.db().inventory.find(i => i.location_id === 301).allocated_qty, 0, 'คลัง 2'); });
   await T('R9', 'เบิกด้วย RFID: ต้องมีใบก่อน และยิงได้เฉพาะกล่องที่จองในใบนั้น', async t => {
