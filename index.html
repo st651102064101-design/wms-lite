@@ -176,6 +176,7 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 #net{position:fixed;left:0;right:0;top:0;height:var(--vvh,100%);z-index:60;display:flex;background:rgba(17,24,32,.55);align-items:flex-end;justify-content:center}#net[hidden]{display:none}
 @keyframes pinshake{0%,100%{transform:translateX(0)}20%{transform:translateX(-10px)}40%{transform:translateX(10px)}60%{transform:translateX(-8px)}80%{transform:translateX(6px)}}
 .pin.shake{animation:pinshake .4s ease}
+.pin.locked .pad{opacity:.4;pointer-events:none}
 #qpill{position:fixed;right:10px;bottom:calc(70px + var(--sab));z-index:40;background:#b45309;color:#fff;border:0;border-radius:99px;padding:8px 14px;font-weight:700}#qpill[hidden]{display:none}#qpill.bad{background:#b91c1c}
 #net>div{background:var(--bg);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(16px + var(--sab));display:flex;flex-direction:column;gap:12px}
 #sheet{position:fixed;left:0;right:0;top:0;height:var(--vvh,100%);z-index:40;display:none;background:rgba(17,24,32,.55);align-items:flex-end;justify-content:center}#sheet.show{display:flex}
@@ -394,7 +395,7 @@ const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'produ
 const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line', 'epc_map', 'pack_epc'];
 /** ค่าเริ่มต้นของคอลัมน์ที่เพิ่มจาก rev.2 ใช้เติมให้ข้อมูลเก่า (ไม่ล้างข้อมูลเดิม) */
 const COL_DEFAULTS = {
-  app_user: { pin_hash: () => pinHash('1234'), all_wh: 0, pin_fail: 0, pin_lock_until: null, perm_extra: null },   // all_wh BIT, pin_fail INT, pin_lock_until DATETIME2 NULL
+  app_user: { pin_hash: () => pinHash('1234'), all_wh: 0, pin_fail: 0, pin_lock_until: null, pin_locks: 0, pin_len: null, perm_extra: null },   // all_wh BIT, pin_fail INT, pin_lock_until DATETIME2 NULL
   user_warehouse: { role: null },   // role NVARCHAR(20) NULL = ตำแหน่งที่คลังนี้ (NULL = ใช้ app_user.role)
   lot: { expiry_date: null },
   product: { pick_rule: 'FIFO', require_qc: 0, weight_kg: null, volume_l: null, unit_cost: null, reorder_qty: null, owner_id: null },   // owner_id INT FK -> owner NULL
@@ -432,7 +433,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.30';
+const APP_VER = '2026.12.10.31';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1331,12 +1332,13 @@ function createRepo(store) {
       if (u.pin_lock_until && u.pin_lock_until > now()) fail('PIN_LOCKED', `ใส่ PIN ผิดหลายครั้ง รออีก ${Math.max(1, Math.ceil((toDate(u.pin_lock_until) - Date.now()) / 6e4))} นาที หรือให้ผู้ดูแลตั้ง PIN ใหม่`);
       if (u.pin_hash !== pinHash(String(pin || ''))) {
         u.pin_fail = (u.pin_fail || 0) + 1; const left = PIN_TRIES - u.pin_fail;
-        if (left <= 0) { u.pin_fail = 0; u.pin_lock_until = dt(new Date(Date.now() + PIN_LOCK_MIN * 6e4)); }
-        store.save(db); fail(left <= 0 ? 'PIN_LOCKED' : 'BAD_PIN', left <= 0 ? `ใส่ PIN ผิด ${PIN_TRIES} ครั้ง ล็อก ${PIN_LOCK_MIN} นาที` : `PIN ไม่ถูกต้อง เหลืออีก ${left} ครั้ง`);
+        const mins = PIN_LOCK_MIN * 2 ** Math.min(u.pin_locks || 0, 4);   // ล็อกซ้ำนานขึ้นเป็นเท่าตัว 5,10,20,40,80 นาที จนกว่าจะใส่ถูกหรือผู้ดูแลตั้ง PIN ใหม่
+        if (left <= 0) { u.pin_fail = 0; u.pin_locks = (u.pin_locks || 0) + 1; u.pin_lock_until = dt(new Date(Date.now() + mins * 6e4)); }
+        store.save(db); fail(left <= 0 ? 'PIN_LOCKED' : 'BAD_PIN', left <= 0 ? `ใส่ PIN ผิด ${PIN_TRIES} ครั้ง ล็อก ${mins} นาที` : `PIN ไม่ถูกต้อง เหลืออีก ${left} ครั้ง`);
       }
       const mine = whsOf(db, u); if (!mine.length) fail('WRONG_WH', 'ยังไม่ได้กำหนดคลังให้ผู้ใช้นี้');
       const o = db._session, ok = id => mine.includes(id) ? id : null, wh_id = ok(want_wh) || ok((o.wh_of || {})[u.user_id]) || ok(u.default_wh_id) || ok(o.wh_id) || mine[0];
-      u.pin_fail = 0; u.pin_lock_until = null;
+      u.pin_fail = 0; u.pin_lock_until = null; u.pin_locks = 0; u.pin_len = String(pin).length;
       db._session = { ...o, user_id: u.user_id, wh_id, logged: 1, wh_of: { ...o.wh_of, [u.user_id]: wh_id }, last: { user_id: u.user_id, wh_id, role: roleAt(db, u, wh_id), at: now() } }; store.save(db); return { user_id: u.user_id, wh_id, role: roleAt(db, u, wh_id) };
     },
     async logout() { const db = read(); db._session = { ...db._session, logged: 0 }; store.save(db); },
@@ -2375,7 +2377,7 @@ function createRepo(store) {
         begin(db, ctx, ent === 'app_user' ? 'users' : ['purchase_order', 'issue_order'].includes(ent) ? 'doc' : 'master'); const E = ENT[ent], id = d[E.pk] || null, old = id ? need(db, ent, E.pk, id, E.title) : null, v = {};
         for (const f of E.fields) {
           let x = d[f.n]; if (typeof x === 'string') x = x.trim(); if (x === '' || x === undefined) x = null;
-          if (f.pin) { if (x !== null) { if (!/^\d{4,6}$/.test(x)) fail('BAD_VALUE', 'PIN ต้องเป็นตัวเลข 4-6 หลัก'); v.pin_hash = pinHash(x); v.pin_fail = 0; v.pin_lock_until = null; } else if (!old) fail('REQUIRED', 'ต้องตั้ง PIN'); continue; }
+          if (f.pin) { if (x !== null) { if (!/^\d{4,6}$/.test(x)) fail('BAD_VALUE', 'PIN ต้องเป็นตัวเลข 4-6 หลัก'); v.pin_hash = pinHash(x); v.pin_fail = 0; v.pin_lock_until = null; v.pin_locks = 0; v.pin_len = x.length; } else if (!old) fail('REQUIRED', 'ต้องตั้ง PIN'); continue; }
           if (f.whs) continue;
           if (f.num && x !== null) { x = Number(x); if (!Number.isFinite(x) || x < 0) fail('BAD_VALUE', `${f.l} ต้องเป็นตัวเลขไม่ติดลบ`); x = r3(x); }
           if (f.bit) x = x ? 1 : 0; else if (f.int && x !== null) x = Number(x);
@@ -2721,7 +2723,7 @@ function createRepo(store) {
         let wh = db.warehouse.find(w => w.is_active), user = db.app_user.find(u => u.is_active); if (wh && user) fail('SETUP_DONE', 'ตั้งค่าไว้แล้ว');
         const name = (v, l, max) => { const x = String(v || '').trim(); if (!x) fail('REQUIRED', `ต้องใส่ ${l}`); if (x.length > max) fail('TOO_LONG', `${l} ยาวเกิน ${max} ตัว`); return x; };
         if (!wh) { wh = { wh_id: nextId(db, 'warehouse', 'wh_id'), wh_code: codeText(d.wh_code, 'รหัสคลัง', 20), wh_name: name(d.wh_name, 'ชื่อคลัง', 100), address: null, is_active: 1 }; db.warehouse.push(wh); }
-        if (!user) { if (!/^\d{4,6}$/.test(String(d.pin || ''))) fail('BAD_VALUE', 'PIN ต้องเป็นตัวเลข 4-6 หลัก'); user = { user_id: nextId(db, 'app_user', 'user_id'), username: codeText(d.username, 'ชื่อเข้าระบบ', 50), full_name: name(d.full_name, 'ชื่อ-นามสกุล', 100), role: 'ADMIN', default_wh_id: wh.wh_id, is_active: 1, all_wh: 1, pin_fail: 0, pin_lock_until: null, pin_hash: pinHash(d.pin) }; db.app_user.push(user); }
+        if (!user) { if (!/^\d{4,6}$/.test(String(d.pin || ''))) fail('BAD_VALUE', 'PIN ต้องเป็นตัวเลข 4-6 หลัก'); user = { user_id: nextId(db, 'app_user', 'user_id'), username: codeText(d.username, 'ชื่อเข้าระบบ', 50), full_name: name(d.full_name, 'ชื่อ-นามสกุล', 100), role: 'ADMIN', default_wh_id: wh.wh_id, is_active: 1, all_wh: 1, pin_fail: 0, pin_lock_until: null, pin_locks: 0, pin_len: String(d.pin).length, pin_hash: pinHash(d.pin) }; db.app_user.push(user); }
         db._session = { user_id: user.user_id, wh_id: wh.wh_id, logged: 1 }; return { wh_name: wh.wh_name };
       });
     },
@@ -4875,6 +4877,14 @@ async function runSelfTest() {
     await t.bad('PIN_LOCKED', () => t.R.login(12, '0000')); await t.bad('PIN_LOCKED', () => t.R.login(12, '1234'));
     const r = t.db().app_user.find(u => u.user_id === 12); await t.R.saveMaster('app_user', { user_id: 12, username: r.username, full_name: r.full_name, role: r.role, default_wh_id: 1, pin: '5678', is_active: 1 }, ADM, 'A');
     is((await t.R.login(12, '5678')).user_id, 12, 'ปลดล็อกแล้ว');
+    is(t.db().app_user.find(u => u.user_id === 12).pin_len, 4, 'จำความยาว PIN');
+  });
+  await T('Auth', 'ล็อกซ้ำนานขึ้นเป็นเท่าตัว สำเร็จแล้วเริ่มนับใหม่', async t => {
+    const lockMin = () => Math.round((toDate(t.db().app_user.find(u => u.user_id === 12).pin_lock_until) - Date.now()) / 6e4);
+    for (let i = 0; i < PIN_TRIES; i++) await t.bad(i < PIN_TRIES - 1 ? 'BAD_PIN' : 'PIN_LOCKED', () => t.R.login(12, '0000'));
+    const m1 = lockMin(); { const d = t.db(); d.app_user.find(u => u.user_id === 12).pin_lock_until = null; t.store.save(d); }
+    for (let i = 0; i < PIN_TRIES; i++) await t.bad(i < PIN_TRIES - 1 ? 'BAD_PIN' : 'PIN_LOCKED', () => t.R.login(12, '0000'));
+    is([m1, lockMin()], [PIN_LOCK_MIN, PIN_LOCK_MIN * 2], 'ล็อกครั้งที่ 2 นานเป็นสองเท่า');
   });
   await T('Login', 'รายชื่อแบ่งตามคลัง คลังล่าสุดขึ้นก่อน ผู้บริหารนำในกลุ่ม คลังปิดรวมท้าย', async () => {
     const W = [{ wh_id: 1, wh_name: 'A' }, { wh_id: 2, wh_name: 'B' }], U = [['ต', 'OPERATOR', 1], ['ก', 'ADMIN', 1], ['ข', 'OPERATOR', 2], ['ค', 'VIEWER', 9]].map(([n, r, w], i) => ({ user_id: i + 1, full_name: n, role: r, default_wh_id: w }));
@@ -5463,7 +5473,12 @@ async function setupScreen() {
    ===================================================================== */
 async function loginScreen() {
   const s = await Repo.session(), S = { u: null, pin: '' };
-  const pad = () => `<div class="pin"><div class="pin-top"><button class="ico" data-act="who" aria-label="เปลี่ยนคน">${ic('back')}</button><div class="grow"><b class="cut">${esc(S.u.full_name)}</b>${S.wh && (S.u.work_whs || []).length > 1 ? `<div class="mute small cut">เข้า ${esc(whName(S.wh))}</div>` : ''}<div class="pin-dots" aria-label="PIN ${S.pin.length} หลัก">${Array.from({ length: Math.max(4, S.pin.length) }, (_, i) => `<i class="${i < S.pin.length ? 'on' : ''}"></i>`).join('')}</div></div></div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn" data-act="n" data-n="${n}">${n}</button>`).join('')}<button class="btn" data-act="del" aria-label="ลบ">${ic('back')}</button><button class="btn" data-act="n" data-n="0">0</button><button class="btn main" data-act="go" aria-label="เข้าระบบ">${ic('check')}</button></div><div class="kbhint">พิมพ์ PIN ด้วยคีย์บอร์ดได้ · Enter เข้าระบบ · Backspace ลบ · Esc เปลี่ยนคน</div></div>`;
+  const pad = () => `<div class="pin${lockLeft() > 0 ? ' locked' : ''}"><div class="pin-top"><button class="ico" data-act="who" aria-label="เปลี่ยนคน">${ic('back')}</button><div class="grow"><b class="cut">${esc(S.u.full_name)}</b>${S.wh && (S.u.work_whs || []).length > 1 ? `<div class="mute small cut">เข้า ${esc(whName(S.wh))}</div>` : ''}<div class="pin-dots" aria-label="PIN ${S.pin.length} หลัก">${Array.from({ length: Math.max(S.u.pin_len || 4, S.pin.length) }, (_, i) => `<i class="${i < S.pin.length ? 'on' : ''}"></i>`).join('')}</div></div></div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn" data-act="n" data-n="${n}">${n}</button>`).join('')}<button class="btn" data-act="del" aria-label="ลบ">${ic('back')}</button><button class="btn" data-act="n" data-n="0">0</button>${S.u.pin_len ? '<span></span>' : `<button class="btn main" data-act="go" aria-label="เข้าระบบ">${ic('check')}</button>`}</div>${lockLeft() > 0 ? `<div class="notice" id="pinlock" style="background:#fde8e8;color:#b42318">${ic('lock')}<span>ใส่ PIN ผิดหลายครั้ง รออีก <b>${lockTxt()}</b></span></div>` : ''}<div class="kbhint">พิมพ์ PIN ด้วยคีย์บอร์ดได้ · ครบหลักเข้าระบบเอง · Backspace ลบ · Esc เปลี่ยนคน</div></div>`;
+  /* ล็อกชั่วคราว: นับถอยหลังบนจอ ปุ่มตัวเลขกดไม่ได้จนกว่าจะครบ */
+  const lockLeft = () => S.u && S.u.pin_lock_until ? Math.max(0, Math.ceil((toDate(S.u.pin_lock_until) - Date.now()) / 1e3)) : 0;
+  const lockTxt = () => { const n = lockLeft(); return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0'); };
+  let lockT = 0;
+  const lockTick = () => { clearInterval(lockT); if (!S.u || !lockLeft()) return; lockT = setInterval(() => { if (App.screen !== S || !S.u || !lockLeft()) { clearInterval(lockT); if (App.screen === S && S.u) { S.u.pin_lock_until = null; App.render(false); } return; } const el = document.querySelector('#pinlock b'); if (el) el.textContent = lockTxt(); }, 1000); };
   /* คนเยอะ (หลายคลัง) เปิดเฉพาะคลังที่เครื่องนี้ใช้ล่าสุด คลังอื่นพับไว้ ค้นหาแล้วกางทุกกลุ่มที่เจอ */
   /* คนที่ทำได้หลายคลังขึ้นทุกกลุ่มที่ทำงานได้ แตะในกลุ่มไหนเข้าคลังนั้น และบอกคลังที่ใช้ล่าสุด */
   const whName = id => (s.warehouses.find(w => w.wh_id === id) || {}).wh_name || '';
@@ -5479,15 +5494,16 @@ async function loginScreen() {
   document.addEventListener('keydown', e => {
     if (App.screen !== S || e.ctrlKey || e.metaKey || e.altKey || sheetEl.classList.contains('show')) return;
     if (S.u) {
-      if (/^\d$/.test(e.key)) { e.preventDefault(); S.act.n({ n: e.key }); } else if (e.key === 'Backspace') { e.preventDefault(); S.act.del(); }
-      else if (e.key === 'Enter') { e.preventDefault(); if (S.pin.length >= 4) S.act.go().catch(er => App.error(er)); } else if (e.key === 'Escape') S.act.who();
+      if (/^\d$/.test(e.key)) { e.preventDefault(); if (!lockLeft()) S.act.n({ n: e.key }); } else if (e.key === 'Backspace') { e.preventDefault(); S.act.del(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (S.pin.length >= 4 && !lockLeft()) S.act.go().catch(er => App.error(er)); } else if (e.key === 'Escape') S.act.who();
     } else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') { e.preventDefault(); sel(1); } else if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') { e.preventDefault(); sel(-1); }
     else if (e.key === 'Enter') { const b = document.querySelector('#llist .card.sel') || document.querySelector('#llist [data-act=u]') || document.querySelector('button.card.last[data-act=u]'); if (b) { e.preventDefault(); b.click(); } }
   });
   S.live = e => { if (e && e.target.id === 'lq') { S.q = e.target.value; $('#llist').innerHTML = list(); sel(0); } };
-  S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); S.u = u; S.wh = d.wh ? +d.wh : null; S.pin = ''; App.render(); }, who: () => { S.u = null; App.render(); },
-    n: d => { Feedback.buzz(12); if (S.pin.length < 6) S.pin += d.n; App.render(false); }, del: () => { Feedback.buzz(8); S.pin = S.pin.slice(0, -1); App.render(false); },
-    async go() { let o; try { o = await Repo.login(S.u.user_id, S.pin, S.wh); } catch (e) { S.pin = ''; Feedback.buzz([0, 90, 70, 90]); App.render(false); const pn = document.querySelector('.pin'); if (pn) { pn.classList.add('shake'); pn.addEventListener('animationend', () => pn.classList.remove('shake'), { once: true }); } throw e; } Feedback.buzz(30); Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(homeOf(o.role)); } };
+  S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); S.u = u; S.wh = d.wh ? +d.wh : null; S.pin = ''; App.render(); lockTick(); }, who: () => { S.u = null; App.render(); },
+    n: d => { if (lockLeft() > 0) { Feedback.buzz('warn'); return; } Feedback.buzz(12); if (S.pin.length < 6) S.pin += d.n; App.render(false); if (S.u.pin_len && S.pin.length >= S.u.pin_len) S.act.go().catch(er => App.error(er)); },
+    del: () => { Feedback.buzz(8); S.pin = S.pin.slice(0, -1); App.render(false); },
+    async go() { let o; try { o = await Repo.login(S.u.user_id, S.pin, S.wh); } catch (e) { S.pin = ''; Feedback.buzz([0, 90, 70, 90]); if (e.code === 'PIN_LOCKED') { try { const f = (await Repo.session()).users.find(x => x.user_id === S.u.user_id); if (f) S.u = { ...S.u, pin_lock_until: f.pin_lock_until }; } catch (e2) { /* ใช้ค่าเดิม */ } } App.render(false); lockTick(); const pn = document.querySelector('.pin'); if (pn) { pn.classList.add('shake'); pn.addEventListener('animationend', () => pn.classList.remove('shake'), { once: true }); } throw e; } Feedback.buzz(30); Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(homeOf(o.role)); } };
   return S;
 }
 async function settingsScreen() {
