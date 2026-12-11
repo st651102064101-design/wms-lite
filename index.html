@@ -173,6 +173,8 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 .wk{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--c-bg);color:var(--c)}
 .role-lite header #btnSet{display:none}
 #net{position:fixed;left:0;right:0;top:0;height:var(--vvh,100%);z-index:60;display:flex;background:rgba(17,24,32,.55);align-items:flex-end;justify-content:center}#net[hidden]{display:none}
+@keyframes pinshake{0%,100%{transform:translateX(0)}20%{transform:translateX(-10px)}40%{transform:translateX(10px)}60%{transform:translateX(-8px)}80%{transform:translateX(6px)}}
+.pin.shake{animation:pinshake .4s ease}
 #qpill{position:fixed;right:10px;bottom:calc(70px + var(--sab));z-index:40;background:#b45309;color:#fff;border:0;border-radius:99px;padding:8px 14px;font-weight:700}#qpill[hidden]{display:none}#qpill.bad{background:#b91c1c}
 #net>div{background:var(--bg);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(16px + var(--sab));display:flex;flex-direction:column;gap:12px}
 #sheet{position:fixed;left:0;right:0;top:0;height:var(--vvh,100%);z-index:40;display:none;background:rgba(17,24,32,.55);align-items:flex-end;justify-content:center}#sheet.show{display:flex}
@@ -421,7 +423,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.26';
+const APP_VER = '2026.12.10.27';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3010,6 +3012,8 @@ const I18N = {
 };
 const Feedback = {
   ctx: null, timer: 0, ft: 0,
+  /** สั่นเครื่อง (ถ้าเครื่องมีและแอปได้สิทธิ์) เสียงหรือพรอมต์ไม่ได้ก็ยังรู้สึกได้ */
+  buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* ไม่รองรับ */ } },
   /** กรอบสีทั้งจอ: มองจากหางตาก็รู้ว่าผ่านหรือไม่ผ่าน ไม่ต้องอ่านข้อความ */
   flash(cls, ms) { document.body.dataset.flash = cls; clearTimeout(this.ft); this.ft = setTimeout(() => { delete document.body.dataset.flash; }, ms); },
   tone(list, type) {
@@ -5454,8 +5458,8 @@ async function loginScreen() {
   });
   S.live = e => { if (e && e.target.id === 'lq') { S.q = e.target.value; $('#llist').innerHTML = list(); } };
   S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); S.u = u; S.wh = d.wh ? +d.wh : null; S.pin = ''; App.render(); }, who: () => { S.u = null; App.render(); },
-    n: d => { if (S.pin.length < 6) S.pin += d.n; App.render(false); }, del: () => { S.pin = S.pin.slice(0, -1); App.render(false); },
-    async go() { let o; try { o = await Repo.login(S.u.user_id, S.pin, S.wh); } catch (e) { S.pin = ''; App.render(false); throw e; } Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(homeOf(o.role)); } };
+    n: d => { Feedback.buzz(12); if (S.pin.length < 6) S.pin += d.n; App.render(false); }, del: () => { Feedback.buzz(8); S.pin = S.pin.slice(0, -1); App.render(false); },
+    async go() { let o; try { o = await Repo.login(S.u.user_id, S.pin, S.wh); } catch (e) { S.pin = ''; Feedback.buzz([0, 90, 70, 90]); App.render(false); const pn = document.querySelector('.pin'); if (pn) { pn.classList.add('shake'); pn.addEventListener('animationend', () => pn.classList.remove('shake'), { once: true }); } throw e; } Feedback.buzz(30); Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(homeOf(o.role)); } };
   return S;
 }
 async function settingsScreen() {
