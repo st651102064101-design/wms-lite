@@ -134,7 +134,7 @@ main .fab:not(#gfab){display:none}#app:has(#gfab:not([hidden])) main::after{cont
 .fld textarea{width:100%;border:2px solid var(--line);border-radius:var(--r);background:#fff;padding:10px 12px;font:inherit;font-size:18px;resize:vertical}
 .grp{margin-top:12px}.grp>summary{list-style:none;min-height:48px;display:flex;align-items:center;gap:8px;cursor:pointer;border-bottom:1px solid var(--line);margin-bottom:8px}.grp>summary::-webkit-details-marker{display:none}.grp>summary b{font-size:18px}.grp>summary svg{width:20px;height:20px;transition:transform .2s;color:var(--mute)}.grp[open]>summary svg{transform:rotate(90deg)}
 .card.last{border:2px solid var(--c);margin-top:4px}.fld.whs{display:grid;gap:6px}.fld.whs>span{margin-bottom:0}.whr{display:grid;gap:4px}.whr:not(:has(input:checked)) select{display:none}
-.kbhint{display:none}
+.kbhint{display:none}#thaikb[hidden]{display:none!important}
 .lq{width:100%;height:52px;border:2px solid var(--line);border-radius:var(--r);padding:0 12px;font-size:18px;margin-top:12px;background:#fff}.lq:focus{border-color:var(--c);outline:none}
 .lp{display:grid;gap:8px}.lph{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.lpg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.lpg .fld>span{font-weight:400;font-size:14px;color:var(--mute)}.lpc{margin:0;font-size:18px}.lpc.mono{font-weight:700}
 .tog{display:flex;align-items:center;justify-content:space-between;min-height:56px;font-weight:600;cursor:pointer}
@@ -447,7 +447,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.52';
+const APP_VER = '2026.12.10.53';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5850,7 +5850,7 @@ async function loginScreen() {
     else if (e.key === 'Enter') { const b = document.querySelector('#llist .card.sel') || document.querySelector('#llist [data-act=u]') || document.querySelector('button.card.last[data-act=u]'); if (b) { e.preventDefault(); b.click(); } }
   });
   S.live = e => { if (e && e.target.id === 'lq') { S.q = e.target.value; $('#llist').innerHTML = list(); sel(0); } };
-  S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); S.u = u; S.wh = d.wh ? +d.wh : null; S.pin = ''; App.render(); lockTick(); }, who: () => { S.u = null; App.render(); },
+  S.act = { async u(d) { const u = s.users.find(x => x.user_id === +d.id); S.u = u; S.wh = d.wh ? +d.wh : null; S.pin = ''; S.thaiKb = false; App.render(); lockTick(); }, who: () => { S.u = null; App.render(); },
     n: d => { if (lockLeft() > 0) { Feedback.buzz('warn'); return; } Feedback.buzz(12); if (S.pin.length < 6) S.pin += d.n; App.render(false); if (S.u.pin_len && S.pin.length >= S.u.pin_len) S.act.go().catch(er => App.error(er)); },
     del: () => { Feedback.buzz(8); S.pin = S.pin.slice(0, -1); App.render(false); },
     async go() { let o; try { o = await Repo.login(S.u.user_id, S.pin, S.wh); } catch (e) { S.pin = ''; Feedback.buzz([0, 90, 70, 90]); if (e.code === 'PIN_LOCKED') { try { const f = (await Repo.session()).users.find(x => x.user_id === S.u.user_id); if (f) S.u = { ...S.u, pin_lock_until: f.pin_lock_until }; } catch (e2) { /* ใช้ค่าเดิม */ } } App.render(false); lockTick(); const pn = document.querySelector('.pin'); if (pn) { pn.classList.add('shake'); pn.addEventListener('animationend', () => pn.classList.remove('shake'), { once: true }); } throw e; } Feedback.buzz(30); Feedback.ok('สวัสดี ' + S.u.full_name); await App.enter(homeOf(o.role)); } };
