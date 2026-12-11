@@ -450,7 +450,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.87';
+const APP_VER = '2026.12.10.88';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4037,16 +4037,6 @@ async function receiveScreen([id]) {
     const line = S.d.lines.find(l => l.product_id === pr.product_id && l.remain_base > 0); if (!line) return Feedback.bad('รายการนี้รับครบแล้ว');
     S.epc = pr.epc; return choose(line.product, null, line);
   };
-  /** ยิงสินค้า (หรือ S/N) ของงานนี้ */
-  const prodScan = async (code, r) => {
-    const st = S.a.stock;
-    if (r === null) r = await Repo.resolve(code, App.ctx);
-      let sn = null; if (p().is_serial_tracked && !(r && r.type === 'product')) { try { sn = await Repo.checkStockSerial(st.stock_id, code, App.ctx); } catch (e) { /* ไม่ใช่ S/N ในช่องนี้ */ } }
-    if (sn) { S.serials = [sn]; Feedback.tick(); return App.step(S.a.remain <= 1 ? 'sum' : 'serial'); }
-    if (!r || r.type !== 'product' || r.product.product_id !== p().product_id) fail('WRONG_PRODUCT', `ผิดสินค้า! ต้องเป็น ${p().sku}`);
-    S.serials = []; const u = p().uoms.find(x => x.uom_code === r.uom_code);   // ยิงบาร์โค้ดแพ็ก = นับเป็นแพ็ก
-    S.uom = u && !u.is_base && u.qty_per_base <= S.a.remain ? u.uom_code : p().base_uom; S.qty = blind() ? '' : maxQ(); Feedback.tick(); return App.step(p().is_serial_tracked ? 'serial' : 'sum');
-  };
   S.scan = async code => {
     if (!poId) { const p = list.find(x => eq(x.po_no, code)); if (!p) fail('NOT_FOUND', `ไม่พบ PO ${code} ที่รอรับ`); Feedback.tick(); return App.go('#/receive/' + p.po_id); }
     const R = S.R, h = App.cur;
@@ -4380,6 +4370,16 @@ async function pickScreen(ids) {
     $('#rest').innerHTML = over ? `<div class="notice bad">${ic('alert')}เกินที่จอง ${fmt(S.a.remain)}</div>` : rest > 0 && !bad ? `<div class="notice bad">${ic('alert')}ขาด ${fmt(rest)} ${esc(p().base_uom)} จะปลดจองส่วนนี้</div>` : '';
   };
   S.after = S.live;
+  /** ยิงสินค้า (หรือ S/N) ของงานนี้ */
+  const prodScan = async (code, r) => {
+    const st = S.a.stock;
+    if (r === null) r = await Repo.resolve(code, App.ctx);
+      let sn = null; if (p().is_serial_tracked && !(r && r.type === 'product')) { try { sn = await Repo.checkStockSerial(st.stock_id, code, App.ctx); } catch (e) { /* ไม่ใช่ S/N ในช่องนี้ */ } }
+    if (sn) { S.serials = [sn]; Feedback.tick(); return App.step(S.a.remain <= 1 ? 'sum' : 'serial'); }
+    if (!r || r.type !== 'product' || r.product.product_id !== p().product_id) fail('WRONG_PRODUCT', `ผิดสินค้า! ต้องเป็น ${p().sku}`);
+    S.serials = []; const u = p().uoms.find(x => x.uom_code === r.uom_code);   // ยิงบาร์โค้ดแพ็ก = นับเป็นแพ็ก
+    S.uom = u && !u.is_base && u.qty_per_base <= S.a.remain ? u.uom_code : p().base_uom; S.qty = blind() ? '' : maxQ(); Feedback.tick(); return App.step(p().is_serial_tracked ? 'serial' : 'sum');
+  };
   S.scan = async code => {
     const st = S.a.stock, h = App.cur;
     if (h === 'loc') {
