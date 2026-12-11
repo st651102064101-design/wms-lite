@@ -447,7 +447,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.58';
+const APP_VER = '2026.12.10.60';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3195,6 +3195,13 @@ EN_PAT.push(
   [/^ช่อง (\d+)$/, 'Slot $1'], [/^กำลังลองใหม่ \((\d)\/3\) ไม่ต้องกดอะไร ของที่กรอกไว้ยังอยู่$/, 'Retrying ($1/3), no need to tap anything. What you entered is kept'], [/^ป้าย ([A-Z0-9-]+)$/, 'Label $1'], [/^(.+) ว่าง$/, (m, r) => I18N.tr(r) + ' empty'], [/^([\d,.]+) บาท$/, '$1 THB'], [/^แร็คใน(.+)$/, (m, r) => 'Racks in ' + I18N.tr(r)], [/^ค่าของ(.+)$/, (m, r) => 'Settings for ' + r],
   [/^(\S+) ปิดแล้ว รับเพิ่มไม่ได้$/, '$1 is closed; nothing more can be received'], [/^ยอดในช่องเปลี่ยนไปแล้วตั้งแต่ขอ \(ตอนนี้ (.+)\) .+$/, 'The location quantity changed since the request (now $1); it cannot be approved. Reject it and count again'],
   [/^ขอปรับ (.+)$/, 'Adjustment request $1'], [/^นับล่าสุด (.+)$/, 'Last counted $1']
+);
+Object.assign(EN, {"เลยเวลานัด": "Past appointment time", "ตรงเวลา": "On time", "วัน": "Days", "คน": "People", "วันที่": "Date", "กะ": "Shift", "ของไม่มีบาร์โค้ด": "Item without barcode", "เลือก Lot / ช่องเอง": "Choose lot / slot manually", "พื้นที่ในเครื่อง": "Local storage", "กฎแท็ก RFID ของผู้ขาย": "Vendor RFID tag rules", "ตั้งไว้แล้ว": "Set", "ไม่ต้องตั้งก็ได้": "Optional", "ระบบรู้จักแท็ก SGTIN, แท็กที่เขียน SKU/บาร์โค้ดเป็นตัวอักษร และแท็กที่ขึ้นต้นด้วยเลขบาร์โค้ดอยู่แล้ว ใช้กฎนี้เฉพาะแท็กแบบอื่น บรรทัดละข้อ:": "The system already knows SGTIN tags, tags written with the SKU/barcode as text, and tags that start with the barcode number. Use these rules only for other tag types, one per line:", "(วงเล็บแรก = SKU/บาร์โค้ด),": "(first group = SKU/barcode),", "(เทียบกับข้อความในแท็ก),": "(matched against the text in the tag),"});
+EN_PAT.push(
+  [/^ช้า (\d[\d,]*) นาที$/, 'Late $1 min'], [/^นับช่อง (.+)$/, 'Count slot $1'], [/^นับแล้ว (\d+)\/(\d+) รายการ$/, 'Counted $1/$2 lines'], [/^มอบให้คุณ$/, 'Assigned to you'], [/^ก่อนเวลา (\d[\d,]*) นาที$/, 'Early $1 min'], [/^รถยังไม่มา (.+)$/, 'Truck not yet here $1'],
+  [/^ใช้ไป (\d+)% \((.+) จากราว (.+)\)$/, 'Used $1% ($2 of about $3)'],
+  [/^(\d+)\/(\d+) รายการ · ช่องถูกล็อกจนกว่าจะบันทึกหรือยกเลิก$/, '$1/$2 lines · slots are locked until saved or cancelled'],
+  [/^ใช้ตอนกด ส่งออกไฟล์ → ZPL ว่าง = ใช้แม่แบบเริ่มต้น \(203 dpi, 100×50 มม\.\) ทำแม่แบบเอง: ออกแบบใน ZebraDesigner → Print to file แล้วเปิดไฟล์ด้วย Notepad คัดลอกมาวาง เปลี่ยนข้อความตัวอย่างเป็น (.+) ภาษาไทยต้องโหลดฟอนต์ TTF ลงเครื่องพิมพ์ แล้วใช้ (.+)$/, 'Used when you press Export file → ZPL. Empty = default template (203 dpi, 100×50 mm). To make your own: design it in ZebraDesigner → Print to file, open the file in Notepad, copy and paste it here, and replace the sample text with $1. Thai needs a TTF font loaded onto the printer, then use $2']
 );
 const I18N = {
   lang: 'th',
