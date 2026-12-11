@@ -394,13 +394,21 @@ const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'produ
     คอลัมน์ที่เพิ่มในตารางเดิม: ดู COL_DEFAULTS */
 const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'ship_package_line', 'epc_map', 'pack_epc'];
 /** ค่าเริ่มต้นของคอลัมน์ที่เพิ่มจาก rev.2 ใช้เติมให้ข้อมูลเก่า (ไม่ล้างข้อมูลเดิม) */
+/** ชื่อหลายภาษา: คอลัมน์ names (NVARCHAR(MAX) เก็บ JSON array) = [{"lang":"th","text":"..."},{"lang":"en","text":"..."}]
+    ใช้กับ warehouse, product, supplier, customer, owner · คอลัมน์ชื่อเดิม (wh_name, product_name ...) ยังเป็นชื่อไทย/ชื่อหลัก ใช้ค้นหาและเรียงเหมือนเดิม
+    เพิ่มภาษาอื่นภายหลังได้โดยเพิ่ม {lang, text} ในอาร์เรย์ ไม่ต้องแก้โครงสร้างตาราง */
+const namesOf = r => { try { const a = r && r.names ? JSON.parse(r.names) : []; return Array.isArray(a) ? a : []; } catch (e) { return []; } };
+const nameLang = (r, lang) => { const x = namesOf(r).find(n => n.lang === lang); return x && x.text ? x.text : null; };
+/** ชื่อตามภาษาที่เลือกอยู่ (ไม่มีชื่อภาษานั้นก็ใช้ชื่อหลัก) */
+const nm = (r, base) => (typeof I18N !== 'undefined' && I18N.lang === 'en' && nameLang(r, 'en')) || r[base];
 const COL_DEFAULTS = {
+  warehouse: { names: null }, customer: { names: null }, owner: { names: null },
   app_user: { pin_hash: () => pinHash('1234'), all_wh: 0, pin_fail: 0, pin_lock_until: null, pin_locks: 0, pin_len: null, perm_extra: null },   // all_wh BIT, pin_fail INT, pin_lock_until DATETIME2 NULL
   user_warehouse: { role: null },   // role NVARCHAR(20) NULL = ตำแหน่งที่คลังนี้ (NULL = ใช้ app_user.role)
   lot: { expiry_date: null },
-  product: { pick_rule: 'FIFO', require_qc: 0, weight_kg: null, volume_l: null, unit_cost: null, reorder_qty: null, owner_id: null },   // owner_id INT FK -> owner NULL
+  product: { names: null, pick_rule: 'FIFO', require_qc: 0, weight_kg: null, volume_l: null, unit_cost: null, reorder_qty: null, owner_id: null },   // owner_id INT FK -> owner NULL
   location: { is_hold: 0, max_weight_kg: null, max_volume_l: null, max_pallet: null },
-  supplier: { over_receive_pct: null },
+  supplier: { over_receive_pct: null, names: null },
   purchase_order: { po_type: 'PO', customer_id: null, ref_issue_id: null },
   po_line: { unit_cost: null, lot_id: null },
   issue_order: { to_wh_id: null, parent_issue_id: null, cancelled_at: null, cancelled_by: null, cancel_note: null, carrier: null, tracking_no: null, vehicle_no: null, driver_name: null, shipped_at: null, shipped_by: null },   // ข้อมูลส่งออก NVARCHAR NULL, shipped_at DATETIME2 NULL, shipped_by FK NULL
@@ -433,7 +441,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.42';
+const APP_VER = '2026.12.10.43';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -514,26 +522,26 @@ const UNIQUE = {
 
 /** นิยามฟอร์มข้อมูลหลัก ใช้ทั้งตรวจใน Repo และสร้างฟอร์มใน UI */
 const ENT = {
-  warehouse: { title: 'คลัง', icon: 'warehouse', pk: 'wh_id', name: r => r.wh_name, sub: r => r.wh_code, active: true, fields: [
-    { n: 'wh_code', l: 'รหัสคลัง', max: 20, req: 1, code: 1 }, { n: 'wh_name', l: 'ชื่อคลัง', max: 100, req: 1 }, { n: 'address', l: 'ที่อยู่', max: 255 }] },
+  warehouse: { title: 'คลัง', icon: 'warehouse', pk: 'wh_id', name: r => nm(r, 'wh_name'), sub: r => r.wh_code, active: true, fields: [
+    { n: 'wh_code', l: 'รหัสคลัง', max: 20, req: 1, code: 1 }, { n: 'wh_name', l: 'ชื่อคลัง', max: 100, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'wh_name' }, { n: 'address', l: 'ที่อยู่', max: 255 }] },
   location: { title: 'ช่องเก็บ', icon: 'pin', pk: 'location_id', name: r => r.loc_code, sub: r => `${locWords(r)}${r._items == null ? '' : r._items ? ` · มีของ ${r._items} รายการ` : ' · ว่าง'}`, active: true, wh: true, fields: [
     { n: 'loc_code', l: 'รหัสช่อง', max: 30, req: 1, code: 1 }, { n: 'zone', l: 'โซน (RCV = จุดพักรับ)', max: 10, code: 1 },
     { n: 'storage_mode', l: 'แบบจัดเก็บ', req: 1, opts: [['RACK', 'RACK'], ['FLOOR', 'FLOOR'], ['BULK', 'BULK']], def: 'RACK' },
     { n: 'max_pallet', l: 'วางได้กี่พาเลท', int: 1, count: 1 }, { n: 'max_weight_kg', l: 'รับน้ำหนักได้ (กก.)', num: 1 }, { n: 'max_volume_l', l: 'ปริมาตร (ลิตร)', num: 1 },
     { n: 'is_hold', l: 'ช่องกักกัน / QC (ห้ามจอง)', bit: 1 }] },   // เพิ่มจาก rev.2: INT NULL, NULL = ไม่จำกัด (ใช้เตือนและแนะนำช่อง ไม่ได้ห้าม)
-  product: { title: 'สินค้า', icon: 'box', pk: 'product_id', name: r => r.product_name, sub: r => r.sku + (r._owner ? ' · ' + r._owner : ''), active: true, fields: [
-    { n: 'sku', l: 'SKU', max: 40, req: 1, code: 1 }, { n: 'product_name', l: 'ชื่อสินค้า', max: 200, req: 1 },
+  product: { title: 'สินค้า', icon: 'box', pk: 'product_id', name: r => nm(r, 'product_name'), sub: r => r.sku + (r._owner ? ' · ' + r._owner : ''), active: true, fields: [
+    { n: 'sku', l: 'SKU', max: 40, req: 1, code: 1 }, { n: 'product_name', l: 'ชื่อสินค้า', max: 200, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'product_name' },
     { n: 'owner_id', l: 'เจ้าของสินค้า (3PL, ว่าง = ของบริษัท)', ref: 'owner', int: 1 },
     { n: 'barcode', l: 'บาร์โค้ด', max: 40, code: 1 }, { n: 'base_uom', l: 'หน่วยฐาน', max: 10, req: 1, code: 1, def: 'EA' },
     { n: 'is_lot_tracked', l: 'ติดตาม Lot', bit: 1 }, { n: 'is_serial_tracked', l: 'ติดตาม S/N', bit: 1 },
     { n: 'require_qc', l: 'รับแล้วเข้าช่อง QC ก่อน', bit: 1 }, { n: 'unit_cost', l: 'ต้นทุนต่อหน่วยฐาน', num: 1 }, { n: 'reorder_qty', l: 'จุดสั่งซื้อ: เหลือต่ำกว่านี้ให้สั่ง (หน่วยฐาน)', num: 1 },
     { n: 'weight_kg', l: 'น้ำหนักต่อหน่วยฐาน (กก.)', num: 1 }, { n: 'volume_l', l: 'ปริมาตรต่อหน่วยฐาน (ลิตร)', num: 1 }] },
-  supplier: { title: 'ผู้จำหน่าย', icon: 'factory', pk: 'supplier_id', name: r => r.supplier_name, sub: r => r.supplier_code, fields: [
-    { n: 'supplier_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'supplier_name', l: 'ชื่อผู้จำหน่าย', max: 200, req: 1 }, { n: 'phone', l: 'โทรศัพท์', max: 30, tel: 1 }, { n: 'over_receive_pct', l: 'รับเกินได้ % (ว่าง = ตามค่าตั้งระบบ)', num: 1 }] },
-  customer: { title: 'ลูกค้า', icon: 'users', pk: 'customer_id', name: r => r.customer_name, sub: r => r.customer_code, fields: [
-    { n: 'customer_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'customer_name', l: 'ชื่อลูกค้า', max: 200, req: 1 }, { n: 'address', l: 'ที่อยู่จัดส่ง', max: 255 }] },
-  owner: { title: 'เจ้าของสินค้า', icon: 'mark', pk: 'owner_id', name: r => r.owner_name, sub: r => `${r.owner_code}${r._sku ? ` · ${r._sku} SKU` : ''}`, active: true, fields: [
-    { n: 'owner_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'owner_name', l: 'ชื่อเจ้าของสินค้า', max: 200, req: 1 }, { n: 'contact', l: 'ผู้ติดต่อ / โทร', max: 255 }] },
+  supplier: { title: 'ผู้จำหน่าย', icon: 'factory', pk: 'supplier_id', name: r => nm(r, 'supplier_name'), sub: r => r.supplier_code, fields: [
+    { n: 'supplier_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'supplier_name', l: 'ชื่อผู้จำหน่าย', max: 200, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'supplier_name' }, { n: 'phone', l: 'โทรศัพท์', max: 30, tel: 1 }, { n: 'over_receive_pct', l: 'รับเกินได้ % (ว่าง = ตามค่าตั้งระบบ)', num: 1 }] },
+  customer: { title: 'ลูกค้า', icon: 'users', pk: 'customer_id', name: r => nm(r, 'customer_name'), sub: r => r.customer_code, fields: [
+    { n: 'customer_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'customer_name', l: 'ชื่อลูกค้า', max: 200, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'customer_name' }, { n: 'address', l: 'ที่อยู่จัดส่ง', max: 255 }] },
+  owner: { title: 'เจ้าของสินค้า', icon: 'mark', pk: 'owner_id', name: r => nm(r, 'owner_name'), sub: r => `${r.owner_code}${r._sku ? ` · ${r._sku} SKU` : ''}`, active: true, fields: [
+    { n: 'owner_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'owner_name', l: 'ชื่อเจ้าของสินค้า', max: 200, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'owner_name' }, { n: 'contact', l: 'ผู้ติดต่อ / โทร', max: 255 }] },
   app_user: { title: 'ผู้ใช้', icon: 'user', pk: 'user_id', name: r => r.full_name, sub: r => `${r.username} · ${roleName(r.role)}${r.all_wh ? ' · ทุกคลัง' : r._whs && r._whs.length > 1 ? ` · ${r._whs.length} คลัง` : ''}`, active: true, fields: [
     { n: 'username', l: 'ชื่อเข้าระบบ', max: 50, req: 1, code: 1 }, { n: 'full_name', l: 'ชื่อ-นามสกุล', max: 100, req: 1 },
     { n: 'role', l: 'ตำแหน่ง / Role', req: 1, opts: ['OPERATOR', 'SUPERVISOR', 'MANAGER', 'VIEWER', 'ADMIN'].map(r => [r, roleName(r)]), def: 'OPERATOR' },
@@ -2355,6 +2363,7 @@ function createRepo(store) {
     /** ข้อมูลสำหรับเปิดฟอร์ม: ค่าเดิมหรือค่าเริ่มต้น + ตัวเลือกอ้างอิง */
     async formData(ent, id, ctx) {
       const db = read(), E = ENT[ent], row = id ? { ...need(db, ent, E.pk, id, E.title) } : { is_active: 1 };
+      if (id && E.fields.some(f => f.en)) row.name_en = nameLang(row, 'en') || '';
       if (!id) E.fields.forEach(f => { row[f.n] = f.def !== undefined ? f.def : f.bit ? 0 : null; });
       if (row.pin_hash) delete row.pin_hash;
       if (ent === 'app_user') { const me = need(db, 'app_user', 'user_id', ctx.user_id, 'ผู้ใช้'), mine = whsOf(db, me); const uw = id ? db.user_warehouse.filter(x => x.user_id === id) : []; row.perm_extra = extraOf(row); row.wh_ids = uw.map(x => x.wh_id); row.wh_roles = Object.fromEntries(uw.map(x => [x.wh_id, x.role || ''])); if (!id) row.default_wh_id = ctx.wh_id; row._locked = !!(id && row.pin_lock_until && row.pin_lock_until > now()); if (!me.all_wh) row._scope = mine; }
@@ -2374,11 +2383,12 @@ function createRepo(store) {
     /** ภายใน: เขียนข้อมูลหลัก 1 แถวใน tx ที่เปิดอยู่ ใช้ร่วมกับนำเข้าหลายแถวในครั้งเดียว */
     _writeMaster(db, ent, d, ctx) {
       {
-        begin(db, ctx, ent === 'app_user' ? 'users' : ['purchase_order', 'issue_order'].includes(ent) ? 'doc' : 'master'); const E = ENT[ent], id = d[E.pk] || null, old = id ? need(db, ent, E.pk, id, E.title) : null, v = {};
+        let enIn; begin(db, ctx, ent === 'app_user' ? 'users' : ['purchase_order', 'issue_order'].includes(ent) ? 'doc' : 'master'); const E = ENT[ent], id = d[E.pk] || null, old = id ? need(db, ent, E.pk, id, E.title) : null, v = {};
         for (const f of E.fields) {
           let x = d[f.n]; if (typeof x === 'string') x = x.trim(); if (x === '' || x === undefined) x = null;
           if (f.pin) { if (x !== null) { if (!/^\d{4,6}$/.test(x)) fail('BAD_VALUE', 'PIN ต้องเป็นตัวเลข 4-6 หลัก'); v.pin_hash = pinHash(x); v.pin_fail = 0; v.pin_lock_until = null; v.pin_locks = 0; v.pin_len = x.length; } else if (!old) fail('REQUIRED', 'ต้องตั้ง PIN'); continue; }
           if (f.whs) continue;
+          if (f.en) { if (x !== null && x.length > f.max) fail('TOO_LONG', `${f.l} ยาวเกิน ${f.max} ตัว`); if (d.name_en !== undefined) enIn = x; continue; }
           if (f.num && x !== null) { x = Number(x); if (!Number.isFinite(x) || x < 0) fail('BAD_VALUE', `${f.l} ต้องเป็นตัวเลขไม่ติดลบ`); x = r3(x); }
           if (f.bit) x = x ? 1 : 0; else if (f.int && x !== null) x = Number(x);
           if (f.dt && x) { x = String(x).replace('T', ' '); if (x.length === 16) x += ':00'; if (isNaN(toDate(x))) fail('BAD_DATE', `${f.l} ไม่ถูกต้อง`); }
@@ -2417,6 +2427,8 @@ function createRepo(store) {
           }
           if (old && old.user_id === ctx.user_id && old.all_wh && !v.all_wh) fail('BAD_VALUE', 'ถอดสิทธิ์ทุกคลังของตัวเองไม่ได้');
         }
+        const enF = E.fields.find(f => f.en);
+        if (enF) { const th = v[enF.of], en = enIn !== undefined ? enIn : nameLang(old || {}, 'en'), keep = namesOf(old || {}).filter(n => n.lang !== 'th' && n.lang !== 'en' && n.text), list = [{ lang: 'th', text: th }, ...(en ? [{ lang: 'en', text: en }] : []), ...keep]; v.names = list.length > 1 ? JSON.stringify(list) : null; }
         Object.assign(row, v);
         if (ent === 'app_user' && d.perm_extra !== undefined) {
           const me = need(db, 'app_user', 'user_id', ctx.user_id, 'ผู้ใช้'), mu = { ...me, role: roleAt(db, me, ctx.wh_id) }, o = {};
@@ -5245,6 +5257,16 @@ async function runSelfTest() {
     await t.R.login(u.user_id, '1234', 1); const p = (await t.R.session()).perms; is([p.count_post, p.label], [true, false], 'ให้เพิ่ม + ห้าม');
     await save({}, 'C'); await t.R.login(u.user_id, '1234', 1); is((await t.R.session()).perms.label, true, 'ล้าง → กลับตามตำแหน่ง');
     const ad = t.db().app_user.find(x => x.role === 'ADMIN'); await t.R.saveMaster('app_user', { ...ad, perm_extra: { label: 0 } }, ADM, 'D'); is(t.db().app_user.find(x => x.user_id === ad.user_id).perm_extra, null, 'ADMIN จำกัดไม่ได้');
+  });
+  await T('Master', 'ชื่อหลายภาษา: เก็บเป็น array [{lang,text}] th/en', async t => {
+    const ADM = { user_id: 1, wh_id: 1 }, p = t.db().product[0], f = n => t.db().product.find(x => x.product_id === p.product_id)[n];
+    await t.R.saveMaster('product', { ...p, name_en: 'Test Item' }, ADM, 'NE1');
+    is(JSON.parse(f('names')), [{ lang: 'th', text: p.product_name }, { lang: 'en', text: 'Test Item' }], 'เก็บ th + en เป็น array');
+    is((await t.R.formData('product', p.product_id, ADM)).row.name_en, 'Test Item', 'ฟอร์มอ่านชื่ออังกฤษกลับมา');
+    await t.R.saveMaster('product', { ...p, product_name: 'ชื่อใหม่' }, ADM, 'NE2');
+    is(JSON.parse(f('names')), [{ lang: 'th', text: 'ชื่อใหม่' }, { lang: 'en', text: 'Test Item' }], 'ไม่ส่ง name_en = คงชื่ออังกฤษเดิม');
+    await t.R.saveMaster('product', { ...p, product_name: 'ชื่อใหม่', name_en: '' }, ADM, 'NE3');
+    is(f('names'), null, 'ล้างชื่ออังกฤษ → เหลือแค่ชื่อหลัก ไม่เก็บ array');
   });
   await T('Report', 'ABC แบ่งตามมูลค่าที่หยิบ + ถึงรอบนับ; ของโอนระหว่างขนส่งขึ้นเมื่อส่งแล้วปลายทางยังไม่รับ', async t => {
     const a = await t.R.report('abc', { days: 90 }, VW); is(a.cols.map(x => x.k).includes('cls') && a.rows.every(r => ['A', 'B', 'C'].includes(r.cls)), true, 'ABC');
