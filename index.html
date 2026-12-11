@@ -450,7 +450,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.88';
+const APP_VER = '2026.12.10.89';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1870,7 +1870,8 @@ function createRepo(store) {
       const db = read(), os = ids.map(id => issueOf(db, id, ctx)), tasks = new Map();
       db.issue_allocation.filter(a => ids.includes(a.issue_order_id) && a.alloc_status === 'OPEN').map(a => ({ ...a, o: os.find(o => o.issue_order_id === a.issue_order_id) })).sort((a, b) => a.o.required_at.localeCompare(b.o.required_at) || a.alloc_id - b.alloc_id)
         .forEach(a => { const t = tasks.get(a.stock_id) || { stock: fullRow(db, get(db, 'inventory', 'stock_id', a.stock_id)), parts: [], remain: 0 }; t.parts.push({ alloc_id: a.alloc_id, issue_no: a.o.issue_no, remain: r3(a.alloc_qty_base - a.picked_qty_base) }); t.remain = r3(t.remain + a.alloc_qty_base - a.picked_qty_base); tasks.set(a.stock_id, t); });
-      return { orders: os.map(o => o.issue_no), tasks: [...tasks.values()].sort((a, b) => a.stock.location.loc_code.localeCompare(b.stock.location.loc_code)), versions: versionsOf(db.inventory) };
+      const lines = os.flatMap(o => issueLines(db, o, ctx));
+      return { orders: os.map(o => o.issue_no), tasks: [...tasks.values()].sort((a, b) => a.stock.location.loc_code.localeCompare(b.stock.location.loc_code)).map(t => ({ ...t, short: r3(sum(lines.filter(l => l.product_id === t.stock.product_id), l => l.short_base)) })), versions: versionsOf(db.inventory) };
     },
     /** ของที่หยิบแล้วของใบงาน ใช้ตรวจก่อนส่ง */
     async packView(id, ctx) {
@@ -4350,16 +4351,18 @@ async function pickScreen(ids) {
   const p = () => S.a.stock.product, uom = () => p().uoms.find(u => u.uom_code === S.uom), maxQ = () => uom().is_base ? S.a.remain : Math.floor(S.a.remain / uom().qty_per_base + 1e-9);
   /** ของบนพาเลท: บอกชัดว่าหยิบเฉพาะจำนวนนี้ ไม่ต้องยกทั้งพาเลท */
   const palNote = () => { const st = S.a.stock; return st.pallet && st.on_hand_qty > S.a.remain ? `<div class="notice">${ic('pallet')}<span>หยิบจากพาเลท <b class="mono">${esc(st.pallet.lpn)}</b> แค่ ${fmt(S.a.remain)} ${esc(p().base_uom)} ไม่ต้องยกทั้งพาเลท (บนพาเลทมี ${fmt(st.on_hand_qty)})</span></div>` : ''; };
+  /** ใบงานต้องการมากกว่าที่จองได้: บอกตั้งแต่ตอนเดินไปหยิบ ไม่ใช่ตอนกลับมาดูใบงาน */
+  const shortNote = () => S.a.short > 0 ? `<div class="notice bad">${ic('alert')}<span>ของไม่พอ ใบงานต้องการเพิ่มอีก <b>${fmt(S.a.short)} ${esc(p().base_uom)}</b> หยิบได้แค่ ${fmt(S.a.remain)}</span></div>` : '';
   const info = () => `<div class="card"><div class="row"><div class="grow">${prod(p())}</div><div style="text-align:right"><div class="big">${fmt(S.a.remain)}</div><div class="unit">${esc(p().base_uom)}</div></div></div><div class="pills">${packTxt(S.a.remain, p())}${lotTxt(S.a.stock.lot)}${palTxt(S.a.stock.pallet)}</div>${partsTxt()}</div>`;
   const headr = () => `${top_(S.d.order.issue_no, `หยิบ ${S.done + 1} จาก ${S.done + S.d.allocs.length}`)}${steps_(S.done + S.d.allocs.length, S.done)}`;
   const view = {
-    loc: () => `${headr()}<div class="ask">ไปที่</div>${plate(S.a.stock.location.loc_code)}${Scanner.box('ยิงป้ายช่อง')}${info()}${palNote()}`,
-    prod: () => `${headr()}<div class="ask">ยิงสินค้า</div>${Scanner.box('ยิงสินค้า')}${info()}<div class="plate dim">${ic('pin')}<b>${esc(S.a.stock.location.loc_code)}</b></div>${act(btn('none', 'x', 'ไม่พบของ', { main: false, red: true }))}`,
-    serial: () => { const n = S.serials.length; return `${headr()}<div class="row"><div class="ask grow">ยิง S/N</div><div class="big num">${n} <span class="mute">/ ${fmt(S.a.remain)}</span></div></div>${Scanner.box('S/N เครื่องไหนก็ได้ในช่องนี้')}<div class="sn">${S.serials.slice().reverse().map(s => `<div><span class="grow">${esc(s)}</span><button class="ico" style="border:0;padding:0;justify-content:center;background:none" data-act="snDel" data-s="${esc(s)}" aria-label="ลบ ${esc(s)}">${ic('trash')}</button></div>`).join('')}</div>${act(btn('few', 'hand', 'หยิบได้แค่นี้', { main: false }))}`; },
+    loc: () => `${headr()}<div class="ask">ไปที่</div>${plate(S.a.stock.location.loc_code)}${Scanner.box('ยิงป้ายช่อง')}${info()}${shortNote()}${palNote()}`,
+    prod: () => `${headr()}<div class="ask">ยิงสินค้า</div>${Scanner.box('ยิงสินค้า')}${info()}${shortNote()}<div class="plate dim">${ic('pin')}<b>${esc(S.a.stock.location.loc_code)}</b></div>${act(btn('none', 'x', 'ไม่พบของ', { main: false, red: true }))}`,
+    serial: () => { const n = S.serials.length; return `${headr()}<div class="row"><div class="ask grow">ยิง S/N</div><div class="big num">${n} <span class="mute">/ ${fmt(S.a.remain)}</span></div></div>${Scanner.box('S/N เครื่องไหนก็ได้ในช่องนี้', { keep: true })}<div class="sn">${S.serials.slice().reverse().map(s => `<div><span class="grow">${esc(s)}</span><button class="ico" style="border:0;padding:0;justify-content:center;background:none" data-act="snDel" data-s="${esc(s)}" aria-label="ลบ ${esc(s)}">${ic('trash')}</button></div>`).join('')}</div>${act(btn('few', 'hand', 'หยิบได้แค่นี้', { main: false }))}`; },
     sum: () => {
       const st = S.a.stock, sn = p().is_serial_tracked;
       const us = p().uoms.slice().sort((a, b) => a.qty_per_base - b.qty_per_base);
-      return `${headr()}<div class="ask">${sn ? 'สรุปการหยิบ' : `หยิบกี่ ${esc(S.uom)}?`}</div>${!sn && us.length > 1 ? `<div class="seg">${us.map(u => `<button data-act="uom" data-u="${esc(u.uom_code)}" aria-pressed="${u.uom_code === S.uom}" ${u.qty_per_base > S.a.remain ? 'disabled' : ''}>${esc(u.uom_code)}</button>`).join('')}</div>` : ''}${palNote()}${sn ? '' : stepper(S.qty, { max: maxQ() }) + '<div id="base" class="mute"></div>'}<div id="rest"></div><div class="card">${prod(p())}<div style="height:10px"></div>${kv([['ช่อง', `<span class="mono mid">${esc(st.location.loc_code)}</span>`], st.lot.lot_no !== 'NO-LOT' && ['Lot', `<span class="mono">${esc(st.lot.lot_no)}</span>`], st.pallet && ['LPN', `<span class="mono">${esc(st.pallet.lpn)}</span>`], ['จองไว้', `${fmt(S.a.remain)} ${esc(p().base_uom)}`], sn && ['หยิบจริง', `<span class="mid">${S.serials.length}</span> ${esc(p().base_uom)}`]])}</div>${sn ? (S.serials.length ? `<div class="mono small wrap">${S.serials.map(esc).join(', ')}</div>` : '') : ''}${act(btn('ok', 'check', 'ยืนยัน', { id: 'ok' }))}`;
+      return `${headr()}<div class="ask">${sn ? 'สรุปการหยิบ' : `หยิบกี่ ${esc(S.uom)}?`}</div>${!sn && us.length > 1 ? `<div class="seg">${us.map(u => `<button data-act="uom" data-u="${esc(u.uom_code)}" aria-pressed="${u.uom_code === S.uom}" ${u.qty_per_base > S.a.remain ? 'disabled' : ''}>${esc(u.uom_code)}</button>`).join('')}</div>` : ''}${shortNote()}${palNote()}${sn ? '' : stepper(S.qty, { max: maxQ() }) + '<div id="base" class="mute"></div>'}<div id="rest"></div><div class="card">${prod(p())}<div style="height:10px"></div>${kv([['ช่อง', `<span class="mono mid">${esc(st.location.loc_code)}</span>`], st.lot.lot_no !== 'NO-LOT' && ['Lot', `<span class="mono">${esc(st.lot.lot_no)}</span>`], st.pallet && ['LPN', `<span class="mono">${esc(st.pallet.lpn)}</span>`], ['จองไว้', `${fmt(S.a.remain)} ${esc(p().base_uom)}`], sn && ['หยิบจริง', `<span class="mid">${S.serials.length}</span> ${esc(p().base_uom)}`]])}</div>${sn ? (S.serials.length ? `<div class="mono small wrap">${S.serials.map(esc).join(', ')}</div>` : '') : ''}${act(btn('ok', 'check', 'ยืนยัน', { id: 'ok' }))}`;
     }
   };
   const qty = () => p().is_serial_tracked ? S.serials.length : r3(S.qty * uom().qty_per_base);
@@ -4369,7 +4372,7 @@ async function pickScreen(ids) {
     const rest = r3(S.a.remain - qty()); $('#ok').disabled = bad; $('#ok').innerHTML = rest > 0 && !bad ? ic('hand') + '<span>หยิบได้แค่นี้</span>' : ic('check') + '<span>ยืนยัน</span>';
     $('#rest').innerHTML = over ? `<div class="notice bad">${ic('alert')}เกินที่จอง ${fmt(S.a.remain)}</div>` : rest > 0 && !bad ? `<div class="notice bad">${ic('alert')}ขาด ${fmt(rest)} ${esc(p().base_uom)} จะปลดจองส่วนนี้</div>` : '';
   };
-  S.after = S.live;
+  S.after = () => { S.live(); if (App.cur === 'serial' && S.typing) { const f = mainEl.querySelector('[data-scanform]'); if (f) Scanner.show(f, true); } };
   /** ยิงสินค้า (หรือ S/N) ของงานนี้ */
   const prodScan = async (code, r) => {
     const st = S.a.stock;
@@ -4391,6 +4394,7 @@ async function pickScreen(ids) {
     }
     if (h === 'prod') return prodScan(code, null);
     if (h === 'serial') {
+      S.typing = !!Scanner.input();   // พิมพ์เอง: ให้ช่องพิมพ์เปิดค้างไว้ตัวต่อไป
       if (S.serials.some(s => eq(s, code))) fail('DUP_SERIAL', `S/N ${code} ยิงไปแล้ว`); if (S.serials.length >= S.a.remain) return App.step('sum');
       S.serials.push(await Repo.checkStockSerial(st.stock_id, code, App.ctx)); Feedback.tick(); return S.serials.length >= S.a.remain ? App.step('sum') : App.render(false);
     }
@@ -4400,7 +4404,7 @@ async function pickScreen(ids) {
     async ok() {
       const r = await Repo.pickMany({ alloc_ids: S.a.parts.map(x => x.alloc_id), qty_base: qty(), serials: S.serials, release_rest: qty() < S.a.remain, versions: S.d.versions }, App.ctx, S.key);
       const split_ = r.parts.filter(x => x.picked > 0).map(x => `${x.issue_no}: ${fmt(x.picked)}`).join(', ');
-      S.done++; Feedback.ok(wave ? `แยกใส่: ${split_ || 'ไม่ได้หยิบ'}` : `หยิบแล้ว ${fmt(qty())}`); await S.reload(); if (S.a) App.render(); else App.go(wave ? '#/issue' : '#/issue/' + oid);
+      S.done++; S.typing = false; Feedback.ok(wave ? `แยกใส่: ${split_ || 'ไม่ได้หยิบ'}` : `หยิบแล้ว ${fmt(qty())}`); await S.reload(); if (S.a) App.render(); else App.go(wave ? '#/issue' : '#/issue/' + oid);
     }
   };
   return S;
