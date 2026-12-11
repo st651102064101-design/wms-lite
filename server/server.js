@@ -79,6 +79,7 @@ const serial = fn => { const p = queue.then(fn, fn); queue = p.catch(() => {}); 
 
 const PUBLIC = new Set(['session', 'login', 'logout', 'setup']);
 const NEED_CTX = new Set(['reset', 'clear']);
+const OWNER_API = new Set(['report', 'saveSession']);
 const isCtx = v => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).filter(k => k !== 'lang').length === 2 && 'user_id' in v && 'wh_id' in v;
 const err = (code, message) => Object.assign(new Error(message), { code });
 
@@ -130,6 +131,8 @@ async function call(dev, m, a) {
     const mine = new Set((s.my_whs || []).map(w => w.wh_id));
     a = a.map(v => { if (!isCtx(v)) return v; if (!mine.has(v.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้'); return { user_id: s.user.user_id, wh_id: v.wh_id, lang: v.lang === 'en' ? 'en' : 'th' }; });
     if (NEED_CTX.has(m) && !a.some(isCtx)) throw err('FORBIDDEN', 'ต้องเข้าระบบด้วยสิทธิ์จัดการข้อมูล');
+    // ผู้ใช้ของเจ้าของสินค้า (3PL) เรียกได้แค่รายงาน (ในรายงานเองตัดเหลือเฉพาะสินค้าของเขา) คำสั่งอ่านอื่นที่ไม่ตรวจสิทธิ์ใน core ถูกกันที่นี่
+    if (s.user && s.user.owner_id && !OWNER_API.has(m)) throw err('FORBIDDEN', 'ผู้ใช้ของเจ้าของสินค้าดูได้เฉพาะรายงานของตัวเอง');
   }
   if (m === 'addAttachment') {
     const d = a[0] && typeof a[0] === 'object' ? a[0] : {}, k = String(d.file_key || '');
