@@ -447,7 +447,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.57';
+const APP_VER = '2026.12.10.58';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5855,7 +5855,7 @@ async function loginScreen() {
       const dg = /^\d$/.test(e.key) ? e.key : /^(Digit|Numpad)\d$/.test(e.code || '') && !e.shiftKey ? e.code.slice(-1) : null;
       if (dg && dg !== e.key) { e.preventDefault(); S.thaiKb = true; thaiKbWarn('แป้นพิมพ์เป็นภาษาไทย ไม่รับ PIN กรุณาสลับเป็น EN (กด ~ หรือ Alt+Shift) แล้วพิมพ์ใหม่'); const h = $('#thaikb'); if (h) h.hidden = false; return; }
       else if (!dg && isThai(e.key)) { e.preventDefault(); S.thaiKb = true; thaiKbWarn('แป้นพิมพ์เป็นภาษาไทย ไม่รับ PIN กรุณาสลับเป็น EN (กด ~ หรือ Alt+Shift) แล้วพิมพ์ใหม่'); const h = $('#thaikb'); if (h) h.hidden = false; return; }
-      if (dg) { e.preventDefault(); if (!lockLeft()) S.act.n({ n: dg }); } else if (e.key === 'Backspace') { e.preventDefault(); S.act.del(); }
+      if (dg) { e.preventDefault(); S.thaiKb = false; const h = $('#thaikb'); if (h) h.hidden = true; if (!lockLeft()) S.act.n({ n: dg }); } else if (e.key === 'Backspace') { e.preventDefault(); S.act.del(); }
       else if (e.key === 'Enter') { e.preventDefault(); if (S.pin.length >= 4 && !lockLeft()) S.act.go().catch(er => App.error(er)); } else if (e.key === 'Escape') S.act.who();
     } else if (e.key === 'ArrowDown' || (e.key === 'ArrowRight' && !(document.activeElement && document.activeElement.value))) { e.preventDefault(); sel(1); } else if (e.key === 'ArrowUp' || (e.key === 'ArrowLeft' && !(document.activeElement && document.activeElement.value))) { e.preventDefault(); sel(-1); }   // ซ้าย/ขวาเลื่อนเลือกเฉพาะตอนช่องค้นหาว่าง ไม่งั้นเป็นเคอร์เซอร์ตามปกติ
     else if (e.key === 'Enter') { const b = document.querySelector('#llist .card.sel') || document.querySelector('#llist [data-act=u]') || document.querySelector('button.card.last[data-act=u]'); if (b) { e.preventDefault(); b.click(); } }
