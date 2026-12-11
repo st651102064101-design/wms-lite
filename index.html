@@ -449,7 +449,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.81';
+const APP_VER = '2026.12.10.82';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3988,7 +3988,7 @@ async function receiveScreen([id]) {
     if (g) { if (g.lot) { S.R.lot_no = g.lot; S.R.lotFixed = true; } if (g.expiry) { S.R.expiry = g.expiry; S.R.expFixed = true; } if (g.serial && S.R.product.is_serial_tracked) S.R.serials = [await Repo.checkNewSerial(S.R.product.product_id, g.serial, App.ctx, poId)]; if (g.qty && !S.R.product.is_serial_tracked) S.R.qty = g.qty; }
     await nextStep();
   }
-  const defQty = () => { if (adhoc() && !fromIssue()) return 1; if (blind()) return ''; const q = S.R.line.remain_base / uom().qty_per_base; return uom().is_base ? r3(q) : Math.max(1, Math.floor(q + 1e-9)); };
+  const defQty = () => { if (adhoc() && !fromIssue()) return 1; if (blind()) return 0; const q = S.R.line.remain_base / uom().qty_per_base; return uom().is_base ? r3(q) : Math.max(1, Math.floor(q + 1e-9)); };
   const maxQty = () => adhoc() && !fromIssue() ? 999999 : uom().is_base ? remain() : Math.floor(remain() / uom().qty_per_base + 1e-9);
   const head = i => { const o = order(S.R.product); return `${top_(S.R.product.product_name, S.R.product.sku)}${steps_(o.length, o.indexOf(i))}`; };
   const view = {
