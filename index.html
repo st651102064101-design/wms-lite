@@ -5381,6 +5381,15 @@ async function runSelfTest() {
     await t.no('BAD_VALUE', () => t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', api_token: 'short' }, ADM, 'S2'));
     await t.no('BAD_VALUE', () => t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', webhook_url: 'ftp://x' }, ADM, 'S3'));
   });
+  await T('Pack', 'แท็กรายชิ้น: S/N อยู่ในแท็ก กวาดแล้วลงกล่องตาม S/N, S/N ที่ไม่ได้หยิบไม่ลง', async t => {
+    const { R } = t, p = t.db().product.find(x => x.product_id === 1001), sn = t.db().serial.filter(s => s.issue_order_id === 7 && s.status === 'ISSUED').map(s => s.serial_no);
+    const hex = str => { let h = [...str].map(c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('').toUpperCase(); while (h.length % 4) h += '00'; return h; };
+    const tag = x => hex(p.sku + '|' + x), b = await R.addPackage({ issue_order_id: 7 }, OP, 'A');
+    let r = await R.packEpcs({ pkg_id: b.pkg_id, epcs: [tag(sn[0]), tag(sn[1]), tag('NOPE')] }, OP, 'B');
+    is([r.added, r.over.length, r.unknown.length], [2, 1, 0], 'ลง 2 ชิ้น S/N ไม่อยู่ในใบ 1');
+    is(t.db().ship_package_line.filter(l => l.pkg_id === b.pkg_id).map(l => t.db().serial.find(s => s.serial_id === l.serial_id).serial_no).sort(), [sn[0], sn[1]].sort(), 'ผูก S/N ถูกชิ้น');
+    r = await R.packEpcs({ pkg_id: b.pkg_id, epcs: [tag(sn[0])] }, OP, 'C'); is([r.added, r.dup], [0, 1], 'กวาดซ้ำไม่ลงซ้ำ');
+  });
   await T('Pack', 'สอนแท็ก: แท็กที่ไม่รู้จักถูกคืนให้สอน แล้วกวาดลงกล่องตามจำนวนต่อแท็ก ลงซ้ำ/เกินที่หยิบไม่ได้', async t => {
     const { R } = t; await R.pick({ alloc_id: 2, qty_base: 2, versions: t.ver() }, OP, 'A');
     const b = await R.addPackage({ issue_order_id: 8 }, OP, 'B'), E1 = 'E2801160600002054B5E0001', E2 = 'E2801160600002054B5E0002', E3 = 'E2801160600002054B5E0003';
