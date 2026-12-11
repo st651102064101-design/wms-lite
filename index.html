@@ -448,7 +448,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.73';
+const APP_VER = '2026.12.10.74';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4436,7 +4436,7 @@ async function auditScreen() {
     const list = rows(), groups = []; list.forEach(r => { const k = fmtDay(r.at); const last = groups[groups.length - 1]; if (last && last.k === k) last.items.push(r); else groups.push({ k, items: [r] }); });
     return `<div class="pane">${top_('ประวัติการใช้งาน', `${fmt(list.length)} รายการ${S.d.total > 500 ? ' · แสดง 500 ล่าสุด' : ''} · เก็บ ${S.d.keep_days ? S.d.keep_days + ' วัน' : 'ตลอด'}`, 'back1')}
     <div class="seg" role="group" aria-label="ช่วงเวลา">${dayBtns.map(([v, l]) => `<button data-act="days" data-v="${v}" aria-pressed="${S.days === v}">${l}</button>`).join('')}</div>
-    <div class="seg" style="margin-top:8px" role="group" aria-label="เหตุการณ์">${GROUPS.map(g => `<button data-act="grp" data-v="${g[0]}" aria-pressed="${S.grp === g[0]}">${g[1]} <span class="mute small">${cnt(g)}</span></button>`).join('')}</div>
+    <div role="group" aria-label="เหตุการณ์" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">${GROUPS.map(g => `<button data-act="grp" data-v="${g[0]}" aria-pressed="${S.grp === g[0]}" style="min-height:52px;border:2px solid var(--line);border-radius:var(--r);background:${S.grp === g[0] ? 'var(--soft)' : '#fff'};border-color:${S.grp === g[0] ? 'var(--c)' : 'var(--line)'};font-weight:600;display:flex;justify-content:space-between;align-items:center;padding:0 12px"><span>${g[1]}</span><span class="mute">${cnt(g)}</span></button>`).join('')}</div>
     <label class="fld" style="margin-top:8px"><span>ผู้ใช้</span><select data-f="user_id">${[['', 'ทุกคน'], ...S.d.users.map(u => [u.user_id, u.name])].map(([v, l]) => `<option value="${v}" ${String(v) === String(S.user_id) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>
     <div class="cards">${groups.map(g => `<div class="mute small" style="margin:10px 2px 4px">${g.k}</div>` + g.items.map(r => `<button class="card" data-act="open" data-id="${r.log_id}" style="border-left:6px solid ${r.result === 'DENIED' ? 'var(--warn)' : r.result === 'FAIL' ? 'var(--bad)' : 'var(--line)'}"><div class="row"><div class="grow"><b class="wrap">${esc(AUDIT_ACTIONS[r.action] || r.action)}</b><div class="wrap">${esc(r.actor || '-')}</div><div class="mute small wrap">${esc(r.at.slice(11, 16))} · ${esc(r.summary)}</div></div></div></button>`).join('')).join('') || empty('check', 'ไม่มีรายการในช่วงนี้')}</div>
     <div class="foot">${btn('csv', 'download', 'ส่งออก CSV')}</div></div>`; };
