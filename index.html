@@ -421,7 +421,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.25';
+const APP_VER = '2026.12.10.26';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2961,6 +2961,7 @@ const ICONS = {
   lost: 'M9 9a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 17.500h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', dots: 'M5 11v2M12 11v2M19 11v2M4 12h2M11 12h2M18 12h2', tag: 'M3 12V4h8l10 10-8 8zM7.500 8.500h.01',
   radio: 'M12 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM8.2 12a5.2 5.2 0 0 1 7.6 0M5 8.8a9.2 9.2 0 0 1 14 0'
 };
+ICONS.logout = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9';
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const $ = s => document.querySelector(s);
@@ -4058,7 +4059,7 @@ function meScreen() {
   S.html = () => `<div class="pane"><h1>ฉัน</h1><div class="card">${kv([['ชื่อ', esc(App.user.full_name)], ['ตำแหน่ง', esc(roleName(App.user.role)) + (App.user.base_role && App.user.base_role !== App.user.role ? `<div class="mute small">เฉพาะคลังนี้ · ตำแหน่งหลัก ${esc(roleName(App.user.base_role))}</div>` : '')], ['คลัง', esc(App.wh.wh_name)], ['เวอร์ชัน', APP_VER]])}</div>${usageCard()}
     <div class="cards">${link('#/help', 'clipboard', 'วิธีใช้')}${App.can('master') ? link('#/master', 'gear', 'ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า ผู้ใช้)') : ''}${App.can('label') ? link('#/labels', 'printer', 'ข้อมูลป้าย / LPN') : ''}${App.can('receive') ? link('#/grlist', 'clipboard', 'ใบรับที่ยืนยันแล้ว') : ''}</div>
     <div class="seg" role="group" aria-label="ภาษา / Language"><button class="btn thin" data-act="lang" data-l="th" aria-pressed="${I18N.lang === 'th'}">ไทย</button><button class="btn thin" data-act="lang" data-l="en" aria-pressed="${I18N.lang === 'en'}">English</button></div>
-    <div class="btns"><button class="btn" data-act="pickWh">${ic('warehouse')}เปลี่ยนคลัง</button><button class="btn red" data-act="out">${ic('user')}ออกจากระบบ</button></div></div>`;
+    <div class="btns"><button class="btn" data-act="pickWh">${ic('warehouse')}เปลี่ยนคลัง</button><button class="btn" data-act="out">${ic('logout')}ออกจากระบบ</button></div></div>`;
   S.act = { lang(d) { I18N.set(d.l); }, async out() { await Repo.logout(); await App.enter(); } };
   return S;
 }
