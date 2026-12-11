@@ -217,7 +217,9 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
   body.gate main{display:flex;overflow:auto}
   body.gate main>.pin{flex:none;height:auto;max-height:none;max-width:440px;margin:auto;justify-content:center;gap:20px;padding:28px 32px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);overflow:visible}
   body.gate .pin-top b{font-size:26px}.pad{flex:none;grid-template-rows:repeat(4,76px);gap:12px}.pad .btn{font-size:28px}
-  body.gate main>.pane{max-width:560px;width:100%;margin:auto;padding:28px 32px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);height:auto;max-height:100%;overflow:auto}
+  body.gate main>.pane{max-width:560px;width:100%;margin:auto;padding:28px 32px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);height:auto;max-height:calc(100vh - 48px);overflow:hidden;display:flex;flex-direction:column}
+  body.gate main>.pane>h1,body.gate main>.pane>.lq,body.gate main>.pane>p{flex:none}
+  body.gate main>.pane>#llist{flex:1 1 auto;min-height:0;overflow-y:auto;margin:0 -8px;padding:0 8px}
   .kbhint{display:block}
 }
 .kbhint{display:none;text-align:center;font-size:14px;color:var(--mute,#5D6874)}
@@ -423,7 +425,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.27';
+const APP_VER = '2026.12.10.28';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
