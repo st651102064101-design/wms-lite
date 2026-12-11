@@ -442,7 +442,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.44';
+const APP_VER = '2026.12.10.45';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2352,6 +2352,7 @@ function createRepo(store) {
     async listMaster(ent, ctx) {
       const db = read(), E = ENT[ent];
       let rows = db[ent].filter(r => !E.wh || r.wh_id === ctx.wh_id);
+      if (E.fields.some(f => f.en)) rows = rows.map(r => ({ ...r, name_en: nameLang(r, 'en') || '' }));   // ให้ส่งออก/แบบฟอร์มนำเข้ามีคอลัมน์ชื่ออังกฤษ
       if (ent === 'purchase_order') rows = rows.map(r => ({ ...r, _sub: supplierName(db, r.supplier_id) + ' · ' + r.ordered_at.slice(0, 10), _draft: db.goods_receipt.some(g => g.po_id === r.po_id && g.gr_status === 'DRAFT') })).reverse();
       if (ent === 'issue_order') rows = rows.map(r => ({ ...r, _sub: r.order_type === 'TRANSFER' ? 'โอนไป ' + nm(get(db, 'warehouse', 'wh_id', r.to_wh_id) || {}, 'wh_name') : customerName(db, r.customer_id) || 'เบิกภายใน' })).reverse();
       if (ent === 'product') rows = rows.map(r => r.owner_id ? { ...r, _owner: (get(db, 'owner', 'owner_id', r.owner_id) || {}).owner_code || '' } : r);
@@ -5278,6 +5279,14 @@ async function runSelfTest() {
     const names = async c => (await t.R.report('stock', {}, c)).rows.map(r => r.name);
     is((await names(ADM)).includes('Zed Widget'), false, 'ไทย: ไม่ขึ้นชื่ออังกฤษ');
     is((await names({ ...ADM, lang: 'en' })).includes('Zed Widget'), true, 'อังกฤษ: ขึ้นชื่ออังกฤษ');
+  });
+  await T('Master', 'นำเข้าไฟล์: คอลัมน์ name_en เก็บชื่ออังกฤษ, ไม่มีคอลัมน์ = คงเดิม', async t => {
+    const ADM = { user_id: 1, wh_id: 1 }, g = c => t.db().customer.find(x => x.customer_code === c);
+    await t.R.importMaster('customer', [{ customer_code: 'IMP-EN1', customer_name: 'ลูกค้านำเข้า', name_en: 'Import Co' }], ADM, 'IM1');
+    is(JSON.parse(g('IMP-EN1').names), [{ lang: 'th', text: 'ลูกค้านำเข้า' }, { lang: 'en', text: 'Import Co' }], 'นำเข้าแถวใหม่');
+    await t.R.importMaster('customer', [{ customer_code: 'IMP-EN1', customer_name: 'ลูกค้านำเข้า 2' }], ADM, 'IM2');
+    is(JSON.parse(g('IMP-EN1').names), [{ lang: 'th', text: 'ลูกค้านำเข้า 2' }, { lang: 'en', text: 'Import Co' }], 'แก้เฉพาะชื่อไทย ชื่ออังกฤษคงเดิม');
+    is((await t.R.listMaster('customer', ADM)).find(r => r.customer_code === 'IMP-EN1').name_en, 'Import Co', 'รายการส่งออกมี name_en');
   });
   await T('Report', 'ABC แบ่งตามมูลค่าที่หยิบ + ถึงรอบนับ; ของโอนระหว่างขนส่งขึ้นเมื่อส่งแล้วปลายทางยังไม่รับ', async t => {
     const a = await t.R.report('abc', { days: 90 }, VW); is(a.cols.map(x => x.k).includes('cls') && a.rows.every(r => ['A', 'B', 'C'].includes(r.cls)), true, 'ABC');
