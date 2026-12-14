@@ -477,7 +477,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.127';
+const APP_VER = '2026.12.10.128';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2735,12 +2735,12 @@ function createRepo(store) {
     /** เปิด/ปิดใช้งานทั้งแร็ค (ทุกช่องในแร็คพร้อมกัน ใน transaction เดียว): ปิดไม่ได้ถ้ามีของในแร็คใดช่องหนึ่ง */
     async setRackActive(d, ctx, key) {
       return tx(key, db => {
-        begin(db, ctx, 'master'); const zone = String(d.zone || ''), rack = String(d.rack || ''), on = !!d.active;
-        const locs = db.location.filter(l => l.wh_id === ctx.wh_id && l.storage_mode === 'RACK' && (() => { const p = lpParts(l); return p.zone === zone && p.rack === rack && p.zone !== LP_FLOOR; })());
-        if (!locs.length) fail('NOT_FOUND', `ไม่พบแร็ค ${zone}-${rack}`);
-        if (!on && locs.some(l => db.inventory.some(i => i.location_id === l.location_id && i.on_hand_qty > 0))) fail('IN_USE', `แร็ค ${zone}-${rack} ยังมีสต็อกอยู่ ปิดใช้งานไม่ได้`);
+        begin(db, ctx, 'master'); const zone = String(d.zone || ''), rack = String(d.rack || ''), on = !!d.active, level = d.level == null || d.level === '' ? null : String(d.level), name = `${zone}-${rack}${level == null ? '' : ' ชั้น ' + Number(level)}`;
+        const locs = db.location.filter(l => l.wh_id === ctx.wh_id && l.storage_mode === 'RACK' && (() => { const p = lpParts(l); return p.zone === zone && p.rack === rack && p.zone !== LP_FLOOR && (level == null || p.level === level); })());
+        if (!locs.length) fail('NOT_FOUND', `ไม่พบแร็ค ${name}`);
+        if (!on && locs.some(l => db.inventory.some(i => i.location_id === l.location_id && i.on_hand_qty > 0))) fail('IN_USE', `แร็ค ${name} ยังมีสต็อกอยู่ ปิดใช้งานไม่ได้`);
         let made = 0; locs.forEach(l => { const v = on ? 1 : 0; if (l.is_active !== v) { l.is_active = v; made++; } });
-        audit(db, { user_id: ctx.user_id, wh_id: ctx.wh_id, action: 'MASTER_EDIT', entity: 'location', entity_id: null, summary: `${on ? 'เปิด' : 'ปิด'}ใช้งานแร็ค ${zone}-${rack} (${made} ช่อง)`, detail: [] });
+        audit(db, { user_id: ctx.user_id, wh_id: ctx.wh_id, action: 'MASTER_EDIT', entity: 'location', entity_id: null, summary: `${on ? 'เปิด' : 'ปิด'}ใช้งานแร็ค ${name} (${made} ช่อง)`, detail: [] });
         return { made, total: locs.length };
       });
     },
@@ -5489,7 +5489,7 @@ async function masterScreen([ent]) {
   const navTree = () => { if (ent !== 'location' || !S.rows || !S.rows.length) return ''; return `<h2 style="margin-top:14px">โครงสร้างคลัง${App.can('master') ? ' <button class="btn thin" data-act="rack" style="float:right">＋ แร็ค / โซน</button>' : ''}</h2><input id="tq" class="tsearch" type="search" placeholder="ค้นหาโซน / แร็ค" value="${esc(S.tq || '')}" autocomplete="off" aria-label="ค้นหาโซนหรือแร็ค"><div class="navtree">${treeInner()}</div>`; };
   /** สถิติของขอบเขตที่เลือก: ช่องทั้งหมด / มีของ / ว่าง ตรงกับสต็อกจริง (_items) */
   const statsOf = xs => { const n = xs.length, u = xs.filter(x => x.r._items).length; return `<div class="lstats"><div><b>${fmt(n)}</b><span>ช่องทั้งหมด</span></div><div><b>${fmt(u)}</b><span>มีของ</span></div><div><b>${fmt(n - u)}</b><span>ว่าง</span></div></div>`; };
-  const crumbs = (z, k) => `<nav class="crumb" aria-label="ตำแหน่ง"><button data-act="lz" data-z="">ทุกโซน</button>${z ? ` / ${k ? `<button data-act="back">โซน ${esc(z)}</button>` : `<b>${z === LP_FLOOR ? 'พื้น / จุดพัก' : 'โซน ' + esc(z)}</b>`}` : ''}${k ? ` / <b>แร็ค ${esc(k)}</b>` : ''}</nav>`;
+  const crumbs = (z, k, lvl) => `<nav class="crumb" aria-label="ตำแหน่ง"><button data-act="lz" data-z="">ทุกโซน</button>${z ? ` / ${k ? `<button data-act="back">โซน ${esc(z)}</button>` : `<b>${z === LP_FLOOR ? 'พื้น / จุดพัก' : 'โซน ' + esc(z)}</b>`}` : ''}${k ? (lvl ? ` / <button data-act="lv" data-v="">แร็ค ${esc(k)}</button> / <b>ชั้น ${Number(lvl)}</b>` : ` / <b>แร็ค ${esc(k)}</b>`) : ''}</nav>`;
   const menu = () => `<h1>ข้อมูลหลัก</h1><div class="grid">${Object.entries(ENT).map(([k, e]) => `<a class="card tile ${k === ent ? 'on' : ''}" href="#/master/${k}">${ic(e.icon)}${e.title}</a>`).join('')}</div>${navTree()}${moreCard('#/master/extra', 'ป้าย · ตั้งค่า · สำรองข้อมูล')}`;
   const shown = () => S.rows.filter(x => !S.q || norm(E.name(x) + ' ' + E.sub(x)).includes(norm(S.q)));
   const tools = () => App.cur === 'rack' ? '' : `${ent === 'location' ? `<a class="btn thin" href="#/labels">${ic('printer')}พิมพ์ป้าย</a>` : ''}${IMPORT_KEY[ent] && App.can('master') ? `<div class="btns two"><button class="btn thin" data-act="xin">${ic('inbox')}นำเข้า Excel/CSV</button><button class="btn thin" data-act="xtpl">${ic('clipboard')}แบบฟอร์ม</button></div>` : ''}${S.rows.length > 12 ? Scanner.box('ค้นหา', { icon: 'search', value: S.q || '', id: 'mq' }) : ''}`;
@@ -5498,9 +5498,11 @@ async function masterScreen([ent]) {
     const all = l.map(r => ({ r, p: lpParts(r) })), zones = [...new Set(all.map(x => x.p.zone))].sort((a, b) => (a === LP_FLOOR) - (b === LP_FLOOR) || a.localeCompare(b, 'en', { numeric: true }));
     const zName = z => z === LP_FLOOR ? 'พื้น / จุดพัก' : 'โซน ' + z, num = (a, b) => a.localeCompare(b, 'en', { numeric: true });
     if (App.cur === 'rack') {
-      const xs = all.filter(x => x.p.rack === S.rack), lv = [...new Set(xs.map(x => x.p.level))].sort(num);
-      const offAll = xs.length && xs.every(x => !x.r.is_active), tog = App.can('master') && xs.length ? `<button class="btn thin" data-act="rackMore" style="float:right;margin-left:6px">＋ เพิ่มชั้น / ช่อง</button><button class="btn thin" data-act="rackTog" style="float:right">${offAll ? 'เปิดใช้งานแร็คนี้' : 'ปิดใช้งานแร็คนี้'}</button>` : '';
-      return `${crumbs(xs[0] ? xs[0].p.zone : '', S.rack)}${statsOf(xs)}<button class="btn thin" data-act="back">${ic('back')}${esc(zName(xs[0] ? xs[0].p.zone : ''))}</button>${tog}<h2>แร็ค ${esc(S.rack)}${offAll ? ' <span class="pill">ปิดอยู่</span>' : ''}</h2>${lv.map(v => `<div class="lpk">ชั้น ${Number(v)}</div>${xs.filter(x => x.p.level === v).sort((a, b) => num(a.p.slot, b.p.slot)).map(x => card(x.r, `${x.p.slot ? 'ช่อง ' + Number(x.p.slot) : 'ทั้งชั้น'}${x.r._items ? ` · มีของ ${x.r._items} รายการ` : ' · ว่าง'}`)).join('')}`).join('') || empty('rack', 'ไม่มีช่องในแร็คนี้')}`;
+      const rs = all.filter(x => x.p.rack === S.rack), lv = [...new Set(rs.map(x => x.p.level))].sort(num), cur = lv.includes(S.lv) ? S.lv : '', xs = cur ? rs.filter(x => x.p.level === cur) : rs, zn = rs[0] ? rs[0].p.zone : '';
+      const offAll = xs.length && xs.every(x => !x.r.is_active), what = cur ? 'ชั้นนี้' : 'แร็คนี้';
+      const tog = App.can('master') && xs.length ? `<button class="btn thin" data-act="rackMore" style="float:right;margin-left:6px">＋ เพิ่มชั้น / ช่อง</button><button class="btn thin" data-act="rackTog" style="float:right">${offAll ? 'เปิดใช้งาน' : 'ปิดใช้งาน'}${what}</button>` : '';
+      const seg = lv.length > 1 ? `<div class="seg pk">${lv.map(v => { const ys = rs.filter(x => x.p.level === v); return `<button data-act="lv" data-v="${esc(v)}" aria-pressed="${v === cur}">ชั้น ${Number(v)} <span class="mute small">${ys.filter(x => x.r._items).length}/${ys.length}</span></button>`; }).join('')}<button data-act="lv" data-v="" aria-pressed="${!cur}">ทุกชั้น</button></div>` : '';
+      return `${crumbs(zn, S.rack, cur)}${statsOf(xs)}<button class="btn thin" data-act="back">${ic('back')}${esc(zName(zn))}</button>${tog}<h2>แร็ค ${esc(S.rack)}${cur ? ' · ชั้น ' + Number(cur) : ''}${offAll ? ' <span class="pill">ปิดอยู่</span>' : ''}</h2>${seg}${(cur ? [cur] : lv).map(v => `<div class="lpk">ชั้น ${Number(v)}</div>${xs.filter(x => x.p.level === v).sort((a, b) => num(a.p.slot, b.p.slot)).map(x => card(x.r, `${x.p.slot ? 'ช่อง ' + Number(x.p.slot) : 'ทั้งชั้น'}${x.r._items ? ` · มีของ ${x.r._items} รายการ` : ' · ว่าง'}`)).join('')}`).join('') || empty('rack', 'ไม่มีช่องในแร็คนี้')}`;
     }
     const z = zones.includes(S.zone) ? S.zone : '', seg = zones.length > 1 ? `<div class="seg pk">${zones.map(v => `<button data-act="lz" data-z="${esc(v)}" aria-pressed="${v === z}">${esc(zName(v))}</button>`).join('')}<button data-act="lz" data-z="" aria-pressed="${!z}">ทุกโซน</button></div>` : '';
     const rackCard = (k, xs) => { const lv = new Set(xs.map(x => x.p.level)).size, used = xs.filter(x => x.r._items).length, st = !used ? ['', 'ว่าง'] : used === xs.length ? ['bad', 'มีของทุกช่อง'] : ['warn', `มีของ ${used}/${xs.length} ช่อง`];
@@ -5519,13 +5521,14 @@ async function masterScreen([ent]) {
   S.act = {
     lz: d => { S.zone = d.z; if (App.cur === 'rack') return App.back(); App.render(false); },
     async rackTog() {
-      const xs = S.rows.map(r => ({ r, p: lpParts(r) })).filter(x => x.p.rack === S.rack && x.p.zone === (S.zone || x.p.zone)), offAll = xs.length && xs.every(x => !x.r.is_active), zone = xs[0] ? xs[0].p.zone : S.zone;
-      if (offAll) { await Repo.setRackActive({ zone, rack: S.rack, active: true }, App.ctx, newKey('RACKON')); Feedback.ok(`เปิดใช้งานแร็ค ${S.rack} แล้ว`); await S.reload(); App.render(false); return; }
-      const v = await Sheet.choose(`ปิดใช้งานแร็ค ${S.rack}?`, [{ value: 'off', icon: 'lock', label: 'ปิดทั้งแร็ค (ทุกช่อง)' }, { value: '', icon: 'x', label: 'ยกเลิก' }]);
+      const lvl = S.lv || '', xs = S.rows.map(r => ({ r, p: lpParts(r) })).filter(x => x.p.rack === S.rack && x.p.zone === (S.zone || x.p.zone) && (!lvl || x.p.level === lvl)), offAll = xs.length && xs.every(x => !x.r.is_active), zone = xs[0] ? xs[0].p.zone : S.zone, tag = lvl ? ` ชั้น ${Number(lvl)}` : '';
+      if (offAll) { await Repo.setRackActive({ zone, rack: S.rack, level: lvl, active: true }, App.ctx, newKey('RACKON')); Feedback.ok(`เปิดใช้งานแร็ค ${S.rack}${tag} แล้ว`); await S.reload(); App.render(false); return; }
+      const v = await Sheet.choose(`ปิดใช้งานแร็ค ${S.rack}${tag}?`, [{ value: 'off', icon: 'lock', label: lvl ? 'ปิดทั้งชั้น (ทุกช่อง)' : 'ปิดทั้งแร็ค (ทุกช่อง)' }, { value: '', icon: 'x', label: 'ยกเลิก' }]);
       if (v !== 'off') return;
-      try { const o = await Repo.setRackActive({ zone, rack: S.rack, active: false }, App.ctx, newKey('RACKOFF')); Feedback.ok(`ปิดใช้งานแร็ค ${S.rack} แล้ว (${fmt(o.made)} ช่อง)`); await S.reload(); App.render(false); } catch (e) { Feedback.bad(e.message || 'ปิดไม่ได้'); }
+      try { const o = await Repo.setRackActive({ zone, rack: S.rack, level: lvl, active: false }, App.ctx, newKey('RACKOFF')); Feedback.ok(`ปิดใช้งานแร็ค ${S.rack}${tag} แล้ว (${fmt(o.made)} ช่อง)`); await S.reload(); App.render(false); } catch (e) { Feedback.bad(e.message || 'ปิดไม่ได้'); }
     },
-    rk: d => { S.rack = d.r; App.step('rack'); },
+    rk: d => { S.rack = d.r; S.lv = ''; App.step('rack'); },
+    lv: d => { S.lv = d.v; App.render(false); },
     rackMore() {
       const xs = S.rows.map(r => ({ r, p: lpParts(r) })).filter(x => x.p.rack === S.rack && x.p.zone === (S.zone || x.p.zone)); if (!xs.length) return;
       const lv = new Set(xs.map(x => x.p.level)).size, sl = Math.max(1, ...xs.map(x => Number(x.p.slot) || 1)), mp = xs.find(x => x.r.max_pallet);
@@ -5926,6 +5929,9 @@ async function runSelfTest() {
     is([off.made, t.db().location.filter(x => lpParts(x).zone === 'T9').every(x => !x.is_active)], [4, true], 'ปิดทั้งแร็ค 4 ช่อง');
     await t.R.setRackActive({ zone: q.zone, rack: q.rack, active: true }, ADM, 'RKE3');
     is(t.db().location.filter(x => lpParts(x).zone === 'T9').every(x => x.is_active), true, 'เปิดกลับครบ');
+    const l1 = await t.R.setRackActive({ zone: q.zone, rack: q.rack, level: q.level, active: false }, ADM, 'RKE4');
+    is([l1.made, t.db().location.filter(x => lpParts(x).zone === 'T9' && lpParts(x).level === q.level).every(x => !x.is_active), t.db().location.filter(x => lpParts(x).zone === 'T9' && lpParts(x).level !== q.level).every(x => x.is_active)], [2, true, true], 'ปิดเฉพาะชั้น');
+    await t.no('NOT_FOUND', () => t.R.setRackActive({ zone: q.zone, rack: q.rack, level: '99', active: true }, ADM, 'RKE5'));
   });
   await T('R6', 'หน่วยแปลงของสินค้า S/N ต้องเป็นจำนวนเต็ม', async t => { await t.no('BAD_QTY', () => t.R.saveMaster('product', { sku: 'N1', product_name: 'n', base_uom: 'EA', is_serial_tracked: 1, uoms: [{ uom_code: 'HALF', qty_per_base: .5 }] }, SUP, 'A')); });
   await T('R7', 'PO มีสินค้าเดียวกัน 2 บรรทัด รับลงบรรทัดที่เลือก', async t => { const p = await t.R.saveMaster('purchase_order', { po_no: 'PO-X', supplier_id: 1, ordered_at: '2026-11-28 14:30', ordered_by: 12, lines: [{ product_id: 1003, uom_code: 'EA', ordered_qty: 5 }, { product_id: 1003, uom_code: 'CTN', ordered_qty: 1 }] }, SUP, 'A'); const a = (n, u, q, k) => t.R.addReceiptLine({ po_id: p.id, po_line_no: n, product_id: 1003, uom_code: u, qty: q, location_id: 102 }, OP, k); await a(2, 'EA', 5, 'B'); is(t.db().goods_receipt_line.slice(-1)[0].po_line_no, 2, 'บรรทัด'); await t.no('OVER_PO', () => a(1, 'CTN', 1, 'C')); });
