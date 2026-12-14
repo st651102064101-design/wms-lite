@@ -133,7 +133,7 @@ main .fab:not(#gfab){display:none}#app:has(#gfab:not([hidden])) main::after{cont
 .fld input:focus,.fld select:focus,.fld textarea:focus{border-color:var(--c)}
 .fld textarea{width:100%;border:2px solid var(--line);border-radius:var(--r);background:#fff;padding:10px 12px;font:inherit;font-size:18px;resize:vertical}
 .grp{margin-top:12px}.grp>summary{list-style:none;min-height:48px;display:flex;align-items:center;gap:8px;cursor:pointer;border-bottom:1px solid var(--line);margin-bottom:8px}.grp>summary::-webkit-details-marker{display:none}.grp>summary b{font-size:18px}.grp>summary svg{width:20px;height:20px;transition:transform .2s;color:var(--mute)}.grp[open]>summary svg{transform:rotate(90deg)}
-.card.last{border:2px solid var(--c);margin-top:4px}.lname{font-size:18px;color:#0f172a}.rbadge{display:inline-block;margin:4px 0 2px;padding:3px 10px;border-radius:999px;font-size:13px;font-weight:700}.fld.whs{display:grid;gap:6px}.fld.whs>span{margin-bottom:0}.whr{display:grid;gap:4px}.whr:not(:has(input:checked)) select{display:none}
+.card.last{border:2px solid var(--c);margin-top:4px}.lname{font-size:16px;font-weight:600;color:#0f172a}.rbadge{display:inline-flex;align-items:center;gap:6px;margin:4px 0 2px;padding:2px 10px 2px 8px;border-radius:6px;border:1px solid color-mix(in srgb,var(--tone) 35%,transparent);background:color-mix(in srgb,var(--tone) 8%,#fff);color:color-mix(in srgb,var(--tone) 85%,#0f172a);font-size:12.5px;font-weight:600}.rbadge i{width:7px;height:7px;border-radius:50%;background:var(--tone);flex:none}.fld.whs{display:grid;gap:6px}.fld.whs>span{margin-bottom:0}.whr{display:grid;gap:4px}.whr:not(:has(input:checked)) select{display:none}
 .kbhint{display:none}.wrapok{min-width:0;overflow-wrap:anywhere}.fgrp{border:1px solid var(--line);border-radius:var(--r);padding:8px 12px;background:#fff}.fgrp>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px}.fgrp[open]>summary{margin-bottom:6px}#thaikb[hidden]{display:none!important}
 .lq{width:100%;height:52px;border:2px solid var(--line);border-radius:var(--r);padding:0 12px;font-size:18px;margin-top:12px;background:#fff}.lq:focus{border-color:var(--c);outline:none}
 .lp{display:grid;gap:8px}.lph{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.lpg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.lpg .fld>span{font-weight:400;font-size:14px;color:var(--mute)}.lpc{margin:0;font-size:18px}.lpc.mono{font-weight:700}
@@ -477,7 +477,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.137';
+const APP_VER = '2026.12.10.138';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6801,8 +6801,8 @@ async function setupScreen() {
    17) เข้าระบบด้วย PIN / ตั้งค่าระบบ / ใบรับย้อนหลัง
    ===================================================================== */
 /** สีตามตำแหน่งในหน้าเข้าระบบ ให้เห็นตำแหน่งชัด */
-const ROLE_TONE = { ADMIN: ['#6d28d9', '#ede9fe'], MANAGER: ['#1d4ed8', '#dbeafe'], SUPERVISOR: ['#0f766e', '#ccfbf1'], OPERATOR: ['#c2410c', '#ffedd5'], VIEWER: ['#475569', '#e2e8f0'] };
-const roleBadge = (role, label) => { const [fg, bg] = ROLE_TONE[role] || ['#475569', '#e2e8f0']; return `<span class="rbadge" style="color:${fg};background:${bg}">${esc(label)}</span>`; };
+const ROLE_TONE = { ADMIN: '#7c3aed', MANAGER: '#2563eb', SUPERVISOR: '#0d9488', OPERATOR: '#ea580c', VIEWER: '#64748b' };
+const roleBadge = (role, label) => `<span class="rbadge" style="--tone:${ROLE_TONE[role] || '#64748b'}"><i></i>${esc(label)}</span>`;
 async function loginScreen() {
   const s = await Repo.session(), S = { u: null, pin: '' };
   const pad = () => `<div class="pin${lockLeft() > 0 ? ' locked' : ''}"><div class="pin-top"><button class="ico" data-act="who" aria-label="เปลี่ยนคน">${ic('back')}</button><div class="grow"><b class="cut">${esc(S.u.full_name)}</b>${S.wh && (S.u.work_whs || []).length > 1 ? `<div class="mute small cut">เข้า ${esc(whName(S.wh))}</div>` : ''}<div class="pin-dots" aria-label="PIN ${S.pin.length} หลัก">${Array.from({ length: Math.max(S.u.pin_len || 4, S.pin.length) }, (_, i) => `<i class="${i < S.pin.length ? 'on' : ''}"></i>`).join('')}</div></div></div><div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="btn" data-act="n" data-n="${n}">${n}</button>`).join('')}<button class="btn" data-act="del" aria-label="ลบ">${ic('back')}</button><button class="btn" data-act="n" data-n="0">0</button><span></span></div>${lockLeft() > 0 ? `<div class="notice" id="pinlock" style="background:#fde8e8;color:#b42318">${ic('lock')}<span>ใส่ PIN ผิดหลายครั้ง รออีก <b>${lockTxt()}</b></span></div>` : ''}<div class="notice" id="thaikb" ${S.thaiKb ? '' : 'hidden'} style="background:#fff4e0;color:#8a5300">${ic('alert')}<span>แป้นพิมพ์เป็นภาษาไทย ไม่รับ PIN · สลับเป็น EN ด้วย ~ หรือ Alt+Shift แล้วพิมพ์ใหม่</span></div><div class="kbhint">พิมพ์ PIN ด้วยคีย์บอร์ดได้ · ครบหลักเข้าระบบเอง · Backspace ลบ · Esc เปลี่ยนคน</div></div>`;
