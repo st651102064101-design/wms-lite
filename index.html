@@ -313,8 +313,11 @@ const UOM_NAME = { EA: ['ชิ้น', 'Each'], PK: ['แพ็ก', 'Pack'], P
 const ulang = () => (typeof I18N !== 'undefined' && I18N.lang) || NAME_LANG;
 /** ชื่อหน่วยฐานที่แสดงของสินค้า (เช่น ขวด, กระป๋อง) ถ้าไม่ตั้งใช้ชื่อหน่วยตามรหัส */
 const baseName = p => (p && p.base_label) || uomName(p && p.base_uom);
-/** บรรทัดแปลงหน่วยใต้ตัวเลขหลัก: จอกว้าง (คอม/แท็บเล็ต) แสดงทุกระดับ, จอแคบ (มือถือ/PDA) แสดงเฉพาะระดับใหญ่สุด */
-const convHint = (q, uoms, p) => { const t = packs(q, uoms || [], baseName(p)); if (!t) return ''; return innerWidth >= 768 ? t : t.split(' + ')[0]; };
+/** บรรทัดแปลงหน่วยใต้ตัวเลขหลัก: แสดงจำนวนทุกระดับ เช่น "80 แพ็ก · 20 ลัง · 1 พาเลท" และเศษเป็นหน่วยฐาน เช่น "2 แพ็ก + 5 ขวด" */
+const convHint = (q, uoms, p) => { const n = Number(q) || 0, big = (uoms || []).filter(u => !u.is_base && Number(u.qty_per_base) > 0).sort((x, y) => x.qty_per_base - y.qty_per_base); if (!big.length || n <= 0) return '';
+  const parts = big.map(u => [Math.floor(r3(n) / u.qty_per_base + 1e-9), u]).filter(([c]) => c > 0).map(([c, u]) => `${fmt(c)} ${uomName(u.uom_code)}`);
+  const rem = r3(n - big[0].qty_per_base * Math.floor(r3(n) / big[0].qty_per_base + 1e-9));
+  if (!parts.length) return ''; const head = parts.join(' · '); return rem > 0 ? `${head} + ${fmt(rem)} ${baseName(p)}` : head; };
 const uomLabel = c => { const n = uomName(c); return n && n !== c ? `${c} · ${n}` : c; };
 const uomName = (code, lang = ulang()) => { const x = UOM_NAME[String(code || '').toUpperCase()]; return x ? (lang === 'en' ? x[1] : x[0]) : (code || ''); };
 const packs = (q, uoms, base) => {
@@ -481,7 +484,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.143';
+const APP_VER = '2026.12.10.144';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
