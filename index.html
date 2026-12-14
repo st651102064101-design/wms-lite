@@ -451,7 +451,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.103';
+const APP_VER = '2026.12.10.104';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4008,7 +4008,7 @@ async function receiveScreen([id]) {
   await S.reload();
   const poCard = p => `<a class="card ${p.po_id === poId ? 'on' : ''}" href="#/receive/${p.po_id}"><div class="row"><b class="mono grow cut" style="font-size:20px">${esc(p.po_no)}</b>${typePill(p)}${p.has_draft ? `<span class="pill warn">${ic('edit')}ร่าง</span>` : ''}${ic('next')}</div><div class="mute cut">${esc(p.supplier_name)}</div><div class="row" style="margin-top:8px"><div class="bar"><i style="width:${p.pct}%"></i></div><b class="num">${p.pct}%</b></div></a>`;
   const typePill = p => p.po_type === 'PO' ? '' : `<span class="pill warn">${{ NOPO: 'ไม่มี PO', RETURN: 'รับคืน', TRANSFER: 'รับโอน' }[p.po_type]}</span>`;
-  const listHtml = () => `<h1>รับเข้า</h1>${poId ? '' : Scanner.box('ยิงเลข PO')}<div class="cards">${list.map(poCard).join('') || empty('inbox', 'ไม่มี PO ค้างรับ')}<a class="card" href="#/receive/extra"><span class="row">${ic('dots')}<span class="grow"><b>งานอื่น</b><br><span class="mute small">นัดรถ · ใบที่ยืนยันแล้ว</span></span></span></a></div>`;
+  const listHtml = () => `<h1>รับเข้า</h1>${poId ? '' : Scanner.box('ยิงเลข PO')}<div class="cards">${docGroups(list, p => p.po_type || 'PO', [['PO', 'ซื้อ (PO)'], ['RETURN', 'รับคืน'], ['TRANSFER', 'รับโอน'], ['NOPO', 'ไม่มี PO']], poCard) || empty('inbox', 'ไม่มี PO ค้างรับ')}<a class="card" href="#/receive/extra"><span class="row">${ic('dots')}<span class="grow"><b>งานอื่น</b><br><span class="mute small">นัดรถ · ใบที่ยืนยันแล้ว</span></span></span></a></div>`;
   const order = p => ['scan', ...(p.is_serial_tracked ? [] : ['qty']), ...(p.is_lot_tracked && !S.R.lotFixed ? ['lot'] : []), ...(p.is_serial_tracked ? ['serial'] : []), 'loc'];
   const adhoc = () => S.d && S.d.po.adhoc, fromIssue = () => S.d && S.d.po.ref_issue_id;
   const nextStep = async () => { const o = order(S.R.product), n = o[o.indexOf(App.cur) + 1]; if (n === 'loc') { if (S.R.disposition !== 'DAMAGE' && !S.R.loc) { S.R.loc = await Repo.suggestLocation(S.R.product.product_id, App.ctx); S.R.suggested = !!S.R.loc; } S.key = newKey('RCVL'); } App.step(n); };
@@ -4216,7 +4216,7 @@ async function issueScreen([id, mode]) {
   await S.reload();
   const type = t => t === 'SALES' ? `<span class="pill">${ic('truck')}SALES</span>` : t === 'TRANSFER' ? `<span class="pill warn">${ic('move')}TRANSFER</span>` : `<span class="pill">${ic('hand')}WITHDRAW</span>`;
   const card = o => `<a class="card ${o.issue_order_id === oid ? 'on' : ''} ${o.overdue ? 'late' : ''}" href="#/issue/${o.issue_order_id}"><div class="row"><b class="mono grow cut" style="font-size:20px">${esc(o.issue_no)}</b>${stPill(o.issue_status)}</div><div class="cut">${esc(o.customer_name || 'เบิกภายใน')}</div><div class="pills">${type(o.order_type)}<span class="pill ${o.overdue ? 'bad' : ''}">${ic(o.overdue ? 'alert' : 'clock')}${o.overdue ? 'เลยกำหนด ' : ''}${when(o.required_at)}</span></div></a>`;
-  const listHtml = () => `<h1>เบิก/ขาย</h1>${oid ? '' : Scanner.box('ยิงเลขใบงาน')}<div class="cards">${S.list.map(card).join('') || empty('outbox', 'ไม่มีใบงานค้าง')}${moreCard('#/issue/extra', 'หยิบรวมหลายใบ')}</div>`;
+  const listHtml = () => `<h1>เบิก/ขาย</h1>${oid ? '' : Scanner.box('ยิงเลขใบงาน')}<div class="cards">${docGroups(S.list, o => o.order_type, [['SALES', 'ขาย (SALES)'], ['WITHDRAW', 'เบิก (WITHDRAW)'], ['TRANSFER', 'โอน (TRANSFER)']], card) || empty('outbox', 'ไม่มีใบงานค้าง')}${moreCard('#/issue/extra', 'หยิบรวมหลายใบ')}</div>`;
   const detail = () => {
     const { order: o, lines } = S.d, st = o.issue_status, short = lines.some(l => l.short_base > 0), more = short && lines.some(l => l.short_base > 0 && l.available_base > 0), b = [];
     if (App.can('doc') && !['SHIPPED', 'CANCELLED'].includes(st)) b.push(btn('assign', 'user', o.assigned_name ? 'มอบให้ ' + o.assigned_name : 'มอบหมายงาน', { main: false }));
@@ -4477,6 +4477,12 @@ let lastQuery = '';
    รอหัวหน้า (SUPERVISOR/ADMIN): ผลนับรออนุมัติ ใบงานเลยกำหนด PO ค้างนาน ร่างใบรับของคนอื่น
    ===================================================================== */
 /* จัดงานเป็นกลุ่มตามประเภทงานหน้างาน: เลยกำหนดขึ้นก่อน แล้วตามลำดับ รับ → เก็บ → เบิก/ส่งออก → นับ → ปรับยอด */
+/* จัดรายการเอกสารเป็นกลุ่มตามประเภทเอกสาร (ตามลำดับที่กำหนด); ประเภทที่ไม่มีรายการไม่แสดง */
+const docGroups = (rows, keyOf, order, render) => {
+  const out = []; order.forEach(([k, label]) => { const g = rows.filter(r => keyOf(r) === k); if (g.length) out.push(`<div class="cathd">${esc(label)} · ${g.length}</div>` + g.map(render).join('')); });
+  const other = rows.filter(r => !order.some(([k]) => k === keyOf(r))); if (other.length) out.push(`<div class="cathd">อื่น ๆ · ${other.length}</div>` + other.map(render).join(''));
+  return out.join('');
+};
 const WORK_SECS = [['receive', 'รับเข้า'], ['move', 'เก็บของจากจุดพัก'], ['issue', 'เบิก / ส่งออก'], ['count', 'นับสต็อก'], ['stock', 'ปรับยอด'], ['master', 'อื่น ๆ']];
 const workGroups = list => {
   const late = list.filter(x => x.late), rest = list.filter(x => !x.late), out = [];
