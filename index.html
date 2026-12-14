@@ -477,7 +477,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.132';
+const APP_VER = '2026.12.10.133';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -522,6 +522,9 @@ const IMPORT_KEY = { category: 'category_code', product: 'sku', supplier: 'suppl
 /** ชนิดป้าย: แม่แบบ ZPL ตั้งแยกคลังได้ (zpl_<ชนิด>) ว่าง = ใช้ ZPL_DEFAULT */
 const LABEL_TYPES = [['LOCATION', 'ป้ายช่อง'], ['SIGN', 'ป้ายหัวแร็ค/ชั้น'], ['LPN', 'ป้าย LPN / พาเลท'], ['PRODUCT', 'ป้ายสินค้า (รหัสภายใน)'], ['PACKAGE', 'ป้ายกล่องตอนแพ็ค']];
 const ZPL_KEYS = LABEL_TYPES.map(([t]) => 'zpl_' + t);
+/** วงเงินปรับยอดเริ่มต้น (หน่วยฐานต่อรายการ) ใช้เมื่อคลังไม่ได้ตั้งเอง: ส่วนต่างไม่เกินนี้ทำเองได้ มากกว่านี้ต้องให้หัวหน้าอนุมัติ */
+const ADJ_LIMIT_DEFAULT = 100;
+const adjLimitQty = v => Number(v) > 0 ? Number(v) : ADJ_LIMIT_DEFAULT;
 const SETTING_DEFAULTS = { over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, idle_min: 15, audit_keep_days: 365, adjust_limit_qty: 0, adjust_limit_value: 0, reasons: '', require_pack: 0, blind_qty: 1, feat_abc: 0, feat_transit: 0, docks: '', epc_rules: '', ...Object.fromEntries(ZPL_KEYS.map(k => [k, ''])) };
 /** ค่าที่ตั้งแยกคลังได้ (key@wh_id) ที่เหลือเป็นค่าทั้งระบบ แก้ได้เฉพาะ admin ที่ดูแลทุกคลัง */
 const WH_SETTINGS = ['over_receive_pct', 'loc_pattern', 'adjust_limit_qty', 'adjust_limit_value', 'reasons', 'require_pack', 'blind_qty', 'docks', 'epc_rules', ...ZPL_KEYS];
@@ -994,7 +997,7 @@ function createRepo(store) {
   /** ปรับยอดเกินวงเงินของคลัง (จำนวนหน่วยฐาน หรือมูลค่าจาก unit_cost, 0 = ไม่จำกัด) ต้องเป็นผู้จัดการขึ้นไป */
   const overLimit = (db, user, wh_id, p, delta) => {
     if (APPROVER_ROLES.includes(user.role) || !delta) return;
-    const q = Number(setting(db, 'adjust_limit_qty', wh_id)) || 0, v = Number(setting(db, 'adjust_limit_value', wh_id)) || 0, val = r3(Math.abs(delta) * (Number(p.unit_cost) || 0));
+    const q = adjLimitQty(setting(db, 'adjust_limit_qty', wh_id)), v = Number(setting(db, 'adjust_limit_value', wh_id)) || 0, val = r3(Math.abs(delta) * (Number(p.unit_cost) || 0));
     if (q && Math.abs(delta) > q || v && val > v) fail('NEED_APPROVAL', `ปรับ ${p.sku} ${delta > 0 ? '+' : ''}${fmt(delta)} ${p.base_uom}${val ? ` (${fmt(val)} บาท)` : ''} เกินวงเงินของคลัง ต้องให้ผู้จัดการอนุมัติ`);
   };
   /** บันทึกผลนับเข้าสต็อก (ปรับยอดตามที่นับ) ใช้ทั้งตอนหัวหน้ากดบันทึก และตอนนับเสร็จที่ยอดไม่เกินวงเงิน */
@@ -1045,7 +1048,6 @@ function createRepo(store) {
     if (l.version != null && row.version !== l.version) return false;
     const delta = r3(l.counted_qty - row.on_hand_qty); if (!delta) return true;
     if (l.counted_qty < row.allocated_qty) return false;
-    if (!(Number(setting(db, 'adjust_limit_qty', ctx.wh_id)) || Number(setting(db, 'adjust_limit_value', ctx.wh_id)))) return false;   // ไม่ได้ตั้งวงเงิน = ส่วนต่างทุกกรณีให้หัวหน้าอนุมัติ ตรงเป๊ะเท่านั้นที่บันทึกเอง
     try { overLimit(db, user, ctx.wh_id, p, delta); return true; } catch (e) { return false; }
   });
   /** แพ็ค: ของที่หยิบแล้วของใบงานแยกสินค้า/lot ตาม ledger PICK (เรียงตามที่หยิบ) เทียบกับที่ลงกล่องแล้ว */
@@ -3742,14 +3744,10 @@ document.addEventListener('focusin', e => { if (e.target.id === 'qty') e.target.
 const dateLot = () => { const d = new Date(); return 'R' + String(d.getFullYear()).slice(2) + pad(d.getMonth() + 1) + pad(d.getDate()); };
 /** ข้อความวงเงินปรับยอดของคลังที่เลือก: ส่วนต่างไม่เกินวงเงินทำเองได้ (เท่ากับวงเงินยังทำเองได้) มากกว่านั้นต้องให้หัวหน้าอนุมัติ */
 const limitNote = kind => {
-  const q = Number((App.settings || {}).adjust_limit_qty) || 0, v = Number((App.settings || {}).adjust_limit_value) || 0, w = [q ? `${fmt(q)} หน่วยฐาน` : '', v ? `${fmt(v)} บาท` : ''].filter(Boolean).join(' หรือ ');
-  const body = !w ? (kind === 'count' ? 'คลังนี้ยังไม่ได้ตั้งวงเงินปรับยอด: นับตรงกับระบบบันทึกให้เอง แต่ถ้านับต่างจากระบบทุกกรณีต้องให้หัวหน้าอนุมัติ' : 'คลังนี้ยังไม่ได้ตั้งวงเงินปรับยอด')
-    : kind === 'count' ? `นับต่างจากระบบ<b>ไม่เกิน ${w}</b> ต่อรายการ ระบบบันทึกผลให้เอง (เท่ากับวงเงินก็ทำเองได้) · <b>มากกว่า ${w}</b> ต้องให้หัวหน้าอนุมัติ`
-    : `ส่วนต่าง<b>ไม่เกิน ${w}</b> ต่อรายการ ปรับเองได้ (เท่ากับวงเงินก็ทำเองได้) · <b>มากกว่า ${w}</b> ต้องให้หัวหน้าอนุมัติ`;
-  const en = !w ? (kind === 'count' ? 'No adjustment limit is set for this warehouse: a count that matches the system posts itself, any difference needs a supervisor.' : 'No adjustment limit is set for this warehouse.')
-    : kind === 'count' ? `A count that differs from the system by <b>up to ${w}</b> per line posts automatically (equal to the limit is still fine) · <b>more than ${w}</b> needs supervisor approval.`
-    : `A difference of <b>up to ${w}</b> per line you can adjust yourself (equal to the limit is still fine) · <b>more than ${w}</b> needs supervisor approval.`;
-  return `<div class="notice">${ic('mark')}<span>${I18N.lang === 'en' ? en : body}</span></div>`;
+  const q = adjLimitQty((App.settings || {}).adjust_limit_qty), v = Number((App.settings || {}).adjust_limit_value) || 0, w = [`${fmt(q)} หน่วย`, v ? `${fmt(v)} บาท` : ''].filter(Boolean).join(' หรือ ');
+  const th = kind === 'count' ? `นับต่างจากระบบ<b>ไม่เกิน ${w}</b> ระบบบันทึกให้เอง · <b>มากกว่านั้น</b>ส่งหัวหน้าอนุมัติ` : `ส่วนต่าง<b>ไม่เกิน ${w}</b> ปรับเองได้ · <b>มากกว่านั้น</b>ต้องให้หัวหน้าอนุมัติ`;
+  const en = kind === 'count' ? `A count differing by <b>up to ${w.replace('หน่วย', 'units').replace('หรือ', 'or').replace('บาท', 'baht')}</b> posts itself · <b>more</b> goes to the supervisor.` : `A difference of <b>up to ${w.replace('หน่วย', 'units').replace('หรือ', 'or').replace('บาท', 'baht')}</b> you can adjust yourself · <b>more</b> needs supervisor approval.`;
+  return `<div class="notice">${ic('mark')}<span>${I18N.lang === 'en' ? en : th}</span></div>`;
 };
 const FEAT = k => String((App.settings || {})['feat_' + k]) === '1';
 const blind = () => Number((App.settings || {}).blind_qty) === 1;
@@ -6522,6 +6520,7 @@ async function runSelfTest() {
     is([o.blind, o.lines.every(l => l.system_qty === null && !l.on_serials.length), !h.blind, h.lines[0].system_qty > 0], [true, true, true, true], 'ยอดระบบ');
   });
   await T('Count', 'นับช่อง: ล็อกระหว่างนับ, post ส่วนต่างเป็น ADJUST, แล้วปลดล็อก', async t => {
+    await (async () => { const A = { user_id: 1, wh_id: 1 }; await t.R.saveSettings({ ...(await t.R.getSettings(A)).values, adjust_limit_qty: 1 }, A, 'LIM1'); })();
     await t.no('FORBIDDEN', () => t.R.startCount({ location_id: 201 }, OP, 'A'));
     const s = await t.R.startCount({ location_id: 201 }, SUP, 'B'); is(s.lines, 1, 'รายการ');
     await t.no('COUNT_LOCK', () => t.R.startCount({ location_id: 201 }, SUP, 'C'));
@@ -6529,7 +6528,8 @@ async function runSelfTest() {
     await t.no('DOC_STATUS', () => t.R.postCount(s.task_id, SUP, 'E'));
     await t.R.saveCount({ task_id: s.task_id, line_no: 1, counted_qty: 37 }, OP, 'F');
     await t.no('FORBIDDEN', () => t.R.postCount(s.task_id, OP, 'G'));
-    const p = await t.R.postCount(s.task_id, SUP, 'H'), x = t.db().inventory_transaction.slice(-1)[0];
+    await t.no('NEED_APPROVAL', () => t.R.postCount(s.task_id, SUP, 'H0'));
+    const p = await t.R.postCount(s.task_id, MGR, 'H'), x = t.db().inventory_transaction.slice(-1)[0];
     is([t.stock(3).on_hand_qty, x.qty_base, x.reason_code, x.ref_doc_type, t.db().count_task[0].status, p.adjustments], [37, -3, 'COUNT', 'CC', 'POSTED', 1], 'ผลนับ');
     await t.R.move({ stock_id: 3, qty: 1, to_location_id: 102, versions: t.ver() }, OP, 'I');
   });
@@ -6537,6 +6537,7 @@ async function runSelfTest() {
     const op = await t.R.work(OP), sup = await t.R.work(SUP), at = w => w.mine.map(x => x.href);
     is([at(op).includes('#/receive/4'), at(op).includes('#/receive/2'), at(op).includes('#/issue/7'), op.mine[0].late, op.boss.length], [true, false, true, true, 0], 'พนักงาน');
     is([sup.boss.some(x => x.k === 'late' && x.href === '#/issue/7'), sup.boss.some(x => x.k === 'po' && x.href === '#/receive/3')], [true, true], 'หัวหน้า');
+    await (async () => { const A = { user_id: 1, wh_id: 1 }; await t.R.saveSettings({ ...(await t.R.getSettings(A)).values, adjust_limit_qty: 1 }, A, 'LIM1'); })();
     const s = await t.R.startCount({ location_id: 201 }, SUP, 'A'), c = '#/count/' + s.task_id;
     is([at(await t.R.work(OP)).includes(c), (await t.R.whereTo('OPEN-01', OP)).href], [true, c], 'งานนับ');
     await t.R.saveCount({ task_id: s.task_id, line_no: 1, counted_qty: 37 }, OP, 'B');
@@ -6582,15 +6583,14 @@ async function runSelfTest() {
     const r = await t.R.saveCount({ task_id: s2.task_id, line_no: 1, counted_qty: t.stock(3).on_hand_qty }, OP, 'E');
     is([r.status, r.auto && r.auto.adjustments, t.db().inventory_transaction.length], ['POSTED', 0, n], 'นับตรงบันทึกเองได้ ไม่เขียน ledger');
   });
-  await T('Count', 'นับครบแล้วบันทึกเองถ้าตรงหรือส่วนต่างไม่เกินวงเงิน เกินวงเงินหรือไม่ได้ตั้งวงเงินส่งหัวหน้า', async t => {
+  await T('Count', 'นับครบแล้วบันทึกเองถ้าส่วนต่างไม่เกินวงเงิน (ไม่ตั้ง = 100, เท่าวงเงินก็ได้) เกินวงเงินส่งหัวหน้า', async t => {
     const ADM2 = { user_id: 1, wh_id: 1 }, st = await t.R.getSettings(ADM2);
     const run = async (qty, k) => { const s = await t.R.startCount({ location_id: 201 }, SUP, k); const r = await t.R.saveCount({ task_id: s.task_id, line_no: 1, counted_qty: qty }, OP, k + 'S'); return { s, r }; };
-    await t.R.saveSettings({ ...st.values, adjust_limit_qty: 0, adjust_limit_value: 0 }, ADM2, 'L0');
-    let x = await run(t.stock(3).on_hand_qty - 3, 'N1'); is(x.r.status, 'COUNTED', 'ไม่ตั้งวงเงิน: ส่วนต่างให้หัวหน้า'); await t.R.cancelCount(x.s.task_id, SUP, 'N1C');
-    await t.R.saveSettings({ ...st.values, adjust_limit_qty: 5 }, ADM2, 'L5');
-    const was = t.stock(3).on_hand_qty; x = await run(was - 3, 'N2');
-    is([x.r.status, t.stock(3).on_hand_qty, t.db().count_task.filter(q => q.status === 'POSTED').length > 0], ['POSTED', was - 3, true], 'ส่วนต่างไม่เกินวงเงิน: บันทึกเอง ปรับยอดแล้ว');
-    x = await run(t.stock(3).on_hand_qty - 9, 'N3'); is([x.r.status, x.r.auto], ['COUNTED', null], 'เกินวงเงิน: รอหัวหน้า'); await t.R.cancelCount(x.s.task_id, SUP, 'N3C');
+    const lim = (n, k) => t.R.saveSettings({ ...st.values, adjust_limit_qty: n }, ADM2, k);
+    await lim(0, 'L0'); let was = t.stock(3).on_hand_qty, x = await run(was - 3, 'N1');
+    is([x.r.status, t.stock(3).on_hand_qty], ['POSTED', was - 3], 'ไม่ตั้งวงเงิน ใช้ค่าเริ่มต้น 100: ต่าง 3 บันทึกเอง');
+    await lim(2, 'L2'); x = await run(t.stock(3).on_hand_qty - 3, 'N2'); is([x.r.status, x.r.auto], ['COUNTED', null], 'เกินวงเงิน 2: รอหัวหน้า'); await t.R.cancelCount(x.s.task_id, SUP, 'N2C');
+    await lim(3, 'L3'); was = t.stock(3).on_hand_qty; x = await run(was - 3, 'N3'); is([x.r.status, t.stock(3).on_hand_qty], ['POSTED', was - 3], 'เท่าวงเงิน 3: บันทึกเอง');
   });
   await T('Count', 'ของที่พบในช่องว่างถูกเพิ่มเป็น ADJUST และช่องที่มีจองหยิบไม่ได้ระหว่างนับ', async t => {
     const s = await t.R.startCount({ location_id: 103 }, SUP, 'A');
@@ -6845,8 +6845,8 @@ async function settingsScreen() {
     <label class="fld"><span>รับเกิน PO ได้ % (ตั้งรายผู้ขายได้)</span><input name="over_receive_pct" inputmode="decimal" value="${esc(st.values.over_receive_pct)}"></label>
     <label class="fld"><span>รูปแบบรหัสช่อง (ใช้วาดผังแร็คและสร้างแร็ค)</span><select name="loc_pattern">${[['ZRLS', 'โซน-แร็ค-ชั้น-ช่อง  A-01-03-02'], ['RLS', 'แร็ค-ชั้น-ช่อง  A01-03-02'], ['ZRL', 'โซน-แร็ค-ชั้น  A-01-03']].map(([v, l]) => `<option value="${v}" ${st.values.loc_pattern === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <p class="mute small">ปรับยอดหรือบันทึกผลนับเกินวงเงินนี้ ต้องให้ผู้จัดการทำ (0 = ไม่จำกัด)</p>
-    <div class="lpg"><label class="fld"><span>ปรับได้ไม่เกิน (หน่วยฐาน)</span><input name="adjust_limit_qty" inputmode="decimal" value="${esc(st.values.adjust_limit_qty)}"></label><label class="fld"><span>หรือมูลค่าไม่เกิน (บาท)</span><input name="adjust_limit_value" inputmode="decimal" value="${esc(st.values.adjust_limit_value)}"></label></div>
-    <p class="mute small">ส่วนต่างต่อรายการที่ไม่เกินค่านี้ (เท่ากับก็ได้) พนักงานปรับยอดหรือนับสต็อกแล้วบันทึกเองได้ มากกว่านี้ต้องให้หัวหน้าอนุมัติ ตั้งทั้งสองช่องเป็น 0 = ไม่ได้ตั้งวงเงิน การนับที่ต่างจากระบบทุกกรณีรอหัวหน้า</p>
+    <div class="lpg"><label class="fld"><span>ส่วนต่างเกินกี่หน่วยให้หัวหน้าอนุมัติ (ว่าง = ${ADJ_LIMIT_DEFAULT})</span><input name="adjust_limit_qty" inputmode="decimal" placeholder="${ADJ_LIMIT_DEFAULT}" value="${esc(Number(st.values.adjust_limit_qty) > 0 ? st.values.adjust_limit_qty : '')}"></label></div>
+    <p class="mute small">ปรับยอดหรือนับสต็อกแล้วต่างไม่เกินจำนวนนี้ (เท่ากับก็ได้) พนักงานทำเองได้ มากกว่านั้นต้องให้หัวหน้าอนุมัติ</p>
     <label class="tog"><span>ใบขายต้องแพ็คก่อนส่ง<br><span class="mute small">ยิงของลงกล่องครบและปิดทุกกล่องจึงกดส่งออกได้</span></span><input type="checkbox" name="require_pack" ${Number(st.values.require_pack) ? 'checked' : ''}></label>
     <label class="tog"><span>รับ / หยิบ ต้องพิมพ์จำนวนเอง<br><span class="mute small">ช่องจำนวนเริ่มว่าง พนักงานต้องนับแล้วใส่ ไม่ใส่ยอดตามใบให้</span></span><input type="checkbox" name="blind_qty" ${Number(st.values.blind_qty) ? 'checked' : ''}></label>
     <label class="fld"><span>ประตู / ลานรับของ สำหรับนัดรถ (บรรทัดละ 1 ประตู ว่าง = ไม่แยกประตู)</span><textarea name="docks" rows="2" placeholder="เช่น D1&#10;D2&#10;ลานหลัง">${esc(st.values.docks)}</textarea></label>
@@ -6867,7 +6867,7 @@ async function settingsScreen() {
     <label class="fld"><span>เก็บประวัติการใช้งานกี่วัน (0 = เก็บตลอด)</span><input name="audit_keep_days" inputmode="numeric" value="${esc(st.values.audit_keep_days)}"></label>
     <h2>สิทธิ์รายตำแหน่ง</h2><p class="mute small">${esc(roleName('ADMIN'))} ทำได้ทุกอย่างเสมอ</p><div class="cards">${st.perms.map(p => `<div class="card"><b>${esc(p.l)}</b><div class="grid" style="margin-top:8px;gap:0 16px">${roles.map(r => `<label class="tog"><span style="line-height:1.25">${{ OPERATOR: 'พนักงาน', SUPERVISOR: 'คุมสต็อก', MANAGER: 'ผู้จัดการ', VIEWER: 'ผู้ดู' }[r]}<br><span class="mute small">${{ OPERATOR: 'Operator', SUPERVISOR: 'Controller', MANAGER: 'Manager', VIEWER: 'Viewer' }[r]}</span></span><input type="checkbox" data-perm="${p.k}" data-role="${r}" ${p.roles.includes(r) ? 'checked' : ''}></label>`).join('')}</div></div>`).join('')}</div>` : `<div class="notice">${ic('lock')}ค่าทั้งระบบและสิทธิ์รายตำแหน่ง แก้ได้เฉพาะผู้ดูแลที่ดูแลทุกคลัง</div>`}
     ${act(btn('save', 'check', 'บันทึก'))}</div>`;
-  S.act = { gen() { mainEl.querySelector('[name=api_token]').value = newKey('K').slice(2); }, async save() { const v = n => mainEl.querySelector(`[name=${n}]`), d = { over_receive_pct: v('over_receive_pct').value, loc_pattern: v('loc_pattern').value, adjust_limit_qty: v('adjust_limit_qty').value.trim(), adjust_limit_value: v('adjust_limit_value').value.trim(), reasons: v('reasons').value, require_pack: v('require_pack').checked, blind_qty: v('blind_qty').checked, docks: v('docks').value, epc_rules: v('epc_rules').value, ...Object.fromEntries(ZPL_KEYS.map(k => [k, v(k).value])) };
+  S.act = { gen() { mainEl.querySelector('[name=api_token]').value = newKey('K').slice(2); }, async save() { const v = n => mainEl.querySelector(`[name=${n}]`), d = { over_receive_pct: v('over_receive_pct').value, loc_pattern: v('loc_pattern').value, adjust_limit_qty: v('adjust_limit_qty').value.trim(), reasons: v('reasons').value, require_pack: v('require_pack').checked, blind_qty: v('blind_qty').checked, docks: v('docks').value, epc_rules: v('epc_rules').value, ...Object.fromEntries(ZPL_KEYS.map(k => [k, v(k).value])) };
     if (st.global) { d.perms = {}; st.perms.forEach(p => { d.perms[p.k] = roles.filter(r => mainEl.querySelector(`[data-perm="${p.k}"][data-role="${r}"]`).checked); }); d.feat_abc = v('feat_abc').checked; d.feat_transit = v('feat_transit').checked; d.api_token = v('api_token').value.trim(); d.webhook_url = v('webhook_url').value.trim(); d.require_login = v('require_login').checked; d.idle_min = v('idle_min').value.trim(); d.audit_keep_days = v('audit_keep_days').value.trim(); }
     await Repo.saveSettings(d, App.ctx, newKey('SET')); Feedback.ok('บันทึกแล้ว'); await App.enter('#/master'); } };
   return S;
