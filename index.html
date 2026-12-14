@@ -479,7 +479,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.141';
+const APP_VER = '2026.12.10.142';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3834,12 +3834,12 @@ const App = {
     if (this.ready && this.logged && (!ROUTES[sec] || (DENY[this.user.role] || []).includes(sec) || (this.user.owner_id && !['report', 'me', 'help'].includes(sec)) || (sec === 'report' && !this.can('report')) || (sec === 'settings' && !this.can('users')) || (sec === 'problems' && !this.can('master')) || (sec === 'audit' && !this.can('audit')) || (sec === 'selftest' && !PROG.on))) { location.replace(this.home()); return; }
     const make = !this.ready ? setupScreen : !this.logged ? loginScreen : ROUTES[sec], n = ++this.seq;
     /* สต็อก: แตะการ์ดแล้วเปิดรายละเอียด ต้องคงตำแหน่งลิสต์เดิมไว้ ไม่เลื่อนกลับบนสุด */
-    const keepY = sec === 'stock' && this.lastSec === 'stock' ? mainEl.scrollTop : null;
+    const keepY = sec === 'stock' && this.lastSec === 'stock' ? mainEl.scrollTop : null, keepL = sec === 'stock' && this.lastSec === 'stock' ? (mainEl.querySelector('.split > .list') || { scrollTop: null }).scrollTop : null;
     Rfid.halt(); Bars.show();
     this.hash = location.hash; this.routing = true; this.spare = 0; if (sec !== 'stock') lastQuery = ''; Sheet.close(); Hold.stop();
     document.body.dataset.sec = ['selftest', 'labels', 'print', 'settings', 'grlist', 'problems', 'audit'].includes(sec) ? 'master' : sec === 'dock' || (sec === 'files' && p[0] === 'PO') ? 'receive' : sec === 'files' && p[0] === 'ISSUE' ? 'issue' : sec === 'count' || sec === 'adjreq' || sec === 'files' || (sec === 'rfid' && (p[1] === 'count' || p[1] === 'stock' || !p[1])) ? 'stock' : sec === 'rfid' && JOB_HOME[p[1]] ? p[1] : ROUTES[sec] ? sec : 'receive';
     this.navKey = navOf(sec, p); this.mark();
-    try { const s = await make(p); if (n !== this.seq) return; this.screen = s; s.stack = s.stack || ['main']; this.render(keepY === null); if (keepY !== null) mainEl.scrollTop = keepY; this.lastSec = sec; }
+    try { const s = await make(p); if (n !== this.seq) return; this.screen = s; s.stack = s.stack || ['main']; this.render(keepY === null); if (keepY !== null) mainEl.scrollTop = keepY; const L = keepL !== null && mainEl.querySelector('.split > .list'); if (L) L.scrollTop = keepL; this.lastSec = sec; }
     catch (e) { if (n !== this.seq) return; Feedback.bad(e.message); if (!(e instanceof RepoError)) console.error(e); if (p.length) location.replace('#/' + sec); }
     finally { if (n === this.seq) { this.routing = false; if (window.AndroidRfid && AndroidRfid.setTriggerMode) AndroidRfid.setTriggerMode(sec === 'rfid'); } }
   },
