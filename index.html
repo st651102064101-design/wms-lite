@@ -477,7 +477,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.120';
+const APP_VER = '2026.12.10.121';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4704,7 +4704,110 @@ const LESSONS = [
     { say: 'แตะ <b>กลับหน้างาน</b>', at: () => mq('[data-act=home]'), do: 'click', ok: () => location.hash === '#/work' },
     { say: 'เรียบร้อย งานนับนี้รอหัวหน้าอนุมัติ คุณไม่ต้องทำอะไรต่อ', do: 'ok', end: true },
   ] },
+  { id: 'approve', icon: 'mark', title: 'อนุมัติปรับยอด (หัวหน้า)', sub: 'ตรวจคำขอปรับยอดจากพนักงานแล้วอนุมัติ', login: false, who: 16, hash: '#/todo',
+    setup: async R => { const SUP = { user_id: 15, wh_id: 1 }, ADM = { user_id: 1, wh_id: 1 }, st = await R.getSettings(ADM); await R.saveSettings({ ...st.values, adjust_limit_qty: 100 }, ADM, 'TRAIN-SET'); const vs = Object.fromEntries((await R.stockView('p', 1002, SUP)).rows.map(x => [x.stock_id, x.version])); await R.requestAdjust({ stock_id: 2, counted_qty: 10, reason_code: 'LOST', versions: vs }, SUP, 'TRAIN-ADJ'); },
+    steps: [
+    { say: 'บทนี้สำหรับ<b>หัวหน้า</b> พนักงานนับของแล้วยอดต่างจากระบบมาก ต้องขออนุมัติปรับยอด <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
+    { say: 'หน้า <b>รออนุมัติ</b> รวมเรื่องที่รอหัวหน้า ใบสีแดงคือเลยกำหนด การ์ดนี้คือ<b>คำขอปรับยอด</b>', at: 'a[href="#/adjreq/1"]', do: 'ok' },
+    { say: 'เปิดคำขอปรับยอด', at: 'a[href="#/adjreq/1"]', do: 'click', ok: () => location.hash === '#/adjreq/1' },
+    { say: 'ตรวจรายละเอียด: ยอดตอนขอ <b>150 → นับได้ 10</b> ส่วนต่าง −140 เหตุผล สูญหาย ขอโดยสุดา <b>คนขอไม่มีสิทธิ์อนุมัติเอง</b> ต้องเป็นหัวหน้าอีกคน', do: 'ok' },
+    { say: 'ถ้าเห็นว่าสมเหตุสมผล แตะ <b>อนุมัติ</b>', at: () => mq('[data-act=yes]'), do: 'click', ok: () => sheetEl.classList.contains('show') },
+    { say: 'ระบบถามย้ำ เพราะอนุมัติแล้ว<b>ปรับยอดทันที</b> แตะ <b>อนุมัติ</b>', at: () => sheetEl.querySelector('[data-act=yes]'), do: 'click', ok: () => location.hash === '#/todo' },
+    { say: 'อนุมัติแล้ว ยอดสต็อกถูกปรับและมีประวัติว่าใครขอ ใครอนุมัติ', do: 'ok', end: true },
+  ] },
+  { id: 'report', icon: 'chart', title: 'ดูรายงาน', sub: 'เปิดรายงานสรุปและรายงานสต็อก', login: false, who: 16, hash: '#/todo', steps: [
+    { say: 'บทนี้พาดู<b>รายงาน</b> ที่หัวหน้าใช้ติดตามสต็อกและงานค้าง <b>ใช้ข้อมูลตัวอย่าง</b>', do: 'ok' },
+    { say: 'แตะเมนู <b>รายงาน</b>', at: () => { const a = tq('#nav a[href="#/report"]'); return a && a.getBoundingClientRect().width ? a : tq('#btnMenu'); }, do: 'click', ok: () => location.hash === '#/report' },
+    { say: 'ตัวเลขด้านบนคือสรุปที่ต้องดูก่อน เช่น <b>PO ค้าง</b> กดที่ตัวเลขเพื่อดูรายการได้', at: () => mq('a[href="#/report/po"]'), do: 'ok' },
+    { say: 'แตะ <b>สต็อกคงเหลือ</b> เพื่อดูของทั้งหมดในคลัง', at: () => mq('a[href="#/report/stock"]'), do: 'click', ok: () => location.hash === '#/report/stock' },
+    { say: 'ตารางนี้คือสต็อกทุกช่อง ทุกรายงานเปิดแบบนี้ กลับไปเลือกรายงานอื่นได้จากรายการรายงาน', at: () => mq('h1'), do: 'ok' },
+    { say: 'ดูรายงานเรียบร้อย', do: 'ok', end: true },
+  ] },
 ];
+const LESSON_EN = {
+  start: { title: 'Getting started', sub: 'Pick your name, enter the PIN, see My work', say: [
+    'This lesson takes you through signing in and the work page. <b>The data is sample data</b>, nothing here affects real data. Just follow the hand.',
+    'Tap <b>your name</b> in the list (this example uses “Somchai Jaidee”)',
+    'The sample PIN is <b>1234</b>. Tap <b>1</b> (digit 1 of 4)', 'Tap <b>2</b> (digit 2 of 4)', 'Tap <b>3</b> (digit 3 of 4)', 'Tap <b>4</b> (digit 4 of 4)',
+    'You are in. This is <b>My work</b>: everything waiting for you is here.',
+    'Work is sorted by urgency. <b>A red stripe on the left = overdue</b>, do it first.',
+    'This box lets you <b>scan anything</b>: a document number, PO, location label or product. The system opens the right page. If scanning fails, tap “Type”.',
+    'First lesson done. Next: <b>Receiving</b>.'] },
+  receive: { title: 'Receiving', sub: 'Receive goods against a PO and confirm', say: [
+    'This lesson receives parcel boxes against a supplier PO. <b>Sample data</b>, real stock is not affected.',
+    'Open <b>Receive PO-2026-0004</b>',
+    'These are the PO lines. <b>0/120</b> = received / ordered. Today we receive <b>Parcel box No. 3</b>.',
+    '<b>Scan the barcode</b> on the product (no scanner? tap “Scan a sample for me”)',
+    'The goods came in <b>cartons</b>. Tap <b>CTN</b> to count in cartons.',
+    'One carton arrived. Tap <b>+</b> once (the system knows 1 carton = 24 pieces)',
+    'Tap <b>Next</b>',
+    'The system suggests a place: <b>receiving area RCV-01</b> (to put it elsewhere, scan a location label). Tap <b>Add</b>.',
+    'The count is now <b>24/120</b>. Scan more items if needed; when done, tap <b>Finish receiving</b>.',
+    'Check the summary, then tap <b>Confirm receipt</b> (cannot be edited after confirming)',
+    'Receipt done. Stock increased immediately; the goods are in the <b>receiving area</b>, waiting to be put away.'] },
+  pick: { title: 'Picking', sub: 'Pick goods for an order by scanning location and product', say: [
+    'This lesson picks labels for withdrawal <b>WD-2026-0008</b>. Stock is already reserved. <b>Sample data</b>, real stock is not affected.',
+    'Open <b>Pick WD-2026-0008</b>',
+    'This order needs <b>2 rolls of labels</b>. Tap <b>Pick</b>.',
+    'The system shows the location <b>A-01-02-01</b>. Walk there and <b>scan the location label</b> to confirm you are in the right place.',
+    'Scan the <b>product</b> barcode to confirm it is the right item.',
+    'Pick 2 rolls: tap <b>+</b> (1st time)', 'Tap <b>+</b> (2nd time)',
+    'Quantity is 2 rolls. Tap <b>Confirm</b>.',
+    'Picked. The order is now <b>ready to ship</b>. Next: pack and ship.'] },
+  ship: { title: 'Pack and ship', sub: 'Scan goods into a box, close it, ship it', say: [
+    'This continues from picking: order <b>WD-2026-0008</b> is fully picked, now <b>pack it into a box</b> and <b>ship</b>. <b>Sample data</b>.',
+    'Open <b>WD-2026-0008</b> (picked)',
+    'Tap <b>More</b> to open the pack menu',
+    'Tap <b>Pack</b>. The system opens the first box for you.',
+    'Scan the <b>product</b> into the box. <b>One scan = 1 piece</b>. We need 2 rolls: scan #1.',
+    'Scan again (#2) to make 2 rolls',
+    'All in. Tap <b>Close box</b>.',
+    'You may weigh the box (optional), then tap <b>Close box</b>.',
+    'Packing complete. Tap <b>Go to ship</b>.',
+    'Tap <b>Ship</b>',
+    'Carrier, tracking and vehicle are optional. Check the summary, then tap <b>Ship</b>. <b>Cannot be edited after confirming.</b>',
+    'Shipped. Stock was deducted immediately and the order is complete.'] },
+  move: { title: 'Move goods', sub: 'Move stock from one location to another', say: [
+    'This lesson moves 10 rolls of labels from <b>A-01-02-01</b> to <b>A-01-03-01</b>. <b>Sample data</b>.',
+    '<b>Scan the location label</b> where the goods are. The system shows stock at that location.',
+    'Tap the <b>Label</b> row to choose what to move',
+    'Tap <b>Move</b>',
+    'Type the quantity to move: <b>10</b>',
+    'Tap <b>Next</b>',
+    '<b>Scan the destination location</b> label <b>A-01-03-01</b>',
+    'Check the summary (A-01-02-01 to A-01-03-01, 10 rolls), then tap <b>Confirm move</b>.',
+    'Moved. The new location shows the stock immediately and every move is logged.'] },
+  count: { title: 'Stock count', sub: 'Count real stock in a location and send it for review', say: [
+    'A supervisor asked you to count location <b>OPEN-01</b>. This lesson counts the labels there. <b>Sample data</b>.',
+    'Open <b>Count location OPEN-01</b>',
+    'These are the lines to count, currently <b>not counted</b>. The location is locked: nothing can be received or moved there while counting.',
+    '<b>Scan the product</b> in the location (in real work, count the goods on the shelf first)',
+    'Type the quantity you <b>actually counted</b>: <b>40</b> rolls (count the real goods, do not look at the system number)',
+    'Tap <b>Save quantity</b>',
+    'Counting complete and <b>sent to the supervisor</b>. If your number differs from the system, the supervisor approves the adjustment.',
+    'Tap <b>Back to work</b>',
+    'Done. This count now waits for the supervisor; nothing more for you to do.'] },
+  approve: { title: 'Approve adjustments (supervisor)', sub: 'Review an adjustment request and approve it', say: [
+    'This lesson is for <b>supervisors</b>. A worker counted and the number differs a lot from the system, so an adjustment needs approval. <b>Sample data</b>.',
+    'The <b>For approval</b> page lists what waits for a supervisor. Red = overdue. This card is an <b>adjustment request</b>.',
+    'Open the adjustment request',
+    'Check the details: <b>150 → counted 10</b>, difference −140, reason Lost, requested by Suda. <b>The requester cannot approve their own request</b>; another supervisor must.',
+    'If it makes sense, tap <b>Approve</b>',
+    'The system asks again because approval <b>adjusts stock immediately</b>. Tap <b>Approve</b>.',
+    'Approved. Stock was adjusted and the log shows who requested and who approved.'] },
+  report: { title: 'Reports', sub: 'Open the summary and stock reports', say: [
+    'This lesson shows the <b>reports</b> supervisors use to follow stock and open work. <b>Sample data</b>.',
+    'Tap the <b>Reports</b> menu',
+    'The numbers on top are the summary to check first, like <b>open POs</b>. Tap a number to see the list.',
+    'Tap <b>Stock on hand</b> to see everything in the warehouse',
+    'This table is the stock at every location. All reports open like this; go back to pick another report from the list.',
+    'Reports done.'] },
+};
+const TT = { th: { bar: 'โหมดฝึก · ข้อมูลตัวอย่าง ไม่กระทบข้อมูลจริง', redo: 'เริ่มบทใหม่', quit: 'ออก', next: 'ถัดไป ›', scan: 'ยิงตัวอย่างให้', auto: 'ทำให้ดู', lesson: 'บทถัดไป: ', back: 'กลับหน้าวิธีใช้', step: 'ขั้น', of: '/', done: 'จบบท', miss: 'หาจุดนี้ไม่เจอ ลองกด “ทำให้ดู” หรือ “เริ่มบทใหม่” ที่แถบด้านบน', stuck: 'ติดอยู่ใช่ไหม? กด “ทำให้ดู” หรือ “เริ่มบทใหม่” ที่แถบด้านบน' },
+  en: { bar: 'Practice mode · sample data, real data is not affected', redo: 'Restart lesson', quit: 'Exit', next: 'Next ›', scan: 'Scan a sample for me', auto: 'Show me', lesson: 'Next lesson: ', back: 'Back to guide', step: 'Step', of: '/', done: 'Lesson complete', miss: 'Cannot find this spot. Try “Show me” or “Restart lesson” in the top bar.', stuck: 'Stuck? Tap “Show me” or “Restart lesson” in the top bar.' } };
+const tt = k => (TT[I18N.lang] || TT.th)[k];
+const lessonTitle = l => (I18N.lang === 'en' && LESSON_EN[l.id] ? LESSON_EN[l.id].title : l.title), lessonSub = l => (I18N.lang === 'en' && LESSON_EN[l.id] ? LESSON_EN[l.id].sub : l.sub);
+const stepSay = (L, i) => (I18N.lang === 'en' && LESSON_EN[L.id] && LESSON_EN[L.id].say[i]) || L.steps[i].say;
 const Tour = {
   L: null, i: 0, root: null, raf: 0, fr: 0, hit: false, scanned: '', t0: 0, saved: null, cur: null,
   get on() { return !!this.L; },
@@ -4715,7 +4818,7 @@ const Tour = {
     const L = LESSONS.find(x => x.id === id); if (!L) return;
     if (!this.saved) this.saved = { repo: Repo, hash: location.hash };
     Repo = createRepo(memStore(seed()));
-    if (!L.login) await Repo.login(TRAIN_USER, '1234', 1);
+    if (!L.login) await Repo.login(L.who || TRAIN_USER, '1234', 1);
     if (L.setup) await L.setup(Repo);
     this.L = L; this.i = 0; this.mount(); document.body.classList.add('tour-on');
     await App.enter(L.hash); this.show(0); this.loop();
@@ -4752,14 +4855,15 @@ const Tour = {
   next() { if (this.i + 1 < this.L.steps.length) this.show(this.i + 1); },
   build() {
     const s = this.step, L = this.L, last = s.end, nxt = LESSONS[LESSONS.findIndex(x => x.id === L.id) + 1];
-    this.root.querySelector('.tbar .grow').textContent = `โหมดฝึก · ข้อมูลตัวอย่าง ไม่กระทบข้อมูลจริง · ${L.title}`;
+    this.root.querySelector('.tbar .grow').textContent = `${tt('bar')} · ${lessonTitle(L)}`;
+    this.root.querySelector('[data-t=redo]').textContent = tt('redo'); this.root.querySelector('[data-t=quit]').textContent = tt('quit');
     const btn = (k, t, go) => `<button data-t="${k}"${go ? ' class="go"' : ''}>${t}</button>`;
     let ks = '';
-    if (last) ks = (nxt ? btn('lesson', 'บทถัดไป: ' + nxt.title + ' ›', 1) : '') + btn('quit', 'กลับหน้าวิธีใช้', !nxt);
-    else if (s.do === 'ok') ks = btn('next', 'ถัดไป ›', 1);
-    else if (s.do === 'scan') ks = btn('auto', 'ยิงตัวอย่างให้', 1);
-    else ks = btn('auto', 'ทำให้ดู');
-    this.root.querySelector('.tb').innerHTML = `<div class="tn">${last ? 'จบบท' : `ขั้น ${this.i + 1} / ${L.steps.length}`}</div><p class="tx">${s.say}</p><div class="tw" hidden>หาจุดนี้ไม่เจอ ลองกด “ทำให้ดู” หรือ “เริ่มบทใหม่” ที่แถบด้านบน</div><div class="tk">${ks}</div>`;
+    if (last) ks = (nxt ? btn('lesson', tt('lesson') + lessonTitle(nxt) + ' ›', 1) : '') + btn('quit', tt('back'), !nxt);
+    else if (s.do === 'ok') ks = btn('next', tt('next'), 1);
+    else if (s.do === 'scan') ks = btn('auto', tt('scan'), 1);
+    else ks = btn('auto', tt('auto'));
+    this.root.querySelector('.tb').innerHTML = `<div class="tn">${last ? tt('done') : `${tt('step')} ${this.i + 1} ${tt('of')} ${L.steps.length}`}</div><p class="tx">${stepSay(L, this.i)}</p><div class="tw" hidden></div><div class="tk">${ks}</div>`;
     if (last) this.mark(L.id);
   },
   /** วางชั้นหรี่จอรอบจุดที่ชี้ (เว้นช่องไว้ให้กดได้) มือชี้ กรอบ และฟองคำอธิบาย */
@@ -4771,12 +4875,12 @@ const Tour = {
     if (!el) {
       box(ds[0], 0, 0, W, H); [1, 2, 3].forEach(i => box(ds[i], 0, 0, 0, 0)); box(sh, 0, 0, 0, 0); ring.style.display = 'none'; hand.style.display = 'none';
       tb.style.left = Math.max(12, (W - Math.min(380, W - 24)) / 2) + 'px'; tb.style.width = Math.min(380, W - 24) + 'px'; tb.style.top = Math.max(50, (H - tb.offsetHeight) / 2) + 'px'; tb.style.bottom = 'auto';
-      const tw = r.querySelector('.tw'); tw.hidden = !(s.at && performance.now() - this.t0 > 2500); tw.textContent = 'หาจุดนี้ไม่เจอ ลองกด “ทำให้ดู” หรือ “เริ่มบทใหม่” ที่แถบด้านบน';
+      const tw = r.querySelector('.tw'); tw.hidden = !(s.at && performance.now() - this.t0 > 2500); tw.textContent = tt('miss');
     } else {
       const rc = el.getBoundingClientRect(), p = 6, x = Math.max(0, rc.left - p), y = Math.max(0, rc.top - p), w = Math.min(W, rc.right + p) - x, h = Math.min(H, rc.bottom + p) - y;
       box(ds[0], 0, 0, W, y); box(ds[1], 0, y + h, W, H - y - h); box(ds[2], 0, y, x, h); box(ds[3], x + w, y, W - x - w, h);
       box(sh, x, y, w, h); sh.style.display = s.do === 'ok' ? 'block' : 'none';
-      ring.style.display = 'block'; box(ring, x, y, w, h); const tw = r.querySelector('.tw'); tw.hidden = s.do === 'ok' || performance.now() - this.t0 < 25000; tw.textContent = 'ติดอยู่ใช่ไหม? กด “ทำให้ดู” หรือ “เริ่มบทใหม่” ที่แถบด้านบน';
+      ring.style.display = 'block'; box(ring, x, y, w, h); const tw = r.querySelector('.tw'); tw.hidden = s.do === 'ok' || performance.now() - this.t0 < 25000; tw.textContent = tt('stuck');
       const tip = s.do === 'ok' ? null : [x + w / 2, y + h / 2];
       if (tip) { hand.style.display = 'block'; hand.style.transform = `translate(${tip[0] - 24}px,${tip[1] - 3}px)`; } else hand.style.display = 'none';
       const bw = Math.min(380, W - 24), bh = tb.offsetHeight; tb.style.width = bw + 'px'; tb.style.left = Math.min(Math.max(12, x + w / 2 - bw / 2), W - bw - 12) + 'px';
@@ -4813,7 +4917,7 @@ function helpScreen() {
     [App.can('master'), 'gear', 'ข้อมูลหลักและตั้งค่า', ['เมนู "ข้อมูลหลัก": คลัง ช่องเก็บ สินค้า ผู้จำหน่าย ลูกค้า ผู้ใช้ กดหมวดแล้วกดปุ่ม + เพื่อเพิ่ม', '"จุดสั่งซื้อรายคลัง": ตั้งจำนวนที่ต้องสั่งของแต่ละคลัง ใช้แทนค่าในข้อมูลสินค้า (ตั้ง 0 = ไม่เตือน)', '"งานอื่น": พิมพ์ป้าย ตั้งค่าระบบ สำรองข้อมูล'], 'master', 'หน้าข้อมูลหลัก'],
     [true, 'alert', 'เมื่อมีปัญหา', ['เสียงต่ำ + แถบแดง = ยิงผิดหรือทำไม่ได้ อ่านข้อความบนแถบ', 'ต่อเซิร์ฟเวอร์ไม่ได้: ไม่ต้องปิดแอป ระบบลองใหม่เอง หรือกด "ลองอีกครั้ง" ของที่กรอกไว้ยังอยู่ และไม่บันทึกซ้ำ', 'ไม่ได้ใช้นาน ระบบออกจากระบบเอง เข้าใหม่ด้วย PIN', 'ยังไม่หายหรือผิดปกติ: กดปุ่มชื่อผู้ใช้มุมขวาบน → "แจ้งปัญหา" เล่าสั้น ๆ ระบบแนบข้อมูลเครื่องให้เอง ถ้างานหยุดอยู่ให้โทรหาหัวหน้าด้วย'], 'problem', 'แถบแดงเมื่อยิงรหัสที่ไม่รู้จัก']
   ];
-  const lessonCards = () => { const dn = Tour.done(); return `<h2>ฝึกทำจริง</h2><p class="mute small">ระบบชี้ให้กดทีละขั้นบนข้อมูลตัวอย่าง ไม่กระทบข้อมูลจริง</p><div class="cards">${LESSONS.map(l => `<button class="card" data-act="tour" data-id="${l.id}"><div class="row"><span class="wk">${ic(l.icon)}</span><div class="grow"><b>${l.title}</b><div class="mute small">${l.sub}</div></div>${dn.includes(l.id) ? '<span class="pill ok">เรียนแล้ว</span>' : ic('next')}</div></button>`).join('')}</div><h2>อ่านเพิ่มเติม</h2>`; };
+  const lessonCards = () => { const dn = Tour.done(); return `<h2>ฝึกทำจริง</h2><p class="mute small">ระบบชี้ให้กดทีละขั้นบนข้อมูลตัวอย่าง ไม่กระทบข้อมูลจริง</p><div class="cards">${LESSONS.map(l => `<button class="card" data-act="tour" data-id="${l.id}"><div class="row"><span class="wk">${ic(l.icon)}</span><div class="grow"><b>${esc(lessonTitle(l))}</b><div class="mute small">${esc(lessonSub(l))}</div></div>${dn.includes(l.id) ? '<span class="pill ok">เรียนแล้ว</span>' : ic('next')}</div></button>`).join('')}</div><h2>อ่านเพิ่มเติม</h2>`; };
   S.html = () => `<div class="pane">${top_('วิธีใช้', 'ฝึกทำจริง หรืออ่านสั้น ๆ ก่อนเริ่มงาน')}${lessonCards()}<div class="cards">${H.filter(h => h[0]).map(([, i, t, ls, im, alt], n) => `<details class="card" data-t="${im}" ${(im in S.open ? S.open[im] : n === 0) ? 'open' : ''}><summary class="row"><span class="wk">${ic(i)}</span><b class="grow">${t}</b></summary>${HELP_STEPS[im] ? helpStepper(im, S.st[im]) : (im && HELP_IMG[im] ? `<img class="howimg" src="${HELP_IMG[im]}" alt="${esc(alt)}" width="240" loading="lazy">` : '')}<ol class="howto">${ls.map(l => `<li>${esc(l)}</li>`).join('')}</ol></details>`).join('')}</div></div>`;
   S.after = () => mainEl.querySelectorAll('details[data-t]').forEach(d => d.addEventListener('toggle', () => { S.open[d.dataset.t] = d.open; }));
   S.act = { hs(d) { S.st[d.k] = +d.i; App.render(false); }, tour(d) { return Tour.begin(d.id); } };
@@ -5667,6 +5771,7 @@ async function runSelfTest() {
         if (x.do === 'scan' && !x.code) throw new Error(w + ': ไม่มีรหัสให้ยิง');
       });
     }
+    for (const l of LESSONS) is([l.id, (LESSON_EN[l.id] || { say: [] }).say.length], [l.id, l.steps.length], 'คำแปลอังกฤษของบทเรียนไม่ครบทุกขั้น');
     const R = createRepo(memStore(seed())); await R.login(TRAIN_USER, '1234', 1);
     const w = await R.work({ user_id: TRAIN_USER, wh_id: 1 });
     is([w.mine.some(x => x.href === '#/receive/4'), w.mine.some(x => x.href === '#/issue/8')], [true, true], 'บทเรียนอ้างใบที่ไม่มีในข้อมูลฝึก');
