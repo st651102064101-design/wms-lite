@@ -164,7 +164,11 @@ function fileRoute(req, res, key) {
     return serial(async () => {
       enterDevice(dev); const s = await loggedIn(), a = (JSON.parse(text).attachment || []).find(x => x.file_key === key);
       if (!a || !fileOf(key)) throw err('NOT_FOUND', 'ไม่พบไฟล์');
-      if (a.ref_type !== 'PRODUCT' && !(s.my_whs || []).some(w => w.wh_id === a.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้');
+      if (a.ref_type === 'PRODUCT') {
+        // รูปสินค้าใช้ร่วมกันทุกคลัง แต่ผู้ใช้ของเจ้าของสินค้า (3PL) ดูได้เฉพาะสินค้าของเจ้าของตัวเอง
+        const pr = (JSON.parse(text).product || []).find(x => x.product_id === a.ref_id);
+        if (!pr || (s.user && s.user.owner_id && pr.owner_id !== s.user.owner_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ดูรูปของสินค้านี้');
+      } else if (!(s.my_whs || []).some(w => w.wh_id === a.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้');
       return a;
     }).then(a => { res.writeHead(200, { 'content-type': a.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }); fs.createReadStream(filePath(key)).pipe(res); }, e => { if (!e.code) console.error(e); fail(e); });
   }

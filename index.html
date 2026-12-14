@@ -450,7 +450,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.96';
+const APP_VER = '2026.12.10.97';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4785,7 +4785,7 @@ const Files = API ? {
     if (!r.ok) throw apiError(await r.json().catch(() => ({})), r.status);
   },
   async del(k) { if (this.urls[k]) URL.revokeObjectURL(this.urls[k]); delete this.urls[k]; },
-  async url(k) { if (!(k in this.urls)) { const r = await fetch(`${API}/file/${encodeURIComponent(k)}`, { headers: { 'x-device': apiDev } }).catch(() => null); this.urls[k] = r && r.ok ? URL.createObjectURL(await r.blob()) : ''; } return this.urls[k]; },
+  async url(k) { if (this.urls[k]) return this.urls[k]; const r = await fetch(`${API}/file/${encodeURIComponent(k)}`, { headers: { 'x-device': apiDev } }).catch(() => null); if (!r || !r.ok) return ''; this.urls[k] = URL.createObjectURL(await r.blob()); return this.urls[k]; },
   async prune() { return 0; },
   fill: fillFiles
 } : {
