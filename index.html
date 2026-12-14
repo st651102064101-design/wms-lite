@@ -249,6 +249,27 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 }
 @media (min-width:1280px){.split{grid-template-columns:420px minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+/* ===== โหมดฝึก / คู่มือจับมือสอน ===== */
+#tour{position:fixed;inset:0;z-index:9000;pointer-events:none;font-family:inherit}
+#tour .td{position:fixed;background:rgba(15,23,42,.68);pointer-events:auto}
+#tour .ts{position:fixed;pointer-events:auto}
+#tour .tr{position:fixed;border:3px solid #F59E0B;border-radius:12px;box-shadow:0 0 0 4px rgba(245,158,11,.35);pointer-events:none;animation:tpulse 1.4s infinite}
+@keyframes tpulse{50%{box-shadow:0 0 0 12px rgba(245,158,11,.1)}}
+#tour .th{position:fixed;left:0;top:0;width:54px;height:54px;pointer-events:none;transition:transform .75s cubic-bezier(.3,.7,.2,1);filter:drop-shadow(0 3px 4px rgba(0,0,0,.5));z-index:2}
+#tour .th svg{width:100%;height:100%;transform-origin:44% 6%;animation:ttap 1.6s infinite}
+@keyframes ttap{0%,50%,100%{transform:scale(1)}62%{transform:scale(.78)}}
+#tour .tb{position:fixed;background:#fff;color:#111820;border-radius:16px;padding:14px 16px 12px;box-shadow:0 10px 32px rgba(0,0,0,.4);pointer-events:auto;font-size:17px;line-height:1.5;z-index:3}
+#tour .tb .tn{font-size:13px;color:#4A5663;margin-bottom:4px;font-weight:600}
+#tour .tb .tx{margin:0 0 10px}
+#tour .tb .tw{margin:8px 0 10px;padding:8px 10px;background:#FFEBC8;color:#7A4300;border-radius:10px;font-size:15px}
+#tour .tb .tk{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+#tour .tb button{min-height:44px;padding:0 16px;border-radius:12px;border:2px solid #B45309;background:#fff;color:#B45309;font:inherit;font-weight:700;cursor:pointer}
+#tour .tb button.go{background:#B45309;color:#fff}
+#tour .tbar{position:fixed;left:0;right:0;top:0;height:34px;display:flex;align-items:center;gap:10px;padding:0 12px;background:#B45309;color:#fff;font-size:14px;font-weight:600;pointer-events:auto;z-index:4}
+#tour .tbar .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tour .tbar button{height:26px;padding:0 10px;border-radius:8px;border:1px solid rgba(255,255,255,.7);background:transparent;color:#fff;font:inherit;font-size:13px;cursor:pointer}
+body.tour-on #nav, body.tour-on header{margin-top:0}
 </style>
 </head>
 <body data-sec="receive">
@@ -456,7 +477,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.118';
+const APP_VER = '2026.12.10.119';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -789,7 +810,7 @@ const DB = {
     const s = JSON.stringify(db);
     if (!this.persistent) { this.mem = s; return; }
     try { localStorage.setItem(this.KEY, s); }
-    catch (e) { fail('STORAGE', 'พื้นที่เก็บข้อมูลในเครื่องเต็ม บันทึกไม่ได้ ให้ผู้ดูแลส่งออก JSON เก็บไว้ แล้วล้างข้อมูลเก่า'); }
+    catch (e) { fail('STORAGE', 'พื้นที่เก็บข้อมูลในเครื่องเต็ม บันทึกไม่ได้ ให้ผู้ดูแลสำรองข้อมูลแล้วล้างข้อมูลเก่า'); }
     this.size = s.length; this.check();
   },
   /** เตือนครั้งเดียวต่อรอบเมื่อใช้พื้นที่ถึง 80% และอีกครั้งที่ 95% */
@@ -3275,7 +3296,7 @@ function remoteRepo(base) {
   };
   return new Proxy({}, { get: (_, m) => typeof m !== 'string' || m === 'then' ? undefined : (...a) => { const p = call(m, a); if (!apiDev && !first) first = p; return p; } });
 }
-const Repo = API ? remoteRepo(API) : createRepo(DB);
+let Repo = API ? remoteRepo(API) : createRepo(DB);   // let: โหมดฝึก (Tour) สลับไปใช้ข้อมูลจำลองในหน่วยความจำชั่วคราว
 
 /* =====================================================================
    7) ICONS: SVG ทั้งหมด stroke 2px ตาราง 24x24
@@ -3766,7 +3787,7 @@ const App = {
   mark() { document.querySelectorAll('#nav a').forEach(a => a.dataset.k === this.navKey ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); },
   async start() {
     $('#btnSet').innerHTML = ic('gear'); $('#btnMenu').innerHTML = ic('menu'); $('#nav').addEventListener('click', () => Menu.set(false));
-    this.nav(); Rfid.boot(); Scanner.useSdk(); Idle.start(); Alerts.start();
+    PROG.init(); this.nav(); Rfid.boot(); Scanner.useSdk(); Idle.start(); Alerts.start();
     if (!API) {
       DB.onWarn = u => Feedback.bad(`พื้นที่เก็บข้อมูลในเครื่อง${usageTxt(u)} เต็มแล้วจะบันทึกไม่ได้ ดูที่หน้าฉัน`);
       DB.load(); if (DB.fresh) { DB.fresh = false; try { DB.save(await demoDb()); } catch (e) { console.error(e); } }   // เปิดครั้งแรก: ข้อมูลตัวอย่างครบทุกรายงาน
@@ -3783,7 +3804,7 @@ const App = {
   async route() {
     const h = location.hash || this.home(), [sec, ...p] = h.slice(2).split('/');
     if (sec === 'rfid' && (!Rfid.ready || !p[0])) { location.replace((p[1] === 'receive' || p[1] === 'issue') && p[2] ? `#/${p[1]}/${p[2]}` : (JOB_HOME[p[1]] || '#/stock')); return; }
-    if (this.ready && this.logged && (!ROUTES[sec] || (DENY[this.user.role] || []).includes(sec) || (this.user.owner_id && !['report', 'me', 'help'].includes(sec)) || (sec === 'report' && !this.can('report')) || (sec === 'settings' && !this.can('users')) || (sec === 'problems' && !this.can('master')) || (sec === 'audit' && !this.can('audit')))) { location.replace(this.home()); return; }
+    if (this.ready && this.logged && (!ROUTES[sec] || (DENY[this.user.role] || []).includes(sec) || (this.user.owner_id && !['report', 'me', 'help'].includes(sec)) || (sec === 'report' && !this.can('report')) || (sec === 'settings' && !this.can('users')) || (sec === 'problems' && !this.can('master')) || (sec === 'audit' && !this.can('audit')) || (sec === 'selftest' && !PROG.on))) { location.replace(this.home()); return; }
     const make = !this.ready ? setupScreen : !this.logged ? loginScreen : ROUTES[sec], n = ++this.seq;
     Rfid.halt(); Bars.show();
     this.hash = location.hash; this.routing = true; this.spare = 0; if (sec !== 'stock') lastQuery = ''; Sheet.close(); Hold.stop();
@@ -4595,6 +4616,144 @@ function helpStepper(k, i) {
   return `<div class="hstage"><img src="${s.src}" alt="${esc(s.t)}" width="240" loading="lazy"><span class="hbox" style="left:${(x / 480 * 100).toFixed(2)}%;top:${((y - 36) / 688 * 100).toFixed(2)}%;width:${(w / 480 * 100).toFixed(2)}%;height:${(h / 688 * 100).toFixed(2)}%"></span></div>
     <div class="hnav" role="group" aria-label="ขั้นตอน">${st.map((_, j) => `<button data-act="hs" data-k="${k}" data-i="${j}" aria-pressed="${j === cur}">${j + 1}</button>`).join('')}</div><p class="hcap">${cur + 1}/${st.length} · ${esc(s.t)}</p>`;
 }
+
+/* =====================================================================
+   โหมดฝึกและคู่มือจับมือสอน (Tour)
+   - ระหว่างเรียน Repo ถูกสลับไปใช้ข้อมูลตัวอย่างในหน่วยความจำ (createRepo(memStore(seed())))
+     จึงไม่ยิงไปเซิร์ฟเวอร์ ไม่แตะข้อมูลจริง ออกจากบทเรียนแล้วข้อมูลฝึกหายทั้งหมด
+   - แต่ละขั้น: say = ข้อความ, at = จุดที่ชี้ (selector หรือฟังก์ชันคืน element),
+     do = click (ให้กดจุดนั้น) | scan (ให้ยิงรหัส code) | wait (รอให้ ok() เป็นจริง) | ok (อ่านแล้วกดถัดไป)
+     ok = เงื่อนไขเสริมที่ต้องเป็นจริงก่อนไปขั้นต่อไป
+   ===================================================================== */
+const TOUR_KEY = 'wms_tour_done';
+const TRAIN_USER = 12;   // สมชาย ใจดี (พนักงาน) PIN 1234 ในข้อมูลตัวอย่าง
+const tq = q => document.querySelector(q);
+const mq = q => mainEl.querySelector(q), pinOn = () => document.querySelectorAll('.pin-dots i.on').length, qtyVal = () => { const i = mq('.stepper input'); return i ? i.value : ''; };
+const digit = (n, k) => ({ say: `PIN ตัวอย่างคือ <b>1234</b> แตะเลข <b>${n}</b> (ตัวที่ ${k} จาก 4)`, at: `.pin [data-act=n][data-n="${n}"]`, do: 'click', any: true, ok: () => pinOn() >= k || !!App.logged });
+const LESSONS = [
+  { id: 'start', icon: 'clipboard', title: 'เริ่มงาน', sub: 'เลือกชื่อ ใส่ PIN แล้วดูหน้างานของฉัน', login: true, hash: '#/work', steps: [
+    { say: 'บทนี้พาเข้าระบบและดูหน้างาน <b>ข้อมูลที่เห็นเป็นข้อมูลตัวอย่าง</b> ทำอะไรก็ไม่กระทบข้อมูลจริง ทำตามมือที่ชี้ได้เลย', do: 'ok' },
+    { say: 'แตะ<b>ชื่อของคุณ</b>ในรายการ (ตัวอย่างนี้ใช้ “สมชาย ใจดี”)', at: '#llist [data-act=u][data-id="12"]', do: 'click', ok: () => !!tq('.pin') },
+    digit(1, 1), digit(2, 2), digit(3, 3), digit(4, 4),
+    { say: 'เข้าระบบแล้ว นี่คือหน้า <b>งานของฉัน</b> งานที่รอคุณอยู่ทั้งหมดอยู่ตรงนี้', at: () => mq('h1'), do: 'ok' },
+    { say: 'งานเรียงตามความด่วน <b>แถบสีแดงด้านซ้าย = เลยกำหนดแล้ว</b> ควรทำก่อน', at: () => mq('.cards a.card'), do: 'ok' },
+    { say: 'ช่องนี้ใช้<b>ยิงอะไรก็ได้</b> เช่น เลขใบงาน PO ป้ายช่อง หรือสินค้า ระบบพาไปหน้าที่ใช้ให้เอง ถ้ายิงไม่ติดกด “พิมพ์เอง”', at: () => mq('[data-scanform]'), do: 'ok' },
+    { say: 'จบบทแรกแล้ว ต่อด้วยบท <b>รับของ</b> ได้เลย', do: 'ok', end: true },
+  ] },
+  { id: 'receive', icon: 'inbox', title: 'รับของ', sub: 'รับสินค้าตาม PO แล้วยืนยันรับเข้า', login: false, hash: '#/work', steps: [
+    { say: 'บทนี้รับกล่องพัสดุตาม PO ที่ซัพพลายเออร์ส่งมา <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
+    { say: 'เปิดงาน <b>รับ PO-2026-0004</b>', at: 'a[href="#/receive/4"]', do: 'click', ok: () => location.hash === '#/receive/4' },
+    { say: 'นี่คือรายการที่ PO สั่ง ตัวเลข <b>0/120</b> = รับแล้ว / ทั้งหมด วันนี้รับ <b>กล่องพัสดุ เบอร์ 3</b>', at: () => [...mainEl.querySelectorAll('[data-act=line]')][2], do: 'ok' },
+    { say: '<b>ยิงบาร์โค้ด</b>ที่สินค้า (ไม่มีเครื่องยิงกด “ยิงตัวอย่างให้”)', at: () => mq('[data-scanform]'), do: 'scan', code: '8850000001003', ok: () => App.cur === 'qty' },
+    { say: 'กล่องมาเป็น<b>ลัง</b> แตะ <b>CTN</b> เพื่อนับเป็นลัง', at: () => [...mainEl.querySelectorAll('[data-act=uom]')].find(b => /CTN/.test(b.innerText)), do: 'click' },
+    { say: 'มา 1 ลัง แตะ <b>+</b> หนึ่งครั้ง (ระบบคิดให้ว่า 1 ลัง = 24 ชิ้น)', at: () => mq('[data-step="1"]'), do: 'click', ok: () => qtyVal() === '1' },
+    { say: 'แตะ <b>ถัดไป</b>', at: () => mq('[data-act=qtyOk]'), do: 'click', ok: () => App.cur === 'loc' },
+    { say: 'ระบบเสนอที่เก็บให้แล้ว คือ <b>จุดพักรับ RCV-01</b> (ถ้าจะเก็บที่อื่นให้ยิงป้ายช่อง) แตะ <b>เพิ่ม</b>', at: () => mq('[data-act=add]'), do: 'click', ok: () => App.cur === 'scan' && /24\/120/.test(mainEl.innerText) },
+    { say: 'ตัวเลขเปลี่ยนเป็น <b>24/120</b> แล้ว ถ้ามีของอื่นให้ยิงต่อได้ ครบแล้วแตะ <b>จบการรับ</b>', at: () => mq('[data-act=finish]'), do: 'click', ok: () => App.cur === 'summary' },
+    { say: 'ตรวจสรุป แล้วแตะ <b>ยืนยันรับ</b> (ยืนยันแล้วแก้ไม่ได้)', at: () => mq('[data-act=post]'), do: 'click', ok: () => location.hash === '#/work' },
+    { say: 'รับเข้าเรียบร้อย สต็อกเพิ่มทันที ของอยู่ที่ <b>จุดพักรับ</b> รอเก็บเข้าช่องต่อไป', do: 'ok', end: true },
+  ] },
+  { id: 'pick', icon: 'hand', title: 'หยิบ', sub: 'หยิบของตามใบเบิกโดยยิงช่องและสินค้า', login: false, hash: '#/work', steps: [
+    { say: 'บทนี้หยิบป้าย Label ตามใบเบิก <b>WD-2026-0008</b> ระบบจองของไว้ให้แล้ว <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
+    { say: 'เปิดงาน <b>หยิบ WD-2026-0008</b>', at: 'a[href="#/issue/8"]', do: 'click', ok: () => location.hash === '#/issue/8' },
+    { say: 'ใบนี้ต้องหยิบ <b>ป้าย Label 2 ม้วน</b> แตะ <b>หยิบ</b>', at: () => mq('[data-act=pick]'), do: 'click', ok: () => location.hash === '#/issue/8/pick' },
+    { say: 'ระบบบอกช่องที่ต้องไป <b>A-01-02-01</b> เดินไปถึงแล้ว<b>ยิงป้ายช่อง</b>เพื่อยืนยันว่ามาถูกที่', at: () => mq('[data-scanform]'), do: 'scan', code: 'A-01-02-01', ok: () => App.cur === 'prod' },
+    { say: 'ยิงบาร์โค้ด<b>สินค้า</b> เพื่อยืนยันว่าหยิบถูกชิ้น', at: () => mq('[data-scanform]'), do: 'scan', code: '8850000001002', ok: () => App.cur === 'sum' },
+    { say: 'หยิบ 2 ม้วน แตะ <b>+</b> ครั้งที่ 1', at: () => mq('[data-step="1"]'), do: 'click', ok: () => qtyVal() === '1' },
+    { say: 'แตะ <b>+</b> ครั้งที่ 2', at: () => mq('[data-step="1"]'), do: 'click', ok: () => qtyVal() === '2' },
+    { say: 'จำนวนครบ 2 ม้วน แตะ <b>ยืนยัน</b>', at: () => mq('.btn.main[data-act=ok]'), do: 'click', ok: () => location.hash === '#/issue/8' },
+    { say: 'หยิบเสร็จ ใบเบิกเป็น <b>พร้อมส่ง</b> แล้ว ขั้นต่อไปคือแพ็คและส่งออก', do: 'ok', end: true },
+  ] },
+];
+const Tour = {
+  L: null, i: 0, root: null, raf: 0, fr: 0, hit: false, scanned: '', t0: 0, saved: null, cur: null,
+  get on() { return !!this.L; },
+  done() { try { return JSON.parse(localStorage.getItem(TOUR_KEY) || '[]'); } catch (e) { return []; } },
+  mark(id) { const d = this.done(); if (!d.includes(id)) { d.push(id); try { localStorage.setItem(TOUR_KEY, JSON.stringify(d)); } catch (e) { /* ไม่เป็นไร */ } } },
+  /** เข้าโหมดฝึกและเริ่มบทเรียน: ข้อมูลฝึกสร้างใหม่ทุกครั้ง บทเรียนเริ่มจากจุดเดิมเสมอ */
+  async begin(id) {
+    const L = LESSONS.find(x => x.id === id); if (!L) return;
+    if (!this.saved) this.saved = { repo: Repo, hash: location.hash };
+    Repo = createRepo(memStore(seed()));
+    if (!L.login) await Repo.login(TRAIN_USER, '1234', 1);
+    this.L = L; this.i = 0; this.mount(); document.body.classList.add('tour-on');
+    await App.enter(L.hash); this.show(0); this.loop();
+  },
+  async redo() { const id = this.L.id; this.unmount(); await this.begin(id); },
+  /** ออก: คืน Repo ตัวจริงแล้วกลับหน้าวิธีใช้ */
+  async quit() {
+    this.unmount(); const s = this.saved; this.saved = null; document.body.classList.remove('tour-on');
+    if (s) { Repo = s.repo; await App.enter('#/help'); }
+  },
+  unmount() { cancelAnimationFrame(this.raf); this.L = null; if (this.root) { this.root.remove(); this.root = null; } },
+  mount() {
+    if (this.root) this.root.remove();
+    const r = document.createElement('div'); r.id = 'tour';
+    r.innerHTML = '<div class="td"></div><div class="td"></div><div class="td"></div><div class="td"></div><div class="ts"></div><div class="tr"></div>'
+      + '<div class="th"><svg viewBox="0 0 48 48"><path d="M19 4.500a3 3 0 0 1 6 0V21l4.200-1.800a3 3 0 0 1 3.200.6l4 4.200c.7.700 1 1.700.9 2.700l-1 8.400A5 5 0 0 1 31.400 40H22a6 6 0 0 1-4.800-2.400L10 28.300a3 3 0 0 1 4.600-3.800L19 29.500z" fill="#fff" stroke="#111820" stroke-width="2.200" stroke-linejoin="round"/></svg></div>'
+      + '<div class="tbar"><span class="grow"></span><button data-t="redo">เริ่มบทใหม่</button><button data-t="quit">ออก</button></div><div class="tb"></div>';
+    document.body.appendChild(r); this.root = r;
+    r.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b) return; e.stopPropagation(); this.press(b.dataset.t); });
+  },
+  press(k) {
+    const s = this.step;
+    if (k === 'quit') this.quit(); else if (k === 'redo') this.redo(); else if (k === 'next') this.next();
+    else if (k === 'lesson') { const n = LESSONS[LESSONS.findIndex(x => x.id === this.L.id) + 1]; this.unmount(); this.begin(n.id); }
+    else if (k === 'auto') { const el = this.find(s); if (s.auto) s.auto(el); else if (s.do === 'scan') Scanner.fire(s.code); else if (el) el.click(); }
+  },
+  get step() { return this.L.steps[this.i]; },
+  find(s) {
+    const q = typeof s.at === 'function' ? s.at() : s.at; if (!q) return null;
+    const el = q instanceof Element ? q : tq(q); if (!el || (this.root && this.root.contains(el))) return null;
+    const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? el : null;
+  },
+  show(i) { this.i = i; this.hit = false; this.scanned = ''; this.t0 = performance.now(); this.lastEl = null; this.build(); },
+  next() { if (this.i + 1 < this.L.steps.length) this.show(this.i + 1); },
+  build() {
+    const s = this.step, L = this.L, last = s.end, nxt = LESSONS[LESSONS.findIndex(x => x.id === L.id) + 1];
+    this.root.querySelector('.tbar .grow').textContent = `โหมดฝึก · ข้อมูลตัวอย่าง ไม่กระทบข้อมูลจริง · ${L.title}`;
+    const btn = (k, t, go) => `<button data-t="${k}"${go ? ' class="go"' : ''}>${t}</button>`;
+    let ks = '';
+    if (last) ks = (nxt ? btn('lesson', 'บทถัดไป: ' + nxt.title + ' ›', 1) : '') + btn('quit', 'กลับหน้าวิธีใช้', !nxt);
+    else if (s.do === 'ok') ks = btn('next', 'ถัดไป ›', 1);
+    else if (s.do === 'scan') ks = btn('auto', 'ยิงตัวอย่างให้', 1);
+    else ks = btn('auto', 'ทำให้ดู');
+    this.root.querySelector('.tb').innerHTML = `<div class="tn">${last ? 'จบบท' : `ขั้น ${this.i + 1} / ${L.steps.length}`}</div><p class="tx">${s.say}</p><div class="tw" hidden>หาจุดนี้ไม่เจอ ลองกด “ทำให้ดู” หรือ “เริ่มบทใหม่” ที่แถบด้านบน</div><div class="tk">${ks}</div>`;
+    if (last) this.mark(L.id);
+  },
+  /** วางชั้นหรี่จอรอบจุดที่ชี้ (เว้นช่องไว้ให้กดได้) มือชี้ กรอบ และฟองคำอธิบาย */
+  loop() {
+    if (!this.on) return; this.fr++;
+    const s = this.step, el = this.find(s), r = this.root, W = innerWidth, H = innerHeight, ds = r.querySelectorAll('.td'), ring = r.querySelector('.tr'), hand = r.querySelector('.th'), sh = r.querySelector('.ts'), tb = r.querySelector('.tb');
+    const box = (n, x, y, w, h) => { n.style.cssText = `left:${x}px;top:${y}px;width:${Math.max(0, w)}px;height:${Math.max(0, h)}px`; };
+    if (el && this.lastEl !== el) { this.lastEl = el; const rc = el.getBoundingClientRect(); if (rc.top < 40 || rc.bottom > H - 10) el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+    if (!el) {
+      box(ds[0], 0, 0, W, H); [1, 2, 3].forEach(i => box(ds[i], 0, 0, 0, 0)); box(sh, 0, 0, 0, 0); ring.style.display = 'none'; hand.style.display = 'none';
+      tb.style.left = Math.max(12, (W - Math.min(380, W - 24)) / 2) + 'px'; tb.style.width = Math.min(380, W - 24) + 'px'; tb.style.top = Math.max(50, (H - tb.offsetHeight) / 2) + 'px'; tb.style.bottom = 'auto';
+      const tw = r.querySelector('.tw'); tw.hidden = !(s.at && performance.now() - this.t0 > 2500); tw.textContent = 'หาจุดนี้ไม่เจอ ลองกด “ทำให้ดู” หรือ “เริ่มบทใหม่” ที่แถบด้านบน';
+    } else {
+      const rc = el.getBoundingClientRect(), p = 6, x = Math.max(0, rc.left - p), y = Math.max(0, rc.top - p), w = Math.min(W, rc.right + p) - x, h = Math.min(H, rc.bottom + p) - y;
+      box(ds[0], 0, 0, W, y); box(ds[1], 0, y + h, W, H - y - h); box(ds[2], 0, y, x, h); box(ds[3], x + w, y, W - x - w, h);
+      box(sh, x, y, w, h); sh.style.display = s.do === 'ok' ? 'block' : 'none';
+      ring.style.display = 'block'; box(ring, x, y, w, h); const tw = r.querySelector('.tw'); tw.hidden = s.do === 'ok' || performance.now() - this.t0 < 25000; tw.textContent = 'ติดอยู่ใช่ไหม? กด “ทำให้ดู” หรือ “เริ่มบทใหม่” ที่แถบด้านบน';
+      const tip = s.do === 'ok' ? null : [x + w / 2, y + h / 2];
+      if (tip) { hand.style.display = 'block'; hand.style.transform = `translate(${tip[0] - 24}px,${tip[1] - 3}px)`; } else hand.style.display = 'none';
+      const bw = Math.min(380, W - 24), bh = tb.offsetHeight; tb.style.width = bw + 'px'; tb.style.left = Math.min(Math.max(12, x + w / 2 - bw / 2), W - bw - 12) + 'px';
+      if (y + h + bh + 70 < H) { tb.style.top = (y + h + 62) + 'px'; tb.style.bottom = 'auto'; } else if (y - bh - 16 > 40) { tb.style.top = (y - bh - 16) + 'px'; tb.style.bottom = 'auto'; } else { tb.style.top = 'auto'; tb.style.bottom = '12px'; }
+    }
+    if (this.fr % 5 === 0) this.poll(s);
+    this.raf = requestAnimationFrame(() => this.loop());
+  },
+  poll(s) {
+    if (s.do === 'ok' || s.end) return;
+    const ok = !s.ok || s.ok();
+    if (s.do === 'click' && (this.hit || s.any) && ok) this.next();
+    else if (s.do === 'scan' && this.scanned === s.code && ok) this.next();
+    else if (s.do === 'wait' && ok) this.next();
+  },
+};
+document.addEventListener('click', e => { if (!Tour.on || !Tour.root || Tour.root.contains(e.target)) return; const s = Tour.step; if (s.do !== 'click') return; const el = Tour.find(s); if (el && el.contains(e.target)) Tour.hit = true; }, true);
+{ const f = Scanner.fire; Scanner.fire = async function (code) { const r = await f.call(this, code); if (Tour.on) Tour.scanned = String(code || '').trim(); return r; }; }
 function helpScreen() {
   const S = { parent: '#/me', st: {}, open: {} }, boss = App.can('issue_cancel') || App.can('pack_all');
   const H = [
@@ -4613,9 +4772,10 @@ function helpScreen() {
     [App.can('master'), 'gear', 'ข้อมูลหลักและตั้งค่า', ['เมนู "ข้อมูลหลัก": คลัง ช่องเก็บ สินค้า ผู้จำหน่าย ลูกค้า ผู้ใช้ กดหมวดแล้วกดปุ่ม + เพื่อเพิ่ม', '"จุดสั่งซื้อรายคลัง": ตั้งจำนวนที่ต้องสั่งของแต่ละคลัง ใช้แทนค่าในข้อมูลสินค้า (ตั้ง 0 = ไม่เตือน)', '"งานอื่น": พิมพ์ป้าย ตั้งค่าระบบ สำรองข้อมูล'], 'master', 'หน้าข้อมูลหลัก'],
     [true, 'alert', 'เมื่อมีปัญหา', ['เสียงต่ำ + แถบแดง = ยิงผิดหรือทำไม่ได้ อ่านข้อความบนแถบ', 'ต่อเซิร์ฟเวอร์ไม่ได้: ไม่ต้องปิดแอป ระบบลองใหม่เอง หรือกด "ลองอีกครั้ง" ของที่กรอกไว้ยังอยู่ และไม่บันทึกซ้ำ', 'ไม่ได้ใช้นาน ระบบออกจากระบบเอง เข้าใหม่ด้วย PIN', 'ยังไม่หายหรือผิดปกติ: กดปุ่มชื่อผู้ใช้มุมขวาบน → "แจ้งปัญหา" เล่าสั้น ๆ ระบบแนบข้อมูลเครื่องให้เอง ถ้างานหยุดอยู่ให้โทรหาหัวหน้าด้วย'], 'problem', 'แถบแดงเมื่อยิงรหัสที่ไม่รู้จัก']
   ];
-  S.html = () => `<div class="pane">${top_('วิธีใช้', 'อ่านสั้น ๆ ก่อนเริ่มงาน')}<div class="cards">${H.filter(h => h[0]).map(([, i, t, ls, im, alt], n) => `<details class="card" data-t="${im}" ${(im in S.open ? S.open[im] : n === 0) ? 'open' : ''}><summary class="row"><span class="wk">${ic(i)}</span><b class="grow">${t}</b></summary>${HELP_STEPS[im] ? helpStepper(im, S.st[im]) : (im && HELP_IMG[im] ? `<img class="howimg" src="${HELP_IMG[im]}" alt="${esc(alt)}" width="240" loading="lazy">` : '')}<ol class="howto">${ls.map(l => `<li>${esc(l)}</li>`).join('')}</ol></details>`).join('')}</div></div>`;
+  const lessonCards = () => { const dn = Tour.done(); return `<h2>ฝึกทำจริง</h2><p class="mute small">ระบบชี้ให้กดทีละขั้นบนข้อมูลตัวอย่าง ไม่กระทบข้อมูลจริง</p><div class="cards">${LESSONS.map(l => `<button class="card" data-act="tour" data-id="${l.id}"><div class="row"><span class="wk">${ic(l.icon)}</span><div class="grow"><b>${l.title}</b><div class="mute small">${l.sub}</div></div>${dn.includes(l.id) ? '<span class="pill ok">เรียนแล้ว</span>' : ic('next')}</div></button>`).join('')}</div><h2>อ่านเพิ่มเติม</h2>`; };
+  S.html = () => `<div class="pane">${top_('วิธีใช้', 'ฝึกทำจริง หรืออ่านสั้น ๆ ก่อนเริ่มงาน')}${lessonCards()}<div class="cards">${H.filter(h => h[0]).map(([, i, t, ls, im, alt], n) => `<details class="card" data-t="${im}" ${(im in S.open ? S.open[im] : n === 0) ? 'open' : ''}><summary class="row"><span class="wk">${ic(i)}</span><b class="grow">${t}</b></summary>${HELP_STEPS[im] ? helpStepper(im, S.st[im]) : (im && HELP_IMG[im] ? `<img class="howimg" src="${HELP_IMG[im]}" alt="${esc(alt)}" width="240" loading="lazy">` : '')}<ol class="howto">${ls.map(l => `<li>${esc(l)}</li>`).join('')}</ol></details>`).join('')}</div></div>`;
   S.after = () => mainEl.querySelectorAll('details[data-t]').forEach(d => d.addEventListener('toggle', () => { S.open[d.dataset.t] = d.open; }));
-  S.act = { hs(d) { S.st[d.k] = +d.i; App.render(false); } };
+  S.act = { hs(d) { S.st[d.k] = +d.i; App.render(false); }, tour(d) { return Tour.begin(d.id); } };
   return S;
 }
 function meScreen() {
@@ -5051,12 +5211,14 @@ const DATA_ACT = {
   async reset() { if (!await Sheet.confirm('รีเซ็ตข้อมูล?', `<p>ข้อมูลที่ลองทำไว้${HERE}จะหายทั้งหมด รวมไฟล์แนบ และกลับเป็นข้อมูลตัวอย่าง</p>`, 'รีเซ็ต', 'reset', true)) return; await Repo.reset(App.ctx); await Files.prune(); Feedback.ok('รีเซ็ตแล้ว'); await App.enter('#/master'); },
   async clear() { if (!await Sheet.confirm('เริ่มจากข้อมูลว่าง?', `<p>ข้อมูลทั้งหมด${HERE}จะหาย รวมข้อมูลตัวอย่างและไฟล์แนบ แล้วให้ตั้งคลังและผู้ใช้แรกเอง</p>`, 'ล้างทั้งหมด', 'trash', true)) return; await Repo.clear(App.ctx); await Files.prune(); await App.enter('#/master'); }
 };
-const usageCard = () => { if (API) return `<div class="card">${kv([['ข้อมูล', 'เก็บที่เซิร์ฟเวอร์กลาง รวมไฟล์แนบ']])}</div>`; const u = storeUsage(DB.size || 0); return `<div class="card ${u.pct >= 80 ? 'late' : ''}">${kv([['พื้นที่ในเครื่อง', usageTxt(u)]])}${u.pct >= 80 ? `<div class="notice bad">${ic('alert')}<span>ใกล้เต็ม เต็มแล้วจะบันทึกงานไม่ได้ ให้ผู้ดูแลส่งออก JSON เก็บไว้ แล้วล้างข้อมูลเก่า</span></div>` : ''}</div>`; };
+/** โหมดโปรแกรมเมอร์: เปิดด้วย ?dev=1 (จำไว้ในเครื่องนี้จนกว่าจะเปิด ?dev=0) แสดง Self-test; ส่งออก/นำเข้า JSON ไม่มีปุ่มบนจอ ใช้จาก console: Repo.exportJson / Repo.importJson */
+const PROG = { get on() { try { return localStorage.getItem('wmslite_prog') === '1'; } catch (e) { return false; } }, init() { const v = new URLSearchParams(location.search).get('dev'); if (v === '1' || v === '0') { try { localStorage.setItem('wmslite_prog', v); } catch (e) { /* ไม่เป็นไร */ } history.replaceState(null, '', location.pathname + location.hash); } } };
+const usageCard = () => { if (API) return `<div class="card">${kv([['ข้อมูล', 'เก็บที่เซิร์ฟเวอร์กลาง รวมไฟล์แนบ']])}</div>`; const u = storeUsage(DB.size || 0); return `<div class="card ${u.pct >= 80 ? 'late' : ''}">${kv([['พื้นที่ในเครื่อง', usageTxt(u)]])}${u.pct >= 80 ? `<div class="notice bad">${ic('alert')}<span>ใกล้เต็ม เต็มแล้วจะบันทึกงานไม่ได้ ให้ผู้ดูแลสำรองข้อมูลแล้วล้างข้อมูลเก่า</span></div>` : ''}</div>`; };
 function masterExtra() {
   const S = { parent: '#/master' };
   const link = (href, icon, title, sub) => `<a class="card" href="${href}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></a>`;
   const btnCard = (act, icon, title, sub, red) => `<button class="card ${red ? 'late' : ''}" data-act="${act}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></button>`;
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'ข้อมูลหลัก')}${usageCard()}<div class="cards">${link('#/labels', 'printer', 'ข้อมูลป้าย / LPN', 'ส่งข้อมูลให้โปรแกรมพิมพ์')}${App.can('audit') ? link('#/audit', 'clipboard', 'ประวัติการใช้งาน', 'ใครทำอะไร เมื่อไร') : ''}${App.can('master') ? link('#/problems', 'alert', 'แจ้งปัญหาจากผู้ใช้', 'รายการที่ผู้ใช้ส่งมา') : ''}${App.can('users') ? link('#/settings', 'gear', 'ตั้งค่าระบบ / สิทธิ์', 'เปอร์เซ็นต์รับเกิน รูปแบบช่อง สิทธิ์') : ''}${link('#/selftest', 'flask', 'Self-test', 'ตรวจกฎธุรกิจในเครื่องนี้')}${App.can('data') ? btnCard('exp', 'download', 'ส่งออก JSON', 'สำเนาข้อมูลทั้งคลัง') + btnCard('imp', 'inbox', 'นำเข้า JSON', 'แทนที่ข้อมูลในเครื่องนี้') + btnCard('reset', 'reset', 'รีเซ็ตข้อมูลตัวอย่าง', 'ล้างของที่ลอง แล้วกลับเป็นตัวอย่าง', true) + btnCard('clear', 'trash', 'เริ่มจากว่าง', 'ล้างทั้งหมด แล้วตั้งคลังใหม่', true) : ''}</div></div>`;
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'ข้อมูลหลัก')}${usageCard()}<div class="cards">${link('#/labels', 'printer', 'ข้อมูลป้าย / LPN', 'ส่งข้อมูลให้โปรแกรมพิมพ์')}${App.can('audit') ? link('#/audit', 'clipboard', 'ประวัติการใช้งาน', 'ใครทำอะไร เมื่อไร') : ''}${App.can('master') ? link('#/problems', 'alert', 'แจ้งปัญหาจากผู้ใช้', 'รายการที่ผู้ใช้ส่งมา') : ''}${App.can('users') ? link('#/settings', 'gear', 'ตั้งค่าระบบ / สิทธิ์', 'เปอร์เซ็นต์รับเกิน รูปแบบช่อง สิทธิ์') : ''}${PROG.on ? link('#/selftest', 'flask', 'Self-test', 'ตรวจกฎธุรกิจในเครื่องนี้ (โหมดโปรแกรมเมอร์)') : ''}${App.can('data') ? btnCard('reset', 'reset', 'รีเซ็ตข้อมูลตัวอย่าง', 'ล้างของที่ลอง แล้วกลับเป็นตัวอย่าง', true) + btnCard('clear', 'trash', 'เริ่มจากว่าง', 'ล้างทั้งหมด แล้วตั้งคลังใหม่', true) : ''}</div></div>`;
   S.act = DATA_ACT;
   return S;
 }
@@ -5452,6 +5614,24 @@ async function runSelfTest() {
   await T('UK', 'PO ใช้เลขที่และวันที่ตามใบจริง และวันที่ห้ามว่าง', async t => { const L = [{ product_id: 1003, uom_code: 'CTN', ordered_qty: 1 }]; await t.no('REQUIRED', () => t.R.saveMaster('purchase_order', { po_no: 'SUP-889/2569', supplier_id: 1, lines: L, ordered_by: 12 }, SUP, 'A')); await t.R.saveMaster('purchase_order', { po_no: 'SUP-889/2569', supplier_id: 1, ordered_at: '2026-11-28T14:30', ordered_by: 12, lines: L }, SUP, 'B'); const p = t.db().purchase_order.slice(-1)[0]; is([p.po_no, p.ordered_at, p.po_status], ['SUP-889/2569', '2026-11-28 14:30:00', 'OPEN'], 'PO'); });
   await T('UK', 'PO เก็บผู้สั่ง และผู้สั่งต้องเป็นผู้ใช้ที่ยังใช้งาน', async t => { const L = [{ product_id: 1003, uom_code: 'CTN', ordered_qty: 1 }], P = x => t.R.saveMaster('purchase_order', { po_no: 'SUP-1', supplier_id: 1, ordered_at: '2026-11-28 14:30', lines: L, ...x }, ADM, 'K' + JSON.stringify(x)); await t.no('REQUIRED', () => P({})); const d = t.db(); d.app_user.find(u => u.user_id === 15).is_active = 0; t.store.save(d); await t.no('INACTIVE', () => P({ ordered_by: 15 })); await P({ ordered_by: 12 }); is(t.db().purchase_order.slice(-1)[0].ordered_by, 12, 'ผู้สั่ง'); is((await t.R.report('po', {}, VW)).rows.find(x => x.no === 'SUP-1').by, 'สมชาย ใจดี', 'รายงาน'); });
   await T('R9', 'หยิบบางส่วนจากพาเลท: พาเลทอยู่ที่เดิม ยอดที่เหลือบนพาเลทถูกต้อง', async t => { await t.R.saveMaster('issue_order', { order_type: 'WITHDRAW', issue_no: 'WD-X', required_at: '2026-12-10 10:00', lines: [{ product_id: 1003, uom_code: 'CTN', required_qty: 1 }] }, SUP, 'A'); const o = t.db().issue_order.slice(-1)[0].issue_order_id; await t.R.allocate({ issue_order_id: o, versions: t.ver() }, OP, 'B'); const a = t.db().issue_allocation.slice(-1)[0]; is([a.stock_id, a.alloc_qty_base], [4, 24], 'จองจากพาเลท'); await t.R.pick({ alloc_id: a.alloc_id, qty_base: 24, versions: t.ver() }, OP, 'C'); const p = t.db().pallet[1]; is([t.stock(4).on_hand_qty, t.stock(4).pallet_id, p.status, p.location_id], [24, 5002, 'ACTIVE', 101], 'พาเลทเหลือ 24'); });
+  await T('TOUR', 'คู่มือจับมือสอน: บทเรียนครบถ้วนและอ้างอิงข้อมูลฝึกที่มีจริง', async t => {
+    const ids = LESSONS.map(l => l.id); is(new Set(ids).size, ids.length, 'id บทเรียนซ้ำ');
+    for (const l of LESSONS) {
+      if (!l.steps.length || !l.steps[l.steps.length - 1].end) throw new Error(`${l.id}: ขั้นสุดท้ายต้องเป็นขั้นจบบท`);
+      l.steps.forEach((x, i) => {
+        const w = `${l.id} ขั้น ${i + 1}`;
+        if (!x.say) throw new Error(w + ': ไม่มีข้อความ');
+        if (!['ok', 'click', 'scan', 'wait'].includes(x.do)) throw new Error(w + ': do ไม่ถูกต้อง');
+        if (['click', 'scan'].includes(x.do) && !x.at) throw new Error(w + ': ไม่ได้ระบุจุดที่ชี้');
+        if (x.do === 'scan' && !x.code) throw new Error(w + ': ไม่มีรหัสให้ยิง');
+      });
+    }
+    const R = createRepo(memStore(seed())); await R.login(TRAIN_USER, '1234', 1);
+    const w = await R.work({ user_id: TRAIN_USER, wh_id: 1 });
+    is([w.mine.some(x => x.href === '#/receive/4'), w.mine.some(x => x.href === '#/issue/8')], [true, true], 'บทเรียนอ้างใบที่ไม่มีในข้อมูลฝึก');
+    const sd = seed(), codes = ['8850000001003', '8850000001002'];
+    is([codes.map(c => sd.product.some(p => p.barcode === c)), sd.location.some(l => l.loc_code === 'A-01-02-01')], [[true, true], true], 'รหัสที่ให้ยิงในบทเรียนไม่มีในข้อมูลฝึก');
+  });
   await T('UK', 'แก้ PO / ใบเบิก ได้เฉพาะ OPEN', async t => { await t.no('DOC_STATUS', () => t.R.saveMaster('purchase_order', { ...t.db().purchase_order[2], lines: [{ product_id: 1002, uom_code: 'ROLL', ordered_qty: 1 }] }, SUP, 'A')); await t.no('DOC_STATUS', () => t.R.cancelDoc('issue_order', 9, SUP, 'B')); });
   await T('UK', 'บาร์โค้ดชน SKU ของสินค้าอื่นถูกปฏิเสธ', async t => { await t.no('DUPLICATE', () => t.R.saveMaster('product', { sku: 'N1', product_name: 'n', base_uom: 'EA', barcode: 'sku-lbl-100' }, SUP, 'A')); });
   await T('Master', 'ประเภทบรรจุภัณฑ์: เก็บตามรหัส UN/CEFACT และรหัสนอกรายการถูกปฏิเสธ', async t => {
