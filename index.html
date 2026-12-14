@@ -484,7 +484,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.147';
+const APP_VER = '2026.12.10.148';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5771,9 +5771,9 @@ const labelSvg = x => { const t = s => esc(String(s || '').slice(0, 44)), code =
   if (!code) return `<svg class="lsvg" viewBox="0 0 400 200" role="img" aria-label="${t(big)}"><rect width="400" height="200" rx="8"/><text x="200" y="112" text-anchor="middle" font-size="${Math.min(64, 640 / Math.max(1, big.length))}" font-weight="700">${t(big)}</text></svg>`;
   return `<svg class="lsvg" viewBox="0 0 400 200" role="img" aria-label="ป้าย ${t(code)}"><rect width="400" height="200" rx="8"/><text x="20" y="32" font-size="18" font-weight="700">${t(x.title && x.title !== 'Location' ? x.title : LBL_KIND[x.label_type] || '')}</text>${barSvg(code, 'x="20" y="44" width="360" height="86"') || `<text x="200" y="96" text-anchor="middle" font-size="14">พิมพ์บาร์โค้ดไม่ได้ (มีอักษรนอก ASCII)</text>`}<text class="c" x="200" y="164" text-anchor="middle" font-size="${Math.min(32, 600 / Math.max(1, code.length))}" font-weight="700">${t(code)}</text>${x.sub ? `<text x="200" y="190" text-anchor="middle" font-size="15">${t(x.sub)}</text>` : ''}</svg>`; };
 /** รายการป้ายที่จะส่งออก แสดงเป็นตารางข้อความ (ไม่มีภาพป้าย: ออกแบบป้ายในโปรแกรมบาร์โค้ด) */
-const labelList = xs => { const shown = xs.slice(0, 100), groups = [...new Set(shown.map(x => x.label_type))];
-  return groups.map(t => { const rows = shown.filter(x => x.label_type === t), name = (LABEL_TYPES.find(y => y[0] === t) || [])[1] || t;
-    return `<p class="lpk">${esc(name)} · ${fmt(xs.filter(x => x.label_type === t).length)} ป้าย</p><div class="repwrap"><table class="rep"><thead><tr><th>รหัส</th><th>รายละเอียด</th></tr></thead><tbody>${rows.map(x => `<tr><td class="mono">${esc(x.code || '')}</td><td>${esc(x.title || '')}${x.sub ? ' · ' + esc(x.sub) : ''}</td></tr>`).join('')}</tbody></table></div>`; }).join('')
+const labelList = xs => { const shown = xs.slice(0, 100), key = x => x.zone === LP_FLOOR ? 'พื้น / จุดพัก' : x.rack ? `แร็ค ${x.rack}` : 'อื่น ๆ', groups = [...new Set(shown.map(key))].sort((g, h) => (g === 'พื้น / จุดพัก') - (h === 'พื้น / จุดพัก'));
+  return groups.map(g => { const rows = shown.filter(x => key(x) === g), n = xs.filter(x => key(x) === g).length;
+    return `<p class="lpk">${esc(g)} · ${fmt(n)} ป้าย</p><div class="repwrap"><table class="rep"><thead><tr><th>ชนิด</th><th>รหัส</th><th>รายละเอียด</th></tr></thead><tbody>${rows.map(x => `<tr><td>${esc((LABEL_TYPES.find(t => t[0] === x.label_type) || [])[1] || x.label_type)}</td><td class="mono">${esc(x.code || '')}</td><td>${esc(x.title || '')}${x.sub ? ' · ' + esc(x.sub) : ''}</td></tr>`).join('')}</tbody></table></div>`; }).join('')
     + (xs.length > 100 ? `<p class="mute">แสดง 100 จาก ${fmt(xs.length)} ป้าย ไฟล์ Excel มีครบ</p>` : ''); };
 /* ป้ายของที่ติดตั้งถาวรตามขอบเขตที่เลือก โซน > แร็ค > ชั้น > ช่อง: ป้ายช่อง และป้ายหัวแร็ค/ชั้น (ตัวใหญ่ไว้มองหาจากทางเดิน ไม่ใช้ยิง)
    พาเลทย้ายได้และมากับของรับเข้า จึงไม่แสดงที่นี่ (ป้าย LPN ใหม่อยู่แท็บ LPN ใหม่) */
