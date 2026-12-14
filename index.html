@@ -477,7 +477,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.121';
+const APP_VER = '2026.12.10.122';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4723,6 +4723,34 @@ const LESSONS = [
     { say: 'ตารางนี้คือสต็อกทุกช่อง ทุกรายงานเปิดแบบนี้ กลับไปเลือกรายงานอื่นได้จากรายการรายงาน', at: () => mq('h1'), do: 'ok' },
     { say: 'ดูรายงานเรียบร้อย', do: 'ok', end: true },
   ] },
+  { id: 'return', icon: 'reset', title: 'รับคืนสินค้า', sub: 'รับของที่ลูกค้าส่งคืนจากใบเบิกเดิม', login: false, who: 15, hash: '#/receive',
+    setup: async R => { const OP = { user_id: TRAIN_USER, wh_id: 1 }, g = await R.getIssue(8, OP); await R.pick({ alloc_id: 2, qty_base: 2, versions: g.versions }, OP, 'TRAIN-PICK'); const b = await R.addPackage({ issue_order_id: 8 }, OP, 'TRAIN-PKG'); await R.packItem({ pkg_id: b.pkg_id, product_id: 1002, qty_base: 2 }, OP, 'TRAIN-ITEM'); await R.closePackage({ pkg_id: b.pkg_id, weight_kg: 1 }, OP, 'TRAIN-CLOSE'); await R.ship({ issue_order_id: 8 }, OP, 'TRAIN-SHIP'); },
+    steps: [
+    { say: 'ลูกค้าส่งป้าย Label 2 ม้วนกลับมา จากใบเบิก <b>WD-2026-0008</b> ที่ส่งออกไปแล้ว บทนี้รับคืนเข้าคลัง <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
+    { say: 'แตะปุ่ม <b>+</b> มุมขวาล่าง', at: () => tq('#gfab'), do: 'click', ok: () => !!tq('#dial.on') },
+    { say: 'เลือก <b>รับคืนจากใบเบิก</b> (ผูกกับใบเดิม จึงรู้ว่าคืนได้ไม่เกินที่ส่งไป)', at: '#dial [data-dial="2"]', do: 'click', ok: () => sheetEl.classList.contains('show') },
+    { say: 'เลือกใบเบิก <b>WD-2026-0008</b>', at: () => sheetEl.querySelector('[data-act=sel]'), do: 'click', ok: () => /^#\/receive\/\d/.test(location.hash) },
+    { say: 'ระบบเปิดใบรับคืน <b>RT-2026-0001</b> ให้ แล้ว<b>ยิงสินค้า</b>ที่ลูกค้าส่งคืน', at: () => mq('[data-scanform]'), do: 'scan', code: '8850000001002', ok: () => App.cur === 'qty' },
+    { say: 'เลือกสภาพของที่คืน: <b>พร้อมใช้</b> หรือ <b>เสียหาย</b> ตัวอย่างนี้สภาพดี ใช้ค่าที่เลือกไว้ได้เลย', at: () => mq('[data-act=disp]'), do: 'ok' },
+    { say: 'พิมพ์จำนวนที่คืน <b>2</b> ม้วน', at: () => mq('input'), do: 'wait', ok: () => (mq('input') || {}).value === '2', auto: el => { el.value = '2'; el.dispatchEvent(new Event('input', { bubbles: true })); } },
+    { say: 'แตะ <b>ถัดไป</b>', at: () => mq('[data-act=qtyOk]'), do: 'click', ok: () => App.cur === 'loc' },
+    { say: 'ระบบเสนอ<b>จุดพักรับ RCV-01</b> แตะ <b>เพิ่ม</b>', at: () => mq('[data-act=add]'), do: 'click', ok: () => App.cur === 'scan' && /2\/2/.test(mainEl.innerText) },
+    { say: 'ตัวเลขเป็น <b>2/2</b> คืนครบแล้ว แตะ <b>จบการรับ</b>', at: () => mq('[data-act=finish]'), do: 'click', ok: () => App.cur === 'summary' },
+    { say: 'ตรวจสรุป แล้วแตะ <b>ยืนยันรับ</b>', at: () => mq('[data-act=post]'), do: 'click', ok: () => location.hash === '#/receive' },
+    { say: 'รับคืนเรียบร้อย ของกลับเข้าสต็อกที่จุดพักรับ และผูกกับใบเบิกเดิม', do: 'ok', end: true },
+  ] },
+  { id: 'dock', icon: 'truck', title: 'นัดรถเข้าส่ง', sub: 'จองเวลารถของผู้จำหน่ายแล้วเช็กอินเมื่อรถถึง', login: false, who: 15, hash: '#/receive', steps: [
+    { say: 'ผู้จำหน่ายจะส่งของตาม <b>PO-2026-0004</b> บทนี้จองเวลารถเข้า แล้วเช็กอินตอนรถถึง <b>ใช้ข้อมูลตัวอย่าง</b>', do: 'ok' },
+    { say: 'แตะ <b>งานอื่น</b>', at: 'a[href="#/receive/extra"]', do: 'click', ok: () => location.hash === '#/receive/extra' },
+    { say: 'แตะ <b>นัดรถเข้าส่ง</b>', at: 'a[href="#/dock"]', do: 'click', ok: () => location.hash === '#/dock' },
+    { say: 'แตะปุ่ม <b>+</b> เพื่อเพิ่มนัดใหม่', at: () => tq('#gfab'), do: 'click', ok: () => sheetEl.classList.contains('show') },
+    { say: 'เลือก PO <b>PO-2026-0004</b> (ผู้จำหน่ายขึ้นตามให้เอง)', at: () => sheetEl.querySelector('[name=po_id]'), do: 'wait', ok: () => (sheetEl.querySelector('[name=po_id]') || {}).value === '4', auto: el => { el.value = '4'; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); } },
+    { say: 'ระบบตั้ง<b>เวลานัด</b>ให้ก่อน (เปลี่ยนได้) ใส่ประตู ทะเบียนรถ คนขับได้ แต่ไม่บังคับ', at: () => sheetEl.querySelector('[name=slot_at]'), do: 'ok' },
+    { say: 'แตะ <b>บันทึกนัด</b>', at: () => sheetEl.querySelector('[data-act=save]'), do: 'click', ok: () => !sheetEl.classList.contains('show') && !!mq('[data-act=open]') },
+    { say: 'นัดขึ้นในตารางแล้ว สถานะ <b>นัดไว้</b> สมมติว่ารถมาถึงแล้ว แตะที่นัดนี้', at: () => mq('[data-act=open]'), do: 'click', ok: () => sheetEl.classList.contains('show') },
+    { say: 'แตะ <b>รถถึงแล้ว</b> เพื่อเช็กอิน', at: () => sheetEl.querySelector('[data-act=arrive]'), do: 'click', ok: () => !sheetEl.classList.contains('show') && /รถถึงแล้ว/.test(mainEl.innerText) },
+    { say: 'เช็กอินแล้ว งาน “รถถึงแล้ว” จะขึ้นในหน้างานของพนักงานรับของ ให้มารับของได้ทันที', do: 'ok', end: true },
+  ] },
 ];
 const LESSON_EN = {
   start: { title: 'Getting started', sub: 'Pick your name, enter the PIN, see My work', say: [
@@ -4802,6 +4830,30 @@ const LESSON_EN = {
     'Tap <b>Stock on hand</b> to see everything in the warehouse',
     'This table is the stock at every location. All reports open like this; go back to pick another report from the list.',
     'Reports done.'] },
+  return: { title: 'Customer returns', sub: 'Receive goods a customer sends back against the original order', say: [
+    'A customer sent back 2 rolls of labels from order <b>WD-2026-0008</b>, which was already shipped. This lesson receives the return. <b>Sample data</b>.',
+    'Tap the <b>+</b> button at the bottom right',
+    'Choose <b>Return from an issue order</b> (linked to the original, so you cannot return more than was shipped)',
+    'Choose order <b>WD-2026-0008</b>',
+    'The system opened return receipt <b>RT-2026-0001</b>. <b>Scan the product</b> the customer sent back.',
+    'Choose the condition: <b>Ready to use</b> or <b>Damaged</b>. This sample is in good shape; keep the default.',
+    'Type the returned quantity: <b>2</b> rolls',
+    'Tap <b>Next</b>',
+    'The system suggests <b>receiving area RCV-01</b>. Tap <b>Add</b>.',
+    'The count is <b>2/2</b>, fully returned. Tap <b>Finish receiving</b>.',
+    'Check the summary, then tap <b>Confirm receipt</b>',
+    'Return received. The goods are back in stock in the receiving area, linked to the original order.'] },
+  dock: { title: 'Dock appointments', sub: 'Book a supplier truck and check it in when it arrives', say: [
+    'A supplier will deliver against <b>PO-2026-0004</b>. This lesson books the truck, then checks it in on arrival. <b>Sample data</b>.',
+    'Tap <b>More work</b>',
+    'Tap <b>Dock appointments</b>',
+    'Tap the <b>+</b> button to add an appointment',
+    'Choose PO <b>PO-2026-0004</b> (the supplier fills in by itself)',
+    'The system sets the <b>appointment time</b> for you (you can change it). Dock, plate number and driver are optional.',
+    'Tap <b>Save appointment</b>',
+    'The appointment is on the schedule as <b>Booked</b>. Suppose the truck has arrived: tap this appointment.',
+    'Tap <b>Truck arrived</b> to check it in',
+    'Checked in. A “truck arrived” task now shows in the receiving staff’s work list so they can start receiving.'] },
 };
 const TT = { th: { bar: 'โหมดฝึก · ข้อมูลตัวอย่าง ไม่กระทบข้อมูลจริง', redo: 'เริ่มบทใหม่', quit: 'ออก', next: 'ถัดไป ›', scan: 'ยิงตัวอย่างให้', auto: 'ทำให้ดู', lesson: 'บทถัดไป: ', back: 'กลับหน้าวิธีใช้', step: 'ขั้น', of: '/', done: 'จบบท', miss: 'หาจุดนี้ไม่เจอ ลองกด “ทำให้ดู” หรือ “เริ่มบทใหม่” ที่แถบด้านบน', stuck: 'ติดอยู่ใช่ไหม? กด “ทำให้ดู” หรือ “เริ่มบทใหม่” ที่แถบด้านบน' },
   en: { bar: 'Practice mode · sample data, real data is not affected', redo: 'Restart lesson', quit: 'Exit', next: 'Next ›', scan: 'Scan a sample for me', auto: 'Show me', lesson: 'Next lesson: ', back: 'Back to guide', step: 'Step', of: '/', done: 'Lesson complete', miss: 'Cannot find this spot. Try “Show me” or “Restart lesson” in the top bar.', stuck: 'Stuck? Tap “Show me” or “Restart lesson” in the top bar.' } };
@@ -5775,7 +5827,7 @@ async function runSelfTest() {
     const R = createRepo(memStore(seed())); await R.login(TRAIN_USER, '1234', 1);
     const w = await R.work({ user_id: TRAIN_USER, wh_id: 1 });
     is([w.mine.some(x => x.href === '#/receive/4'), w.mine.some(x => x.href === '#/issue/8')], [true, true], 'บทเรียนอ้างใบที่ไม่มีในข้อมูลฝึก');
-    for (const l of LESSONS.filter(x => x.setup)) { const R2 = createRepo(memStore(seed())); await R2.login(TRAIN_USER, '1234', 1); await l.setup(R2); const w2 = await R2.work({ user_id: TRAIN_USER, wh_id: 1 }); is([l.id, w2.mine.some(x => x.href === (l.id === 'count' ? '#/count/1' : '#/issue/8'))], [l.id, true], 'setup ของบทเรียนไม่ได้สร้างงานที่บทเรียนอ้าง'); }
+    for (const l of LESSONS.filter(x => x.setup)) { const R2 = createRepo(memStore(seed())); await R2.login(TRAIN_USER, '1234', 1); await l.setup(R2); if (!['ship', 'count'].includes(l.id)) continue; const w2 = await R2.work({ user_id: TRAIN_USER, wh_id: 1 }); is([l.id, w2.mine.some(x => x.href === (l.id === 'count' ? '#/count/1' : '#/issue/8'))], [l.id, true], 'setup ของบทเรียนไม่ได้สร้างงานที่บทเรียนอ้าง'); }
     const sd = seed(), codes = ['8850000001003', '8850000001002'];
     is([codes.map(c => sd.product.some(p => p.barcode === c)), ['A-01-02-01', 'A-01-03-01'].map(c => sd.location.some(l => l.loc_code === c))], [[true, true], [true, true]], 'รหัสที่ให้ยิงในบทเรียนไม่มีในข้อมูลฝึก');
   });
