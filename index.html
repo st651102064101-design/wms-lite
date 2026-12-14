@@ -456,7 +456,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.115';
+const APP_VER = '2026.12.10.116';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1521,7 +1521,7 @@ function createRepo(store) {
       const pos = db.purchase_order.filter(p => p.wh_id === ctx.wh_id && ['OPEN', 'PARTIAL'].includes(p.po_status)).sort((a, b) => a.ordered_at.localeCompare(b.ordered_at));
       const issues = db.issue_order.filter(o => o.wh_id === ctx.wh_id && ['OPEN', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED'].includes(o.issue_status)).sort((a, b) => a.required_at.localeCompare(b.required_at));
       const tasks = db.count_task.filter(t => t.wh_id === ctx.wh_id);
-      const forMe = x => !x.assigned_to || x.assigned_to === user.user_id, toMe = x => x.assigned_to === user.user_id ? ' · มอบให้คุณ' : '';
+      const forMe = x => !x.assigned_to || x.assigned_to === user.user_id, toMe = x => x.assigned_to === user.user_id ? ' · มอบให้คุณ' : x.assigned_to ? ' · ผู้รับ: ' + ((get(db, 'app_user', 'user_id', x.assigned_to) || {}).full_name || '-') : ' · ยังไม่มีผู้รับ';
       if (can(db, user, 'receive')) db.dock_appointment.filter(a => a.wh_id === ctx.wh_id && a.slot_at.startsWith(today()) && ['BOOKED', 'ARRIVED'].includes(a.status)).sort((a, b) => a.slot_at.localeCompare(b.slot_at)).forEach(a => { const v = apptView(db, a);
         mine.push({ k: 'dock', sec: 'receive', icon: 'truck', title: `${a.status === 'ARRIVED' ? 'รถถึงแล้ว' : v.overdue ? 'รถยังไม่มา' : 'รถเข้า'} ${a.slot_at.slice(11, 16)}${a.dock ? ' · ' + a.dock : ''}`, sub: [nm(v, 'supplier_name'), v.po_no, a.vehicle_no].filter(Boolean).join(' · '), href: '#/dock', late: v.overdue }); });
       if (can(db, user, 'receive')) pos.filter(forMe).forEach(p => { const left = poLines(db, p.po_id).filter(l => l.remain_base > 0).length;
