@@ -451,7 +451,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.100';
+const APP_VER = '2026.12.10.101';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4475,19 +4475,28 @@ let lastQuery = '';
    งาน (ทุกคน): ยิงอะไรก็ได้แล้วระบบพาไปหน้าที่ถูก + การ์ดงานค้างเรียงงานเลยกำหนดก่อน
    รอหัวหน้า (SUPERVISOR/ADMIN): ผลนับรออนุมัติ ใบงานเลยกำหนด PO ค้างนาน ร่างใบรับของคนอื่น
    ===================================================================== */
+/* จัดงานเป็นกลุ่มตามประเภทงานหน้างาน: เลยกำหนดขึ้นก่อน แล้วตามลำดับ รับ → เก็บ → เบิก/ส่งออก → นับ → ปรับยอด */
+const WORK_SECS = [['receive', 'รับเข้า'], ['move', 'เก็บของจากจุดพัก'], ['issue', 'เบิก / ส่งออก'], ['count', 'นับสต็อก'], ['stock', 'ปรับยอด'], ['master', 'อื่น ๆ']];
+const workGroups = list => {
+  const late = list.filter(x => x.late), rest = list.filter(x => !x.late), out = [];
+  if (late.length) out.push(['ด่วน / เลยกำหนด', late]);
+  WORK_SECS.forEach(([k, t]) => { const g = rest.filter(x => x.sec === k); if (g.length) out.push([t, g]); });
+  return out;
+};
+const workHtml = list => workGroups(list).map(([t, g]) => `<div class="cathd">${esc(t)} · ${g.length}</div>` + g.map(workCard).join('')).join('');
 const workCard = x => `<a class="card ${x.late ? 'late' : ''}" href="${x.href}" data-sec="${x.sec}"><div class="row"><span class="wk">${ic(x.icon)}</span><div class="grow"><b class="wrap">${esc(x.title)}</b><div class="mute small cut">${esc(x.sub)}</div></div>${x.draft ? `<span class="pill warn">ร่าง</span>` : ''}${ic('next')}</div></a>`;
 const goScan = async code => { const t = await Repo.whereTo(code, App.ctx); Feedback.tick(); back_ = location.hash; App.go(t.href); };
 async function workScreen() {
   const S = { parent: App.home() };
   S.reload = async () => { S.w = await Repo.work(App.ctx); }; await S.reload();
-  S.html = () => `<div class="pane"><h1>งานของฉัน</h1>${Scanner.box('ยิงอะไรก็ได้')}<div class="cards">${S.w.mine.map(workCard).join('') || empty('check', 'ไม่มีงานค้าง')}</div></div>`;
+  S.html = () => `<div class="pane"><h1>งานของฉัน</h1>${Scanner.box('ยิงอะไรก็ได้')}<div class="cards">${workHtml(S.w.mine) || empty('check', 'ไม่มีงานค้าง')}</div></div>`;
   S.scan = goScan;
   return S;
 }
 async function todoScreen() {
   const S = { parent: '#/todo' };
   S.reload = async () => { S.w = await Repo.work(App.ctx); }; await S.reload();
-  S.html = () => { const n = S.w.mine.length; return `<div class="pane"><h1>รอหัวหน้า</h1>${Scanner.box('ยิงอะไรก็ได้')}<div class="cards">${S.w.boss.map(workCard).join('') || empty('check', 'ไม่มีเรื่องรอตัดสินใจ')}</div>
+  S.html = () => { const n = S.w.mine.length; return `<div class="pane"><h1>รอหัวหน้า</h1>${Scanner.box('ยิงอะไรก็ได้')}<div class="cards">${workHtml(S.w.boss) || empty('check', 'ไม่มีเรื่องรอตัดสินใจ')}</div>
     <a class="card" href="#/work"><div class="row"><span class="wk">${ic('clipboard')}</span><div class="grow"><b>งานหน้างาน</b><div class="mute small">${n ? `${n} งานรอพนักงาน` : 'ไม่มีงานค้าง'}</div></div>${ic('next')}</div></a></div>`; };
   S.scan = goScan;
   S.fab = () => [App.can('doc') && { l: 'สร้าง PO', i: 'clipboard', run: newDoc('purchase_order') }, App.can('doc') && { l: 'สร้างใบงาน เบิก / ขาย / โอน', i: 'outbox', run: newDoc('issue_order') },
