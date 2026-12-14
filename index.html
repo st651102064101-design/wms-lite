@@ -451,7 +451,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.109';
+const APP_VER = '2026.12.10.111';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -574,8 +574,8 @@ const ENT = {
     { n: 'rate_in_unit', grp: 'อัตราค่าบริการ 3PL', l: 'รับเข้า ต่อหน่วย', num: 1 }, { n: 'rate_in_line', grp: 'อัตราค่าบริการ 3PL', l: 'รับเข้า ต่อรายการ', num: 1 },
     { n: 'rate_out_unit', grp: 'อัตราค่าบริการ 3PL', l: 'จ่ายออก ต่อหน่วย', num: 1 }, { n: 'rate_out_order', grp: 'อัตราค่าบริการ 3PL', l: 'จ่ายออก ต่อใบส่ง', num: 1 },
     { n: 'rate_pack_box', grp: 'อัตราค่าบริการ 3PL', l: 'แพ็ค ต่อกล่อง', num: 1 }, { n: 'fee_month', grp: 'อัตราค่าบริการ 3PL', l: 'ค่าคงที่ ต่อเดือน', num: 1 }] },
-  shift: { title: 'กะงาน', icon: 'clock', pk: 'shift_id', name: r => r.shift_name, sub: r => `${r.shift_code} · ${r.start_time}–${r.end_time}`, active: true, wh: true, fields: [
-    { n: 'shift_code', l: 'รหัสกะ', max: 10, req: 1, code: 1 }, { n: 'shift_name', l: 'ชื่อกะ', max: 50, req: 1 },
+  shift: { title: 'กะงาน', icon: 'clock', pk: 'shift_id', name: r => nm(r, 'shift_name'), sub: r => `${r.shift_code} · ${r.start_time}–${r.end_time}`, active: true, wh: true, fields: [
+    { n: 'shift_code', l: 'รหัสกะ', max: 10, req: 1, code: 1 }, { n: 'shift_name', l: 'ชื่อกะ', max: 50, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 50, en: 1, of: 'shift_name' },
     { n: 'start_time', l: 'เริ่ม (HH:MM)', max: 5, req: 1, def: '08:00' }, { n: 'end_time', l: 'เลิก (HH:MM ข้ามเที่ยงคืนได้)', max: 5, req: 1, def: '17:00' }] },
   app_user: { title: 'ผู้ใช้', icon: 'user', pk: 'user_id', name: r => r.full_name, sub: r => `${r.username} · ${roleName(r.role)}${r.all_wh ? ' · ทุกคลัง' : r._whs && r._whs.length > 1 ? ` · ${r._whs.length} คลัง` : ''}`, active: true, fields: [
     { n: 'username', l: 'ชื่อเข้าระบบ', max: 50, req: 1, code: 1 }, { n: 'full_name', l: 'ชื่อ-นามสกุล', max: 100, req: 1 },
@@ -1328,7 +1328,7 @@ function createRepo(store) {
     };
     const tagged = find.epc();
     if (tagged && want !== 'product' && want !== 'location' && want !== 'serial') return tagged;
-    for (const t of [want, 'product', 'location', 'pallet', 'serial']) { const x = t && find[t](); if (x) return x; }
+    for (const t of [want, 'product', 'location', 'pallet', 'serial']) { const x = t && find[t](); if (x) return x.type === 'product' ? { ...x, uoms: db.product_uom.filter(u => u.product_id === x.product.product_id).map(u => ({ uom_code: u.uom_code, qty_per_base: u.qty_per_base, is_base: u.is_base })) } : x; }
     return null;
   }
   /** แถวสต็อกพร้อมข้อมูลประกอบสำหรับแสดงผล */
@@ -1427,7 +1427,7 @@ function createRepo(store) {
     const lines = db.count_line.filter(l => l.task_id === t.task_id).sort((a, b) => a.line_no - b.line_no).map(l => {
       const p = get(db, 'product', 'product_id', l.product_id), lot = get(db, 'lot', 'lot_id', l.lot_id), pal = l.pallet_id ? get(db, 'pallet', 'pallet_id', l.pallet_id) : null;
       const on = l.stock_id ? db.serial.filter(s => s.stock_id === l.stock_id).map(s => s.serial_no) : [];
-      return { ...l, sku: p.sku, product_name: nm(p, 'product_name'), base_uom: p.base_uom, is_serial: !!p.is_serial_tracked, is_lot: !!p.is_lot_tracked, lot_no: lot ? lot.lot_no : '', lpn: pal ? pal.lpn : '', on_serials: on, counted_serials: String(l.serials || '').split(',').filter(Boolean) };
+      return { ...l, sku: p.sku, product_name: nm(p, 'product_name'), base_uom: p.base_uom, uoms: db.product_uom.filter(u => u.product_id === p.product_id).map(u => ({ uom_code: u.uom_code, qty_per_base: u.qty_per_base, is_base: u.is_base })), is_serial: !!p.is_serial_tracked, is_lot: !!p.is_lot_tracked, lot_no: lot ? lot.lot_no : '', lpn: pal ? pal.lpn : '', on_serials: on, counted_serials: String(l.serials || '').split(',').filter(Boolean) };
     });
     return { task: t, location: loc, lines, done: lines.filter(l => l.counted_qty != null).length, assigned_name: t.assigned_to ? (get(db, 'app_user', 'user_id', t.assigned_to) || {}).full_name || '' : '' };
   }
@@ -2766,12 +2766,19 @@ function createRepo(store) {
         return { kpi: [['เจ้าของ', rows.filter(x => x.code !== '-').length], ['ช่องที่ใช้', sum(rows, x => x.loc)], ['พาเลท', sum(rows, x => x.lpn)]], cols: [c('code', 'รหัส'), c('name', 'เจ้าของสินค้า'), c('sku', 'SKU ที่มีของ', 1), c('on', 'คงเหลือ (หน่วยฐาน)', 1), c('loc', 'ช่องที่ใช้', 1), c('lpn', 'พาเลท', 1), c('rl', 'รับ (รายการ)', 1), c('rq', 'รับ (จำนวน)', 1), c('sl', 'จ่าย (รายการ)', 1), c('sq', 'จ่าย (จำนวน)', 1), c('adj', 'ปรับยอด', 1)], rows };
       }
       if (name === 'card') {
-        const cols = [c('at', 'วันเวลา'), c('type', 'รายการ'), c('ref', 'เอกสาร'), c('where', 'ตำแหน่ง'), c('lot', 'Lot'), c('in', 'เข้า', 1), c('out', 'ออก', 1), c('mv', 'ย้าย', 1), c('bal', 'คงเหลือ', 1), c('by', 'ผู้ทำ')];
+        const cols = [c('at', 'วันเวลา'), c('type', 'รายการ'), c('ref', 'เอกสาร'), c('where', 'ตำแหน่ง'), c('lot', 'Lot'), c('in', 'เข้า', 1), c('out', 'ออก', 1), c('mv', 'ย้าย', 1), c('pack', 'คิดเป็นหน่วยใหญ่'), c('bal', 'คงเหลือ', 1), c('by', 'ผู้ทำ')];
         if (!p.product_id) return { kpi: [], cols, rows: [], need: 'เลือกสินค้า' };
         const g = groupTxn(db, db.inventory_transaction.filter(t => t.product_id === p.product_id && txnHere(here, t))), mv = t => t.type === 'MOVE' || t.type === 'SPLIT'; let bal = 0, open = 0; const rows = [];
         g.forEach(t => { if (!mv(t)) bal = r3(bal + t.qty); if (p.from && t.at < p.from) { open = bal; return; }
-          rows.push({ at: t.at, type: TXN_NAME[t.type] + (t.reason ? ' · ' + reasonTxt(t.reason) : ''), ref: t.ref || '', where: t.type === 'ADJUST' ? t.to : [t.from, t.to].filter(Boolean).join(' → '), lot: t.lot_no === 'NO-LOT' ? '' : t.lot_no, in: !mv(t) && t.qty > 0 ? t.qty : '', out: !mv(t) && t.qty < 0 ? -t.qty : '', mv: mv(t) ? t.qty : '', bal, by: t.by }); });
+          rows.push({ at: t.at, type: TXN_NAME[t.type] + (t.reason ? ' · ' + reasonTxt(t.reason) : ''), ref: t.ref || '', where: t.type === 'ADJUST' ? t.to : [t.from, t.to].filter(Boolean).join(' → '), lot: t.lot_no === 'NO-LOT' ? '' : t.lot_no, in: !mv(t) && t.qty > 0 ? t.qty : '', out: !mv(t) && t.qty < 0 ? -t.qty : '', mv: mv(t) ? t.qty : '', pack: t.pack || '', bal, by: t.by }); });
         return { kpi: [['ยกมา', open], ['เข้า', sum(rows, x => x.in || 0)], ['ออก', sum(rows, x => x.out || 0)], ['คงเหลือ', bal]], cols, rows: rows.reverse() };
+      }
+      if (name === 'ledger') {
+        const cols = [c('at', 'วันเวลา'), c('sku', 'รหัสสินค้า'), c('name', 'ชื่อสินค้า'), c('type', 'รายการ'), c('where', 'ตำแหน่ง'), c('lot', 'Lot'), c('in', 'เข้า', 1), c('out', 'ออก', 1), c('mv', 'ย้าย', 1), c('uom', 'หน่วย'), c('pack', 'คิดเป็นหน่วยใหญ่'), c('ref', 'เอกสาร'), c('by', 'ผู้ทำ')];
+        const mv = t => t.type === 'MOVE' || t.type === 'SPLIT';
+        const rows = groupTxn(db, db.inventory_transaction.filter(t => txnHere(here, t) && (!p.from || t.created_at >= p.from))).reverse().map(t => ({ at: t.at, sku: t.product.sku, name: nm(t.product, 'product_name'), type: TXN_NAME[t.type] + (t.reason ? ' · ' + reasonTxt(t.reason) : ''),
+          where: t.type === 'ADJUST' ? t.to : [t.from, t.to].filter(Boolean).join(' → '), lot: t.lot_no === 'NO-LOT' ? '' : t.lot_no, in: !mv(t) && t.qty > 0 ? t.qty : '', out: !mv(t) && t.qty < 0 ? -t.qty : '', mv: mv(t) ? Math.abs(t.qty) : '', uom: t.product.base_uom, pack: t.pack || '', ref: t.ref || '', by: t.by, late: t.type === 'ADJUST' }));
+        return { kpi: [['รายการ', rows.length], ['เข้า', sum(rows, x => x.in || 0)], ['ออก', sum(rows, x => x.out || 0)]], cols, rows };
       }
       if (name === 'rack') {
         const occ = occupancy(db, here), racks = new Map(), others = [], rows = db.location.filter(l => l.wh_id === ctx.wh_id).sort((a, b) => a.loc_code.localeCompare(b.loc_code)).map(l => {
@@ -3070,7 +3077,7 @@ function createRepo(store) {
       groups.set(k, { id: t.txn_id, type: t.txn_type, at: t.created_at, qty: t.qty_base, n: 1, product: get(db, 'product', 'product_id', t.product_id), lot_no: get(db, 'lot', 'lot_id', t.lot_id).lot_no,
         from: at(t.from_location_id, t.from_pallet_id), to: at(t.to_location_id, t.to_pallet_id), reason: t.reason_code, ref: ref ? ref.gr_no || ref.issue_no : t.ref_doc_type, by: get(db, 'app_user', 'user_id', t.created_by).full_name });
     });
-    return [...groups.values()].sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
+    return [...groups.values()].map(g => ({ ...g, pack: packs(Math.abs(g.qty), db.product_uom.filter(u => u.product_id === g.product.product_id)) })).sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
   }
   function serialWh(db, s) {
     if (s.stock_id) return get(db, 'location', 'location_id', get(db, 'inventory', 'stock_id', s.stock_id).location_id).wh_id;
@@ -4650,7 +4657,7 @@ async function stockScreen([k, id]) {
       ${v.serial ? `<div class="card">${kv([['สถานะ', `<span class="pill ${SN_ST[v.serial.status][1]}">${v.serial.status === 'ISSUED' && !v.issue ? 'ปรับออก' : SN_ST[v.serial.status][0]}</span>`], v.issue && ['ใบงาน', `<span class="mono">${esc(v.issue.issue_no)}</span>`]])}</div>` : ''}
       ${k === 't' && on.length && App.can('move') ? btn('pal', 'pallet', 'ย้ายทั้งพาเลท', { main: false }) : ''}<div class="cards">${on.map(rowCard).join('') || (v.serial ? '' : empty('box', 'ไม่มีของ'))}</div>${zero.length ? `<details><summary style="min-height:56px;display:flex;align-items:center;font-weight:600;cursor:pointer">ยอด 0 (${zero.length}) ▾</summary><div class="cards">${zero.map(rowCard).join('')}</div></details>` : ''}
       ${!App.can('move') && !can ? '' : sel ? act(...[App.can('move') && btn('move', 'move', 'ย้าย', { main: true, dis: sel.available_qty <= 0 }), btn('adj', can ? 'adjust' : 'lock', 'ปรับยอด', { main: false })].filter(Boolean)) : on.length > 1 ? '<p class="mute" style="text-align:center">แตะรายการเพื่อย้ายหรือปรับยอด</p>' : ''}`;
-    const hist = `<ul class="tl">${S.h.map(t => `<li><span class="dot" data-sec="${TXN[t.type][2]}">${ic(TXN[t.type][1])}</span><div class="grow"><b>${TXN[t.type][0]}${t.reason ? ' · ' + esc(reasonTxt(t.reason)) : ''}</b>${k === 'l' || k === 't' ? `<div class="wrap">${esc(t.product.product_name)}</div>` : ''}<div class="mono small wrap">${esc(t.type === 'ADJUST' ? t.to : [t.from, t.to].filter(Boolean).join(' → '))}${t.lot_no !== 'NO-LOT' ? ' · ' + esc(t.lot_no) : ''}</div><div class="mute small">${when(t.at)} · ${esc(t.by)}${t.ref ? ' · ' + esc(t.ref) : ''}</div></div><b class="mid num" style="color:${t.type === 'MOVE' ? 'inherit' : t.qty < 0 ? 'var(--bad)' : 'var(--ok)'}">${t.type === 'MOVE' ? '' : t.qty > 0 ? '+' : '−'}${fmt(Math.abs(t.qty))}</b></li>`).join('')}</ul>${S.h.length ? '' : empty('clock', 'ยังไม่มีประวัติ')}`;
+    const hist = `<ul class="tl">${S.h.map(t => `<li><span class="dot" data-sec="${TXN[t.type][2]}">${ic(TXN[t.type][1])}</span><div class="grow"><b>${TXN[t.type][0]}${t.reason ? ' · ' + esc(reasonTxt(t.reason)) : ''}</b>${k === 'l' || k === 't' ? `<div class="wrap">${esc(t.product.product_name)}</div>` : ''}<div class="mono small wrap">${esc(t.type === 'ADJUST' ? t.to : [t.from, t.to].filter(Boolean).join(' → '))}${t.lot_no !== 'NO-LOT' ? ' · ' + esc(t.lot_no) : ''}</div><div class="mute small">${when(t.at)} · ${esc(t.by)}${t.ref ? ' · ' + esc(t.ref) : ''}</div></div><b class="mid num" style="color:${t.type === 'MOVE' ? 'inherit' : t.qty < 0 ? 'var(--bad)' : 'var(--ok)'}">${t.type === 'MOVE' ? '' : t.qty > 0 ? '+' : '−'}${fmt(Math.abs(t.qty))}${t.pack ? `<div class="unit" style="font-weight:400">${esc(t.pack)}</div>` : ''}</b></li>`).join('')}</ul>${S.h.length ? '' : empty('clock', 'ยังไม่มีประวัติ')}`;
     return `${top_(title, sub, 'back1')}<div class="seg" role="tablist"><button role="tab" data-act="tab" data-t="now" aria-selected="${S.tab === 'now'}">สต็อก</button><button role="tab" data-act="tab" data-t="hist" aria-selected="${S.tab === 'hist'}">ประวัติ</button></div>${S.tab === 'now' ? now_ : hist}`;
   };
   S.html = () => split(listHtml(), k ? detail() : empty('box', 'เลือกสินค้า'), !!k);
@@ -4965,26 +4972,38 @@ async function countScreen([id]) {
   S.reload = async () => { S.list = await Repo.listCounts(App.ctx); if (id) S.c = await Repo.getCount(id, App.ctx); };
   await S.reload();
   const task = () => S.c.task, lines = () => S.c.lines, open = () => task().status === 'OPEN' || task().status === 'COUNTED';
-  const card = l => `<button class="card" data-act="line" data-n="${l.line_no}" ${open() ? '' : 'disabled'}><div class="row"><div class="grow"><b class="mono">${esc(l.sku)}</b><div class="mute small cut">${esc(l.product_name)}${l.lot_no && l.lot_no !== 'NO-LOT' ? ' · ' + esc(l.lot_no) : ''}${l.lpn ? ' · ' + esc(l.lpn) : ''}</div></div><div style="text-align:right">${l.counted_qty == null ? `<span class="pill warn">ยังไม่นับ</span>` : `<div class="mid">${fmt(l.counted_qty)}</div>`}<div class="unit">${l.system_qty == null ? '' : 'ระบบ ' + fmt(l.system_qty) + ' '}${esc(l.base_uom)}</div></div></div></button>`;
+  const boss = () => !S.c.blind && App.can('count_post');
+  const diffOf = l => l.counted_qty == null || l.system_qty == null ? null : r3(l.counted_qty - l.system_qty);
+  const todoOf = l => { const d = diffOf(l); return l.counted_qty == null ? ['ยังไม่ได้นับ', 'warn'] : d === 0 ? ['ตรงกับบันทึก', 'ok'] : [`ตรวจซ้ำก่อนปรับยอด (${d > 0 ? '+' : '−'}${fmt(Math.abs(d))})`, 'bad']; };
+  const packOf = (q, l) => q == null ? '' : packs(q, l.uoms);
+  const card = l => `<button class="card" data-act="line" data-n="${l.line_no}" ${open() ? '' : 'disabled'}><div class="row"><div class="grow"><b class="mono">${esc(l.sku)}</b><div class="mute small cut">${esc(l.product_name)}${l.lot_no && l.lot_no !== 'NO-LOT' ? ' · ' + esc(l.lot_no) : ''}${l.lpn ? ' · ' + esc(l.lpn) : ''}</div></div><div style="text-align:right">${l.counted_qty == null ? `<span class="pill warn">ยังไม่นับ</span>` : `<div class="mid">${fmt(l.counted_qty)}</div>${packOf(l.counted_qty, l) ? `<div class="unit">${esc(packOf(l.counted_qty, l))}</div>` : ''}`}<div class="unit">${l.system_qty == null ? '' : 'ระบบ ' + fmt(l.system_qty) + ' '}${esc(l.base_uom)}</div></div></div>${boss() && l.counted_qty != null ? `<div class="pills"><span class="pill ${todoOf(l)[1]}">${esc(todoOf(l)[0])}</span></div>` : ''}</button>`;
+  const tableHtml = () => `<div class="repwrap"><table class="rep"><thead><tr><th>สินค้า</th><th>Lot / พาเลท</th><th class="n">ระบบ</th><th class="n">นับได้</th><th>คิดเป็นหน่วยใหญ่</th><th class="n">ผลต่าง</th><th>สิ่งที่ต้องทำ</th></tr></thead><tbody>${lines().map(l => { const d = diffOf(l), td = todoOf(l); return `<tr class="${d ? 'late' : ''}"><td data-l="สินค้า"><button class="btn thin" data-act="line" data-n="${l.line_no}" ${open() ? '' : 'disabled'}>${esc(l.sku)} · ${esc(l.product_name)}</button></td><td data-l="Lot / พาเลท">${esc([l.lot_no !== 'NO-LOT' && l.lot_no, l.lpn].filter(Boolean).join(' · '))}</td><td data-l="ระบบ" class="n">${fmt(l.system_qty)} ${esc(l.base_uom)}</td><td data-l="นับได้" class="n">${l.counted_qty == null ? '' : fmt(l.counted_qty)}</td><td data-l="คิดเป็นหน่วยใหญ่">${esc(packOf(l.counted_qty, l))}</td><td data-l="ผลต่าง" class="n">${d == null ? '' : (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d))}</td><td data-l="สิ่งที่ต้องทำ"><span class="pill ${td[1]}">${esc(td[0])}</span></td></tr>`; }).join('')}</tbody></table></div>`;
   const listHtml = () => `<h1>นับสต็อก</h1>${Scanner.box('ยิงช่องที่จะนับ')}<div class="cards">${S.list.map(t => `<a class="card ${id === t.task_id ? 'on' : ''}" href="#/count/${t.task_id}"><div class="row"><b class="mono grow">${esc(t.loc_code)}</b><span class="pill ${t.status === 'COUNTED' ? 'ok' : 'warn'}">${t.status === 'COUNTED' ? 'นับครบ' : 'กำลังนับ'}</span></div><div class="mute small">${t.done}/${t.lines} รายการ · ช่องถูกล็อกจนกว่าจะบันทึกหรือยกเลิก</div></a>`).join('') || empty('count', 'ไม่มีงานนับ')}</div>`;
-  const detail = () => `${top_(S.c.location.loc_code, task().status === 'COUNTED' ? 'นับครบ รออนุมัติ' : task().status === 'POSTED' ? 'บันทึกแล้ว' : 'กำลังนับ', 'back1')}${open() ? methodSeg('count', false, id) + Scanner.box('ยิงสินค้าในช่อง') : ''}<div class="cards">${lines().map(card).join('') || empty('box', 'ช่องนี้ว่าง — ยิงสินค้าถ้าพบของ')}</div>${open() ? assignBtn(S.c.assigned_name) : ''}${!open() ? '' : App.can('count_post') ? act(btn('post', 'check', 'บันทึกผลนับ', { dis: task().status !== 'COUNTED' }), btn('cancel', 'x', 'ยกเลิกใบนับ', { main: false, red: true })) : task().status === 'COUNTED' ? `<div class="notice ok">${ic('check')}<span>นับครบแล้ว ส่งให้หัวหน้าตรวจ</span></div>${act(btn('home', 'check', 'กลับหน้างาน'))}` : act(btn('home', 'clock', 'พักไว้ก่อน', { main: false }))}`;
+  const detail = () => `${top_(S.c.location.loc_code, task().status === 'COUNTED' ? 'นับครบ รออนุมัติ' : task().status === 'POSTED' ? 'บันทึกแล้ว' : 'กำลังนับ', 'back1')}${boss() && task().status !== 'OPEN' ? (() => { const off = lines().filter(l => diffOf(l)).length; return `<div class="notice ${off ? 'bad' : 'ok'}">${ic(off ? 'alert' : 'check')}<span>${off ? `ยอดไม่ตรง ${off} รายการ ตรวจซ้ำก่อนบันทึกผลนับ` : 'ยอดตรงทุกรายการ'}</span></div>`; })() : ''}${open() ? methodSeg('count', false, id) + Scanner.box('ยิงสินค้าในช่อง') : ''}${boss() && lines().length ? tableHtml() : `<div class="cards">${lines().map(card).join('') || empty('box', 'ช่องนี้ว่าง — ยิงสินค้าถ้าพบของ')}</div>`}${open() ? assignBtn(S.c.assigned_name) : ''}${!open() ? '' : App.can('count_post') ? act(btn('post', 'check', 'บันทึกผลนับ', { dis: task().status !== 'COUNTED' }), btn('cancel', 'x', 'ยกเลิกใบนับ', { main: false, red: true })) : task().status === 'COUNTED' ? `<div class="notice ok">${ic('check')}<span>นับครบแล้ว ส่งให้หัวหน้าตรวจ</span></div>${act(btn('home', 'check', 'กลับหน้างาน'))}` : act(btn('home', 'clock', 'พักไว้ก่อน', { main: false }))}`;
   S.html = () => split(listHtml(), id ? detail() : empty('count', 'ยิงช่อง หรือเลือกใบนับ'), !!id);
   S.after = () => { const p = pendingCount; if (!p || p.task_id !== id) return; pendingCount = null; const l = lines().find(x => x.line_no === p.line_no); if (l && open()) ask(l); };
+  const unitsOf = (line, product) => ((line ? line.uoms : product && product._uoms) || []).filter(u => u.qty_per_base > 0).sort((a, b) => b.qty_per_base - a.qty_per_base);
+  const splitUnits = (q, us) => { let rest = r3(q); return us.map(u => { const n = u.qty_per_base === 1 ? rest : Math.floor(rest / u.qty_per_base + 1e-9); rest = r3(rest - n * u.qty_per_base); return n; }); };
+  const countTotal = () => { const ins = [...sheetEl.querySelectorAll('[data-uq]')]; if (!ins.length) return readQty(); if (ins.every(i => !i.value.trim())) return NaN; let t = 0; for (const i of ins) { const v = i.value.trim(); if (!v) continue; if (!/^\d+(\.\d{1,3})?$/.test(v)) return NaN; t += Number(v) * Number(i.dataset.f); } return r3(t); };
+  const showTotal = base => { const el = sheetEl.querySelector('#ctot'); if (!el) return; const q = countTotal(); el.textContent = Number.isNaN(q) ? 'ยังไม่ได้นับ' : `รวม ${fmt(q)} ${base}`; };
   function ask(line, product) {
     const serial = line ? line.is_serial : product.is_serial_tracked, lot = line ? line.is_lot : product.is_lot_tracked;
     const picked = new Set(line && line.counted_qty != null ? line.counted_serials : (line ? line.on_serials : []));
-    const title = line ? line.sku : product.sku;
+    const title = line ? line.sku : product.sku, base = line ? line.base_uom : product.base_uom, us = serial ? [] : unitsOf(line, product), multi = us.length > 1;
+    const prev = line && line.counted_qty != null ? line.counted_qty : null, parts = prev == null ? us.map(() => '') : splitUnits(prev, us);
     const body = serial
       ? `<p class="mute">แตะหรือยิง S/N ที่ยังอยู่ในช่อง</p>${Scanner.box('S/N')}<div class="sn" id="sns">${[...new Set([...(line ? line.on_serials : []), ...picked])].map(s => `<button type="button" class="${picked.has(s) ? 'on' : ''}" data-sn="${esc(s)}">${picked.has(s) ? ic('check') : ''}${esc(s)}</button>`).join('')}</div>`
-      : `<div class="ask">นับได้จริงกี่ ${esc(line ? line.base_uom : product.base_uom)}?</div>${stepper(line && line.counted_qty != null ? line.counted_qty : line && line.system_qty != null ? line.system_qty : 0)}${!line && lot ? `<label class="fld"><span>Lot</span><input id="lotno" autocomplete="off" autocapitalize="characters"></label>` : ''}`;
-    Sheet.open({ title, body, foot: btn('save', 'check', 'บันทึกจำนวน'), scan: serial ? async code => { const b = sheetEl.querySelector(`[data-sn="${CSS.escape(code)}"]`); if (b) b.click(); else { picked.add(code); const d = sheetEl.querySelector('#sns'); const n = document.createElement('button'); n.type = 'button'; n.className = 'on'; n.dataset.sn = code; n.innerHTML = ic('check') + esc(code); d.appendChild(n); Feedback.tick(); } } : null,
-      act: { async save() {
+      : `${multi ? `<div class="ask">นับได้เท่าไร แยกตามหน่วย</div>${us.map((u, n) => `<label class="fld"><span>${esc(u.uom_code)}${u.qty_per_base === 1 ? '' : ` (1 = ${fmt(u.qty_per_base)} ${esc(base)})`}</span><input data-uq inputmode="decimal" autocomplete="off" data-f="${u.qty_per_base}" value="${parts[n]}" placeholder="ยังไม่ได้นับ"></label>`).join('')}<p class="mid" id="ctot"></p>` : `<div class="ask">นับได้จริงกี่ ${esc(base)}?</div>${stepper(prev == null ? '' : prev)}`}<p class="mute small">ช่องว่าง = ยังไม่ได้นับ · ของหมดให้ใส่ 0</p><button type="button" class="btn thin" data-act="czero">${ic('x')}นับได้ 0 (ของหมด)</button>${!line && lot ? `<label class="fld"><span>Lot</span><input id="lotno" autocomplete="off" autocapitalize="characters"></label>` : ''}<div id="msg"></div>`;
+    Sheet.open({ title, body, foot: btn('save', 'check', 'บันทึกจำนวน'), change: () => showTotal(base), scan: serial ? async code => { const b = sheetEl.querySelector(`[data-sn="${CSS.escape(code)}"]`); if (b) b.click(); else { picked.add(code); const d = sheetEl.querySelector('#sns'); const n = document.createElement('button'); n.type = 'button'; n.className = 'on'; n.dataset.sn = code; n.innerHTML = ic('check') + esc(code); d.appendChild(n); Feedback.tick(); } } : null,
+      act: { czero() { sheetEl.querySelectorAll('[data-uq]').forEach(i => { i.value = 0; }); if (sheetEl.querySelector('#qty')) sheetEl.querySelector('#qty').value = 0; showTotal(base); },
+      async save() {
         const serials = serial ? [...sheetEl.querySelectorAll('#sns button.on')].map(b => b.dataset.sn) : null;
         const payload = { task_id: id, ...(line ? { line_no: line.line_no } : { product_id: product.product_id, lot_no: lot ? sheetEl.querySelector('#lotno').value : null }) };
-        if (serial) payload.serials = serials; else payload.counted_qty = readQty();
-        if (!serial && Number.isNaN(payload.counted_qty)) fail('BAD_QTY', 'จำนวนไม่ถูกต้อง');
+        if (serial) payload.serials = serials; else payload.counted_qty = countTotal();
+        if (!serial && Number.isNaN(payload.counted_qty)) { sheetEl.querySelector('#msg').innerHTML = `<div class="notice bad">${ic('alert')}<span>ยังไม่ได้ใส่จำนวน ถ้านับแล้วไม่มีของให้กด "นับได้ 0"</span></div>`; Feedback.bad('ยังไม่ได้ใส่จำนวน'); return; }
         await Repo.saveCount(payload, App.ctx, newKey('CC')); Sheet.close(); await S.reload(); if (task().status === 'COUNTED') Feedback.done('นับครบทุกรายการแล้ว รออนุมัติ'); else Feedback.ok('บันทึกจำนวนแล้ว'); App.render(false);
       } } });
+    if (!serial) showTotal(base);
     if (serial) sheetEl.querySelectorAll('#sns button').forEach(b => b.addEventListener('click', () => { b.classList.toggle('on'); const on = b.classList.contains('on'); b.innerHTML = (on ? ic('check') : '') + esc(b.dataset.sn); if (on) picked.add(b.dataset.sn); else picked.delete(b.dataset.sn); }));
   }
   S.scan = async code => {
@@ -4997,7 +5016,7 @@ async function countScreen([id]) {
     if (!open()) return;
     const x = await Repo.resolve(code, App.ctx, 'product'); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่รู้จักสินค้า ${code}`);
     const hit = lines().filter(l => l.product_id === x.product.product_id);
-    Feedback.tick(); if (hit.length === 1) return ask(hit[0]); if (!hit.length) return ask(null, x.product);
+    Feedback.tick(); if (hit.length === 1) return ask(hit[0]); if (!hit.length) return ask(null, { ...x.product, _uoms: x.uoms });
     const v = await Sheet.choose(x.product.sku, hit.map(l => ({ label: l.lot_no && l.lot_no !== 'NO-LOT' ? l.lot_no : 'ไม่ระบุ Lot', sub: l.lpn || 'วางพื้น', icon: 'tag', value: l }))); if (v) ask(v);
   };
   S.act = {
@@ -5198,11 +5217,11 @@ const sheetRows = (ent, table) => {
   return table.slice(1).map(r => Object.fromEntries(cols.map((c, i) => c && [c, String(r[i] == null ? '' : r[i]).replace(/^'(?=[=+\-@\t])/, '')]).filter(Boolean)));
 };
 const toCsv = (cols, rows) => { const q = v => { let x = v == null ? '' : v; if (typeof x === 'string' && /^[=+\-@\t]/.test(x)) x = "'" + x; return `"${String(x).replace(/"/g, '""')}"`; }; return '\uFEFF' + [cols.map(c => q(c.l)), ...rows.map(r => cols.map(c => q(r[c.k])))].map(r => r.join(',')).join('\r\n'); };
-const REPORTS = { whs: ['ภาพรวมทุกคลัง', 'warehouse'], category: ['แยกหมวดสินค้า', 'tag'], owner: ['แยกเจ้าของสินค้า', 'mark'], stock: ['สต็อกคงเหลือ', 'box'], value: ['มูลค่าคงคลัง', 'chart'], move: ['สรุปรับ-จ่าย', 'clipboard'], reorder: ['ถึงจุดสั่งซื้อ', 'inbox'], expiry: ['ใกล้หมดอายุ', 'alert'], dead: ['สินค้าค้างสต็อก', 'clock'], abc: ['จัดกลุ่ม ABC / รอบนับ', 'count'], transit: ['ของอยู่ระหว่างขนส่ง', 'truck'], replen: ['จุดเติม', 'rack'], rack: ['ผังแร็ค', 'rack'], card: ['สต็อกการ์ด', 'clipboard'], aging: ['อายุสต็อก', 'clock'], po: ['PO ค้างรับ', 'inbox'], issue: ['ใบงานค้าง', 'outbox'], shipped: ['ส่งออกแล้ว', 'truck'], packed: ['ของในกล่อง', 'box'], shift: ['ผลงานตามกะ', 'clock'], billing: ['ค่าบริการ 3PL', 'chart'], adjust: ['ประวัติปรับยอด', 'adjust'], barcode: ['ประวัติบาร์โค้ด', 'scan'] };
-const REPORT_GROUPS = [['ภาพรวม', ['whs', 'category', 'owner', 'billing', 'value', 'move', 'aging', 'transit']], ['สต็อก', ['stock', 'card', 'rack', 'replen', 'reorder', 'expiry', 'abc', 'dead']], ['รับเข้า / ส่งออก', ['po', 'issue', 'shipped', 'packed']], ['ตรวจสอบย้อนหลัง', ['adjust', 'barcode', 'shift']]];
+const REPORTS = { whs: ['ภาพรวมทุกคลัง', 'warehouse'], category: ['แยกหมวดสินค้า', 'tag'], owner: ['แยกเจ้าของสินค้า', 'mark'], stock: ['สต็อกคงเหลือ', 'box'], value: ['มูลค่าคงคลัง', 'chart'], move: ['สรุปรับ-จ่าย', 'clipboard'], reorder: ['ถึงจุดสั่งซื้อ', 'inbox'], expiry: ['ใกล้หมดอายุ', 'alert'], dead: ['สินค้าค้างสต็อก', 'clock'], abc: ['จัดกลุ่ม ABC / รอบนับ', 'count'], transit: ['ของอยู่ระหว่างขนส่ง', 'truck'], replen: ['จุดเติม', 'rack'], rack: ['ผังแร็ค', 'rack'], card: ['สต็อกการ์ด', 'clipboard'], ledger: ['ความเคลื่อนไหวทั้งคลัง', 'clock'], aging: ['อายุสต็อก', 'clock'], po: ['PO ค้างรับ', 'inbox'], issue: ['ใบงานค้าง', 'outbox'], shipped: ['ส่งออกแล้ว', 'truck'], packed: ['ของในกล่อง', 'box'], shift: ['ผลงานตามกะ', 'clock'], billing: ['ค่าบริการ 3PL', 'chart'], adjust: ['ประวัติปรับยอด', 'adjust'], barcode: ['ประวัติบาร์โค้ด', 'scan'] };
+const REPORT_GROUPS = [['ภาพรวม', ['whs', 'category', 'owner', 'billing', 'value', 'move', 'aging', 'transit']], ['สต็อก', ['stock', 'card', 'ledger', 'rack', 'replen', 'reorder', 'expiry', 'abc', 'dead']], ['รับเข้า / ส่งออก', ['po', 'issue', 'shipped', 'packed']], ['ตรวจสอบย้อนหลัง', ['adjust', 'barcode', 'shift']]];
 const KPI_LINK = { 'มูลค่าคงคลัง': '#/report/value', 'PO ค้าง': '#/report/po', 'ใบงานเลยกำหนด': '#/report/issue', 'ช่องกำลังนับ': '#/count', 'ถึงจุดเติม': '#/report/replen' };
 async function reportScreen([name, pid]) {
-  const R = REPORTS[name], S = { parent: '#/report', days: 30, q: '' }, dated = name === 'card' || name === 'adjust' || name === 'barcode' || name === 'move' || name === 'shipped' || name === 'packed' || name === 'owner' || name === 'shift', ranged = name === 'expiry' || name === 'dead' || name === 'abc'; if (ranged) S.days = 90; if (pid) S.pid = Number(pid);
+  const R = REPORTS[name], S = { parent: '#/report', days: 30, q: '' }, dated = name === 'card' || name === 'ledger' || name === 'adjust' || name === 'barcode' || name === 'move' || name === 'shipped' || name === 'packed' || name === 'owner' || name === 'shift', ranged = name === 'expiry' || name === 'dead' || name === 'abc'; if (ranged) S.days = 90; if (pid) S.pid = Number(pid);
   S.reload = async () => { if (!R) { S.d = await Repo.report('dash', {}, App.ctx); return; } if (name === 'card') S.products = await Repo.listProducts(); let from = null; if (dated && S.days) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - S.days + 1); from = dt(d); } S.d = await Repo.report(name, { from, product_id: S.pid, days: ranged ? S.days : null }, App.ctx); };
   await S.reload();
   const rows = () => S.d.rows.filter(x => !S.q || S.d.cols.some(c => norm(x[c.k]).includes(norm(S.q)))), cell = (c, v) => v === '' || v == null ? '' : c.num ? fmt(v) : c.k === 'at' ? when(v) : esc(v);
@@ -6266,6 +6285,23 @@ async function runSelfTest() {
       press('Enter'); await Promise.resolve();
       is(got, ['PO-1'], 'คีย์จากไก');
     } finally { App.screen = prev; Scanner.buf = ''; }
+  });
+  await T('Count', 'ใบนับส่งหน่วยแปลงของสินค้าให้หน้านับ และยอดที่นับคิดเป็นหน่วยใหญ่ได้', async t => {
+    const s0 = await t.R.startCount({ location_id: 201 }, SUP, 'CU'), v = await t.R.getCount(s0.task_id, OP);
+    is(v.lines.length > 0 && v.lines.every(l => Array.isArray(l.uoms) && l.uoms.some(u => u.is_base)), true, 'มีหน่วยของสินค้า');
+    const x = await t.R.resolve('8850000001003', OP, 'product'); is(x.uoms.some(u => u.uom_code === 'CTN' && u.qty_per_base === 24), true, 'ยิงสินค้าใหม่ได้หน่วย');
+    is([packs(71, x.uoms), packs(100, x.uoms.filter(u => u.is_base))], ['2 CTN + 23 EA', ''], 'คิดเป็นหน่วยใหญ่');
+    await t.R.cancelCount(s0.task_id, SUP, 'CU2');
+  });
+  await T('Report', 'ความเคลื่อนไหวทั้งคลัง: ทุกรายการในช่วงวัน มีหน่วยใหญ่ เอกสาร ผู้ทำ', async t => {
+    const r = await t.R.report('ledger', {}, VW), all = t.db().inventory_transaction.length;
+    is(r.rows.length > 0 && r.rows.length <= all, true, 'มีรายการ');
+    is(r.rows.every(x => x.at && x.sku && x.type && x.by && x.uom), true, 'ครบทุกช่อง');
+    is(r.kpi[1][1], r3(sum(r.rows, x => x.in || 0)), 'ยอดเข้ารวม');
+    const box = r.rows.find(x => x.sku === 'SKU-BOX-003' && (x.in >= 24 || x.out >= 24 || x.mv >= 24)); if (box) is(/CTN/.test(box.pack), true, 'หน่วยใหญ่ ' + box.pack);
+    const c = await t.R.report('card', { product_id: 1003 }, VW); is(c.cols.some(k => k.k === 'pack') && c.rows.every(x => 'pack' in x), true, 'สต็อกการ์ดมีหน่วยใหญ่');
+    const h = await t.R.history('p', 1003, VW); is(h.every(x => 'pack' in x), true, 'ประวัติมีหน่วยใหญ่');
+    const f = await t.R.report('ledger', { from: '2999-01-01 00:00:00' }, VW); is(f.rows.length, 0, 'กรองช่วงวัน');
   });
   const live = await Repo.check(); out.push({ rule: 'ข้อมูลจริง', name: 'ข้อมูลในเครื่องนี้สอดคล้องกัน', ok: !live.length, msg: live[0] });
   return out;
