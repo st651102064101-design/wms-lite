@@ -451,7 +451,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.106';
+const APP_VER = '2026.12.10.107';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4210,7 +4210,7 @@ async function assignSheet(kind, id, cur) {
 async function issueScreen([id, mode]) {
   if (id === 'extra') return issueExtra();
   if (id && id[0] === 'w' && mode === 'pick') return pickScreen(id.slice(1).split('-').map(Number));
-  const oid = id ? Number(id) : null;   if (oid && mode === 'pick') return pickScreen([oid]); if (oid && mode === 'verify') return verifyScreen(oid); if (oid && mode === 'pack') return packScreen(oid);
+  const oid = id ? Number(id) : null;   if (oid && mode === 'pick' && !matchMedia('(min-width:1280px)').matches) return pickScreen([oid]); if (oid && mode === 'verify') return verifyScreen(oid); if (oid && mode === 'pack') return packScreen(oid);
   const S = { parent: App.up('#/issue'), fab: () => oid ? [] : [App.can('doc') && { l: 'สร้างใบงาน เบิก / ขาย / โอน', i: 'outbox', run: newDoc('issue_order') }] };
   S.reload = async () => { S.list = await Repo.listIssue(App.ctx); S.d = oid ? await Repo.getIssue(oid, App.ctx) : null; S.key = newKey('ISS'); };
   await S.reload();
@@ -4228,6 +4228,8 @@ async function issueScreen([id, mode]) {
       <div class="cards">${lines.map(l => `<div class="card"><div class="row"><div class="grow">${prod(l.product)}</div><div style="text-align:right"><div class="mid">${fmt(l.required_qty)}</div><div class="unit">${esc(l.uom_code)}</div></div></div><div class="pills">${l.uom_code !== l.product.base_uom ? `<span class="pill">= ${fmt(l.required_base)} ${esc(l.product.base_uom)}</span>` : ''}${l.open_base ? `<span class="pill c">${ic('mark')}จอง ${fmt(l.open_base)}</span>` : ''}${l.picked_base ? `<span class="pill ok">${ic('check')}หยิบ ${fmt(l.picked_base)}</span>` : ''}${st === 'OPEN' ? `<span class="pill ${l.available_base < l.required_base ? 'bad' : 'ok'}">พร้อมใช้ ${fmt(l.available_base)}</span>` : l.short_base && st !== 'CANCELLED' ? `<span class="pill bad">ขาด ${fmt(l.short_base)}</span>` : ''}</div>${l.short_base > 0 && l.available_base > 0 && !['SHIPPED', 'CANCELLED'].includes(st) ? `<button class="btn thin" data-act="lot" data-n="${l.line_no}">${ic('tag')}เลือก Lot / ช่องเอง</button>` : ''}</div>`).join('')}</div>${attBtn('ISSUE', oid, o.att_count)}${(st === 'ALLOCATED' || st === 'PICKING') && App.can('release') ? `<button class="btn thin red" data-act="release">${ic('x')}ยกเลิกจอง</button>` : ''}${['OPEN', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED'].includes(st) && App.can(st === 'OPEN' ? 'doc' : 'issue_cancel') ? `<button class="btn thin red" data-act="cancelIssue">${ic('x')}ยกเลิกใบงาน</button>` : ''}${b.length ? act(...b) : ''}`;
   };
   S.html = () => split(listHtml(), oid ? detail() : empty('outbox', 'เลือกใบงาน'), !!oid);
+  /* จอกว้าง: งานหยิบอยู่ในหน้ารายละเอียด (รายการใบงานซ้ายยังเห็นอยู่) */
+  if (oid && mode === 'pick') { const ps = await pickScreen([oid]), oreload = S.reload; S.reload = async () => { await oreload(); await ps.reload(); }; S.html = () => split(listHtml(), ps.html(), true); S.act = { ...S.act, ...ps.act }; S.scan = ps.scan || S.scan; S.live = ps.live; S.after = ps.after; S.stack = ps.stack; S.parent = '#/issue/' + oid; }
   S.scan = async code => { const o = S.list.find(x => eq(x.issue_no, code)); if (!o) fail('NOT_FOUND', `ไม่พบใบงาน ${code}`); Feedback.tick(); App.go('#/issue/' + o.issue_order_id); };
   S.act = {
     async assign() { if (await assignSheet('ISSUE', oid, S.d.order.assigned_to)) { await S.reload(); App.render(false); } },
