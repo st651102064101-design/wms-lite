@@ -477,7 +477,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.133';
+const APP_VER = '2026.12.10.134';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -660,7 +660,7 @@ function seed() {
     [5001, 'LPN0000001', 101, N, 'ACTIVE', 1], [5002, 'LPN0000002', 101, 5001, 'ACTIVE', 1]);
   db.product = rows('product_id sku barcode product_name base_uom is_lot_tracked is_serial_tracked is_active',
     [1001, 'SKU-ZB-0001', '5711783000001', 'Zebra DS2208 Scanner', 'EA', 0, 1, 1],
-    [1002, 'SKU-LBL-100', '8850000001002', 'ป้าย Label 100x150 mm', 'ROLL', 1, 0, 1],
+    [1002, 'SKU-LBL-100', '8850000001002', 'สติ๊กเกอร์ Label 100x150 มม.', 'ROLL', 1, 0, 1],
     [1003, 'SKU-BOX-003', '8850000001003', 'กล่องพัสดุ เบอร์ 3', 'EA', 0, 0, 1]);
   db.product_uom = rows('product_uom_id product_id uom_code qty_per_base barcode is_base',
     [1, 1001, 'EA', 1, '5711783000001', 1], [2, 1001, 'BOX', 10, N, 0], [3, 1001, 'CTN', 60, '15711783000008', 0],
@@ -722,7 +722,7 @@ function seed() {
   /* ชื่ออังกฤษของข้อมูลตัวอย่าง (names = [{lang,text}]) ให้โหมด English เห็นครบ */
   const en = (t, col, m) => db[t].forEach(r => { if (m[r[col]]) r.names = JSON.stringify([{ lang: 'en', text: m[r[col]] }]); });
   en('warehouse', 'wh_name', { 'คลังศรีราชา (หลัก)': 'Sriracha Warehouse (Main)', 'คลังชลบุรี สาขา 2': 'Chonburi Warehouse Branch 2' });
-  en('product', 'product_name', { 'ป้าย Label 100x150 mm': 'Label 100x150 mm', 'กล่องพัสดุ เบอร์ 3': 'Parcel box No. 3' });
+  en('product', 'product_name', { 'สติ๊กเกอร์ Label 100x150 มม.': 'Label sticker 100x150 mm', 'กล่องพัสดุ เบอร์ 3': 'Parcel box No. 3' });
   en('supplier', 'supplier_name', { 'ซัพพลายเออร์ตัวอย่าง A': 'Sample Supplier A', 'ซัพพลายเออร์ตัวอย่าง B': 'Sample Supplier B' });
   en('customer', 'customer_name', { 'ลูกค้าตัวอย่าง ก': 'Sample Customer A', 'ลูกค้าตัวอย่าง ข': 'Sample Customer B' });
   return db;
@@ -4668,9 +4668,9 @@ const LESSONS = [
     { say: 'รับเข้าเรียบร้อย สต็อกเพิ่มทันที ของอยู่ที่ <b>จุดพักรับ</b> รอเก็บเข้าช่องต่อไป', do: 'ok', end: true },
   ] },
   { id: 'pick', icon: 'hand', title: 'หยิบ', sub: 'หยิบของตามใบเบิกโดยยิงช่องและสินค้า', login: false, hash: '#/work', steps: [
-    { say: 'บทนี้หยิบป้าย Label ตามใบเบิก <b>WD-2026-0008</b> ระบบจองของไว้ให้แล้ว <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
+    { say: 'บทนี้หยิบสติ๊กเกอร์ Label ตามใบเบิก <b>WD-2026-0008</b> ระบบจองของไว้ให้แล้ว <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
     { say: 'เปิดงาน <b>หยิบ WD-2026-0008</b>', at: 'a[href="#/issue/8"]', do: 'click', ok: () => location.hash === '#/issue/8' },
-    { say: 'ใบนี้ต้องหยิบ <b>ป้าย Label 2 ม้วน</b> แตะ <b>หยิบ</b>', at: () => mq('[data-act=pick]'), do: 'click', ok: () => location.hash === '#/issue/8/pick' },
+    { say: 'ใบนี้ต้องหยิบ <b>สติ๊กเกอร์ Label 2 ม้วน</b> แตะ <b>หยิบ</b>', at: () => mq('[data-act=pick]'), do: 'click', ok: () => location.hash === '#/issue/8/pick' },
     { say: 'ระบบบอกช่องที่ต้องไป <b>A-01-02-01</b> เดินไปถึงแล้ว<b>ยิงป้ายช่อง</b>เพื่อยืนยันว่ามาถูกที่', at: () => mq('[data-scanform]'), do: 'scan', code: 'A-01-02-01', ok: () => App.cur === 'prod' },
     { say: 'ยิงบาร์โค้ด<b>สินค้า</b> เพื่อยืนยันว่าหยิบถูกชิ้น', at: () => mq('[data-scanform]'), do: 'scan', code: '8850000001002', ok: () => App.cur === 'sum' },
     { say: 'หยิบ 2 ม้วน แตะ <b>+</b> ครั้งที่ 1', at: () => mq('[data-step="1"]'), do: 'click', ok: () => qtyVal() === '1' },
@@ -4695,9 +4695,9 @@ const LESSONS = [
     { say: 'ส่งออกเรียบร้อย สต็อกถูกตัดออกทันที ใบเบิกนี้เสร็จแล้ว', do: 'ok', end: true },
   ] },
   { id: 'move', icon: 'move', title: 'ย้ายของ', sub: 'ย้ายสินค้าจากช่องหนึ่งไปอีกช่อง', login: false, hash: '#/work', steps: [
-    { say: 'บทนี้ย้ายป้าย Label 10 ม้วน จากช่อง <b>A-01-02-01</b> ไปช่อง <b>A-01-03-01</b> <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
+    { say: 'บทนี้ย้ายสติ๊กเกอร์ Label 10 ม้วน จากช่อง <b>A-01-02-01</b> ไปช่อง <b>A-01-03-01</b> <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
     { say: '<b>ยิงป้ายช่อง</b>ที่ของอยู่ ระบบจะพาไปดูสต็อกของช่องนั้น', at: () => mq('[data-scanform]'), do: 'scan', code: 'A-01-02-01', ok: () => location.hash === '#/stock/l/101' },
-    { say: 'แตะแถว <b>ป้าย Label</b> เพื่อเลือกของที่จะย้าย', at: () => [...mainEl.querySelectorAll('[data-act=sel]')].find(b => /Label/.test(b.innerText)), do: 'click', ok: () => !!mq('[data-act=move]') },
+    { say: 'แตะแถว <b>สติ๊กเกอร์ Label</b> เพื่อเลือกของที่จะย้าย', at: () => [...mainEl.querySelectorAll('[data-act=sel]')].find(b => /Label/.test(b.innerText)), do: 'click', ok: () => !!mq('[data-act=move]') },
     { say: 'แตะ <b>ย้าย</b>', at: () => mq('[data-act=move]'), do: 'click', ok: () => /^#\/move/.test(location.hash) && App.cur === 'qty' },
     { say: 'พิมพ์จำนวนที่จะย้าย <b>10</b>', at: () => mq('input'), do: 'wait', ok: () => (mq('input') || {}).value === '10', auto: el => { el.value = '10'; el.dispatchEvent(new Event('input', { bubbles: true })); } },
     { say: 'แตะ <b>ถัดไป</b>', at: () => mq('[data-act=next]'), do: 'click', ok: () => App.cur === 'dest' },
@@ -4708,7 +4708,7 @@ const LESSONS = [
   { id: 'count', icon: 'count', title: 'นับสต็อก', sub: 'นับของจริงในช่อง ยอดตรงบันทึกเอง ยอดต่างมากส่งหัวหน้า', login: false, hash: '#/work',
     setup: async R => { await R.startCount({ location_id: 201 }, { user_id: 15, wh_id: 1 }, 'TRAIN-COUNT'); },
     steps: [
-    { say: 'หัวหน้าสั่งให้นับช่อง <b>OPEN-01</b> บทนี้นับป้าย Label ในช่องนั้น <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
+    { say: 'หัวหน้าสั่งให้นับช่อง <b>OPEN-01</b> บทนี้นับสติ๊กเกอร์ Label ในช่องนั้น <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
     { say: 'เปิดงาน <b>นับช่อง OPEN-01</b>', at: 'a[href="#/count/1"]', do: 'click', ok: () => location.hash === '#/count/1' },
     { say: 'นี่คือรายการที่ต้องนับ ตอนนี้ <b>ยังไม่นับ</b> ช่องถูกล็อก ระหว่างนับจะรับหรือย้ายของเข้าช่องนี้ไม่ได้', at: () => mq('[data-act=line]'), do: 'ok' },
     { say: '<b>ยิงสินค้า</b>ที่อยู่ในช่อง (ในงานจริงให้นับของบนชั้นก่อน)', at: () => mainEl.querySelectorAll('[data-scanform]')[1] || mq('[data-scanform]'), do: 'scan', code: '8850000001002', ok: () => sheetEl.classList.contains('show') },
@@ -4739,7 +4739,7 @@ const LESSONS = [
   { id: 'return', icon: 'reset', title: 'รับคืนสินค้า', sub: 'รับของที่ลูกค้าส่งคืนจากใบเบิกเดิม', login: false, who: 15, hash: '#/receive',
     setup: async R => { const OP = { user_id: TRAIN_USER, wh_id: 1 }, g = await R.getIssue(8, OP); await R.pick({ alloc_id: 2, qty_base: 2, versions: g.versions }, OP, 'TRAIN-PICK'); const b = await R.addPackage({ issue_order_id: 8 }, OP, 'TRAIN-PKG'); await R.packItem({ pkg_id: b.pkg_id, product_id: 1002, qty_base: 2 }, OP, 'TRAIN-ITEM'); await R.closePackage({ pkg_id: b.pkg_id, weight_kg: 1 }, OP, 'TRAIN-CLOSE'); await R.ship({ issue_order_id: 8 }, OP, 'TRAIN-SHIP'); },
     steps: [
-    { say: 'ลูกค้าส่งป้าย Label 2 ม้วนกลับมา จากใบเบิก <b>WD-2026-0008</b> ที่ส่งออกไปแล้ว บทนี้รับคืนเข้าคลัง <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
+    { say: 'ลูกค้าส่งสติ๊กเกอร์ Label 2 ม้วนกลับมา จากใบเบิก <b>WD-2026-0008</b> ที่ส่งออกไปแล้ว บทนี้รับคืนเข้าคลัง <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
     { say: 'แตะปุ่ม <b>+</b> มุมขวาล่าง', at: () => tq('#gfab'), do: 'click', ok: () => !!tq('#dial.on') },
     { say: 'เลือก <b>รับคืนจากใบเบิก</b> (ผูกกับใบเดิม จึงรู้ว่าคืนได้ไม่เกินที่ส่งไป)', at: '#dial [data-dial="2"]', do: 'click', ok: () => sheetEl.classList.contains('show') },
     { say: 'เลือกใบเบิก <b>WD-2026-0008</b>', at: () => sheetEl.querySelector('[data-act=sel]'), do: 'click', ok: () => /^#\/receive\/\d/.test(location.hash) },
@@ -4790,10 +4790,10 @@ const LESSONS = [
     { say: 'เครื่องที่มีหัวอ่านจะมีปุ่มสลับ <b>บาร์โค้ด / RFID</b> แตะ <b>RFID</b>', at: '.seg a[href="#/rfid/read/receive/4"]', do: 'click', ok: () => location.hash === '#/rfid/read/receive/4' },
     { say: 'จ่อหัวอ่านที่ของแล้ว<b>เหนี่ยวไก</b> (บนเครื่องฝึก กด “ทำให้ดู” แทนการเหนี่ยวไก)', at: () => mq('.cards'), do: 'wait', ok: () => Rfid.tags.size > 0, auto: () => Rfid.demo('E2000000000000000B01') },
     { say: 'เจอ<b>แท็กใหม่</b> (ยังไม่เคยรับ) ระบบให้เลือกว่าแท็กนี้คือสินค้าอะไรในใบนี้ ถ้าเป็นแท็กที่รับไว้แล้วจะขึ้นเป็น “รับไว้แล้ว” และไม่ถูกรับซ้ำ', at: () => mq('[data-act=take]'), do: 'ok' },
-    { say: 'เลือก <b>SKU-LBL-100</b> ป้าย Label', at: () => mq('[data-act=take][data-p="1002"]'), do: 'click', ok: () => App.cur === 'qty' },
+    { say: 'เลือก <b>SKU-LBL-100</b> สติ๊กเกอร์ Label', at: () => mq('[data-act=take][data-p="1002"]'), do: 'click', ok: () => App.cur === 'qty' },
     { say: 'พิมพ์จำนวนที่รับ <b>2</b> ม้วน', at: () => mq('input'), do: 'wait', ok: () => (mq('input') || {}).value === '2', auto: el => { el.value = '2'; el.dispatchEvent(new Event('input', { bubbles: true })); } },
     { say: 'แตะ <b>ถัดไป</b>', at: () => mq('[data-act=qtyOk]'), do: 'click', ok: () => App.cur === 'lot' },
-    { say: 'ป้ายนี้คุมด้วย Lot ถ้าบนกล่องไม่มีป้าย Lot แตะ <b>ไม่มีป้าย Lot: ใช้วันที่รับ</b>', at: () => mq('[data-act=lotDate]'), do: 'click', ok: () => App.cur === 'loc' },
+    { say: 'สติ๊กเกอร์นี้คุมด้วย Lot ถ้าบนกล่องไม่มีป้าย Lot แตะ <b>ไม่มีป้าย Lot: ใช้วันที่รับ</b>', at: () => mq('[data-act=lotDate]'), do: 'click', ok: () => App.cur === 'loc' },
     { say: 'ระบบเสนอจุดพักรับ แตะ <b>เพิ่ม</b> ระบบจะผูกแท็กนี้กับของที่รับ', at: () => mq('[data-act=add]'), do: 'click', ok: () => App.cur === 'scan' && /2\/50/.test(mainEl.innerText) },
     { say: 'แตะ <b>จบการรับ</b>', at: () => mq('[data-act=finish]'), do: 'click', ok: () => App.cur === 'summary' },
     { say: 'ตรวจสรุป แล้วแตะ <b>ยืนยันรับ</b>', at: () => mq('[data-act=post]'), do: 'click', ok: () => /^#\/(receive|work)$/.test(location.hash) },
