@@ -477,7 +477,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.126';
+const APP_VER = '2026.12.10.127';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5499,7 +5499,7 @@ async function masterScreen([ent]) {
     const zName = z => z === LP_FLOOR ? 'พื้น / จุดพัก' : 'โซน ' + z, num = (a, b) => a.localeCompare(b, 'en', { numeric: true });
     if (App.cur === 'rack') {
       const xs = all.filter(x => x.p.rack === S.rack), lv = [...new Set(xs.map(x => x.p.level))].sort(num);
-      const offAll = xs.length && xs.every(x => !x.r.is_active), tog = App.can('master') && xs.length ? `<button class="btn thin" data-act="rackTog" style="float:right">${offAll ? 'เปิดใช้งานแร็คนี้' : 'ปิดใช้งานแร็คนี้'}</button>` : '';
+      const offAll = xs.length && xs.every(x => !x.r.is_active), tog = App.can('master') && xs.length ? `<button class="btn thin" data-act="rackMore" style="float:right;margin-left:6px">＋ เพิ่มชั้น / ช่อง</button><button class="btn thin" data-act="rackTog" style="float:right">${offAll ? 'เปิดใช้งานแร็คนี้' : 'ปิดใช้งานแร็คนี้'}</button>` : '';
       return `${crumbs(xs[0] ? xs[0].p.zone : '', S.rack)}${statsOf(xs)}<button class="btn thin" data-act="back">${ic('back')}${esc(zName(xs[0] ? xs[0].p.zone : ''))}</button>${tog}<h2>แร็ค ${esc(S.rack)}${offAll ? ' <span class="pill">ปิดอยู่</span>' : ''}</h2>${lv.map(v => `<div class="lpk">ชั้น ${Number(v)}</div>${xs.filter(x => x.p.level === v).sort((a, b) => num(a.p.slot, b.p.slot)).map(x => card(x.r, `${x.p.slot ? 'ช่อง ' + Number(x.p.slot) : 'ทั้งชั้น'}${x.r._items ? ` · มีของ ${x.r._items} รายการ` : ' · ว่าง'}`)).join('')}`).join('') || empty('rack', 'ไม่มีช่องในแร็คนี้')}`;
     }
     const z = zones.includes(S.zone) ? S.zone : '', seg = zones.length > 1 ? `<div class="seg pk">${zones.map(v => `<button data-act="lz" data-z="${esc(v)}" aria-pressed="${v === z}">${esc(zName(v))}</button>`).join('')}<button data-act="lz" data-z="" aria-pressed="${!z}">ทุกโซน</button></div>` : '';
@@ -5526,10 +5526,16 @@ async function masterScreen([ent]) {
       try { const o = await Repo.setRackActive({ zone, rack: S.rack, active: false }, App.ctx, newKey('RACKOFF')); Feedback.ok(`ปิดใช้งานแร็ค ${S.rack} แล้ว (${fmt(o.made)} ช่อง)`); await S.reload(); App.render(false); } catch (e) { Feedback.bad(e.message || 'ปิดไม่ได้'); }
     },
     rk: d => { S.rack = d.r; App.step('rack'); },
-    rack() {
+    rackMore() {
+      const xs = S.rows.map(r => ({ r, p: lpParts(r) })).filter(x => x.p.rack === S.rack && x.p.zone === (S.zone || x.p.zone)); if (!xs.length) return;
+      const lv = new Set(xs.map(x => x.p.level)).size, sl = Math.max(1, ...xs.map(x => Number(x.p.slot) || 1)), mp = xs.find(x => x.r.max_pallet);
+      S.act.rack({ zone: xs[0].p.zone, rack: Number(S.rack.split('-').pop()) || 1, levels: lv + 1, slots: sl, max: mp ? mp.r.max_pallet : '', more: S.rack });
+    },
+    rack(pre) {
+      pre = pre && pre.zone ? pre : null;
       const f = (n, l, v) => `<label class="fld"><span>${l}</span><input name="${n}" value="${v}" ${n === 'zone' ? 'maxlength="10"' : 'inputmode="numeric"'} autocomplete="off"></label>`, key = newKey('RACK');
       const pat = App.settings.loc_pattern || 'ZRLS', val = () => Object.fromEntries([...sheetEl.querySelectorAll('[name]')].map(i => [i.name, i.value.trim()])), prev = () => { const d = val(), slots = pat === 'ZRL' ? 1 : d.slots, n = (d.rack_to - d.rack_from + 1) * d.levels * slots, z = d.zone.toUpperCase(); sheetEl.querySelector('#rk').innerHTML = n > 0 && z ? `<div class="mute">สร้าง <b class="mid">${fmt(n)}</b> ช่อง</div><div class="mono">${esc(locCode(pat, z, d.rack_from, 1, 1))}<br>ถึง ${esc(locCode(pat, z, d.rack_to, d.levels, pat === 'ZRL' ? 1 : d.slots))}</div>` : ''; };
-      Sheet.open({ title: 'สร้างแร็ค', body: `<p class="mute">รูปแบบรหัส: ${pat === 'RLS' ? 'แร็ค-ชั้น-ช่อง' : pat === 'ZRL' ? 'โซน-แร็ค-ชั้น (ไม่ใช้เลขช่อง)' : 'โซน-แร็ค-ชั้น-ช่อง'}</p>${f('zone', 'โซน', 'A')}<div class="btns two">${f('rack_from', 'แร็คเริ่ม', 1)}${f('rack_to', 'ถึงแร็ค', 1)}${f('levels', 'จำนวนชั้น', 3)}${f('slots', 'ช่องต่อชั้น', 4)}</div>${f('max_pallet', 'พาเลทต่อช่อง (ว่าง = ไม่จำกัด)', '')}<div class="card" id="rk"></div>`, foot: btn('mk', 'check', 'สร้าง'), change: prev,
+      Sheet.open({ title: pre ? `เพิ่มชั้น / ช่อง แร็ค ${pre.more}` : 'สร้างแร็ค', body: `<p class="mute">รูปแบบรหัส: ${pat === 'RLS' ? 'แร็ค-ชั้น-ช่อง' : pat === 'ZRL' ? 'โซน-แร็ค-ชั้น (ไม่ใช้เลขช่อง)' : 'โซน-แร็ค-ชั้น-ช่อง'}</p>${f('zone', 'โซน', pre ? pre.zone : 'A')}<div class="btns two">${f('rack_from', 'แร็คเริ่ม', pre ? pre.rack : 1)}${f('rack_to', 'ถึงแร็ค', pre ? pre.rack : 1)}${f('levels', 'จำนวนชั้น', pre ? pre.levels : 3)}${f('slots', 'ช่องต่อชั้น', pre ? pre.slots : 4)}</div>${f('max_pallet', 'พาเลทต่อช่อง (ว่าง = ไม่จำกัด)', pre ? pre.max : '')}${pre ? '<p class="mute small">ช่องที่มีอยู่แล้วจะถูกข้าม เพิ่มเฉพาะที่ยังไม่มี (ใส่จำนวนชั้นหรือช่องมากกว่าเดิมเพื่อเพิ่ม)</p>' : ''}<div class="card" id="rk"></div>`, foot: btn('mk', 'check', 'สร้าง'), change: prev,
         act: { async mk() { const o = await Repo.createRack(val(), App.ctx, key); Sheet.close(); Feedback.ok(`สร้าง ${fmt(o.made)} ช่อง${o.skipped ? ` ข้าม ${fmt(o.skipped)} ที่มีแล้ว` : ''}`); await S.reload(); App.render(); } } }); prev();
     },
     edit: d => openForm(ent, d.id ? Number(d.id) : null, async () => { await S.reload(); App.render(false); }),
