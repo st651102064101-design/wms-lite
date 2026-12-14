@@ -477,7 +477,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.119';
+const APP_VER = '2026.12.10.120';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4664,6 +4664,46 @@ const LESSONS = [
     { say: 'จำนวนครบ 2 ม้วน แตะ <b>ยืนยัน</b>', at: () => mq('.btn.main[data-act=ok]'), do: 'click', ok: () => location.hash === '#/issue/8' },
     { say: 'หยิบเสร็จ ใบเบิกเป็น <b>พร้อมส่ง</b> แล้ว ขั้นต่อไปคือแพ็คและส่งออก', do: 'ok', end: true },
   ] },
+  { id: 'ship', icon: 'truck', title: 'แพ็คและส่งออก', sub: 'ยิงของลงกล่อง ปิดกล่อง แล้วส่งออก', login: false, hash: '#/work',
+    setup: async R => { const C = { user_id: TRAIN_USER, wh_id: 1 }, g = await R.getIssue(8, C); await R.pick({ alloc_id: 2, qty_base: 2, versions: g.versions }, C, 'TRAIN-PICK'); },
+    steps: [
+    { say: 'บทนี้ต่อจากการหยิบ: ใบเบิก <b>WD-2026-0008</b> หยิบของครบแล้ว ต้อง<b>แพ็คลงกล่อง</b>แล้ว<b>ส่งออก</b> <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
+    { say: 'เปิดงาน <b>WD-2026-0008</b> (หยิบครบแล้ว)', at: 'a[href="#/issue/8"]', do: 'click', ok: () => location.hash === '#/issue/8' },
+    { say: 'แตะ <b>เพิ่มเติม</b> เพื่อเปิดเมนูแพ็ค', at: () => mq('[data-act=more]'), do: 'click', ok: () => sheetEl.classList.contains('show') },
+    { say: 'แตะ <b>แพ็ค</b> ระบบเปิดกล่องแรกให้เอง', at: () => sheetEl.querySelector('[data-act=pack]'), do: 'click', ok: () => location.hash === '#/issue/8/pack' },
+    { say: 'ยิงบาร์โค้ด<b>สินค้า</b>ลงกล่อง <b>ยิง 1 ครั้ง = 1 ชิ้น</b> ต้องใส่ 2 ม้วน ยิงครั้งที่ 1', at: () => mq('[data-scanform]'), do: 'scan', code: '8850000001002', ok: () => /· 1 ชิ้น/.test(mainEl.innerText) },
+    { say: 'ยิงอีกครั้ง (ครั้งที่ 2) ให้ครบ 2 ม้วน', at: () => mq('[data-scanform]'), do: 'scan', code: '8850000001002', ok: () => /· 2 ชิ้น/.test(mainEl.innerText) },
+    { say: 'ใส่ครบแล้ว แตะ <b>ปิดกล่อง</b>', at: () => mq('[data-act=close]'), do: 'click', ok: () => sheetEl.classList.contains('show') },
+    { say: 'ชั่งน้ำหนักได้ถ้าต้องการ (ไม่บังคับ) แล้วแตะ <b>ปิดกล่อง</b>', at: () => sheetEl.querySelector('[data-act=ok]'), do: 'click', ok: () => !sheetEl.classList.contains('show') && /แพ็คครบแล้ว/.test(mainEl.innerText) },
+    { say: 'แพ็คครบแล้ว แตะ <b>ไปส่งออก</b>', at: () => mq('[data-act=ship]'), do: 'click', ok: () => location.hash === '#/issue/8' },
+    { say: 'แตะ <b>ส่งออก</b>', at: () => mq('[data-act=ship]'), do: 'click', ok: () => sheetEl.classList.contains('show') },
+    { say: 'ใส่ขนส่ง เลขพัสดุ ทะเบียนรถได้ (ไม่บังคับ) ตรวจสรุปแล้วแตะ <b>ส่งออก</b> <b>ยืนยันแล้วแก้ไม่ได้</b>', at: () => sheetEl.querySelector('[data-act=ok]'), do: 'click', ok: () => !sheetEl.classList.contains('show') },
+    { say: 'ส่งออกเรียบร้อย สต็อกถูกตัดออกทันที ใบเบิกนี้เสร็จแล้ว', do: 'ok', end: true },
+  ] },
+  { id: 'move', icon: 'move', title: 'ย้ายของ', sub: 'ย้ายสินค้าจากช่องหนึ่งไปอีกช่อง', login: false, hash: '#/work', steps: [
+    { say: 'บทนี้ย้ายป้าย Label 10 ม้วน จากช่อง <b>A-01-02-01</b> ไปช่อง <b>A-01-03-01</b> <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
+    { say: '<b>ยิงป้ายช่อง</b>ที่ของอยู่ ระบบจะพาไปดูสต็อกของช่องนั้น', at: () => mq('[data-scanform]'), do: 'scan', code: 'A-01-02-01', ok: () => location.hash === '#/stock/l/101' },
+    { say: 'แตะแถว <b>ป้าย Label</b> เพื่อเลือกของที่จะย้าย', at: () => [...mainEl.querySelectorAll('[data-act=sel]')].find(b => /Label/.test(b.innerText)), do: 'click', ok: () => !!mq('[data-act=move]') },
+    { say: 'แตะ <b>ย้าย</b>', at: () => mq('[data-act=move]'), do: 'click', ok: () => /^#\/move/.test(location.hash) && App.cur === 'qty' },
+    { say: 'พิมพ์จำนวนที่จะย้าย <b>10</b>', at: () => mq('input'), do: 'wait', ok: () => (mq('input') || {}).value === '10', auto: el => { el.value = '10'; el.dispatchEvent(new Event('input', { bubbles: true })); } },
+    { say: 'แตะ <b>ถัดไป</b>', at: () => mq('[data-act=next]'), do: 'click', ok: () => App.cur === 'dest' },
+    { say: '<b>ยิงป้ายช่องปลายทาง</b> <b>A-01-03-01</b> ที่จะเอาของไปวาง', at: () => mq('[data-scanform]'), do: 'scan', code: 'A-01-03-01', ok: () => App.cur === 'sum' },
+    { say: 'ตรวจสรุป (จาก A-01-02-01 ไป A-01-03-01 จำนวน 10 ม้วน) แล้วแตะ <b>ยืนยันย้าย</b>', at: () => mq('.btn.main[data-act=ok]'), do: 'click', ok: () => /^#\/stock\//.test(location.hash) },
+    { say: 'ย้ายเรียบร้อย ยอดที่ช่องใหม่เพิ่มทันที ทุกการย้ายมีประวัติบันทึกไว้', do: 'ok', end: true },
+  ] },
+  { id: 'count', icon: 'count', title: 'นับสต็อก', sub: 'นับของจริงในช่อง แล้วส่งให้หัวหน้าตรวจ', login: false, hash: '#/work',
+    setup: async R => { await R.startCount({ location_id: 201 }, { user_id: 15, wh_id: 1 }, 'TRAIN-COUNT'); },
+    steps: [
+    { say: 'หัวหน้าสั่งให้นับช่อง <b>OPEN-01</b> บทนี้นับป้าย Label ในช่องนั้น <b>ใช้ข้อมูลตัวอย่าง</b> ไม่กระทบสต็อกจริง', do: 'ok' },
+    { say: 'เปิดงาน <b>นับช่อง OPEN-01</b>', at: 'a[href="#/count/1"]', do: 'click', ok: () => location.hash === '#/count/1' },
+    { say: 'นี่คือรายการที่ต้องนับ ตอนนี้ <b>ยังไม่นับ</b> ช่องถูกล็อก ระหว่างนับจะรับหรือย้ายของเข้าช่องนี้ไม่ได้', at: () => mq('[data-act=line]'), do: 'ok' },
+    { say: '<b>ยิงสินค้า</b>ที่อยู่ในช่อง (ในงานจริงให้นับของบนชั้นก่อน)', at: () => mainEl.querySelectorAll('[data-scanform]')[1] || mq('[data-scanform]'), do: 'scan', code: '8850000001002', ok: () => sheetEl.classList.contains('show') },
+    { say: 'พิมพ์จำนวนที่<b>นับได้จริง</b> ตัวอย่างนับได้ <b>40</b> ม้วน (นับจากของจริง ไม่ดูตัวเลขในระบบ)', at: () => sheetEl.querySelector('input'), do: 'wait', ok: () => (sheetEl.querySelector('input') || {}).value === '40', auto: el => { el.value = '40'; el.dispatchEvent(new Event('input', { bubbles: true })); } },
+    { say: 'แตะ <b>บันทึกจำนวน</b>', at: () => sheetEl.querySelector('[data-act=save]'), do: 'click', ok: () => !sheetEl.classList.contains('show') && /นับครบ/.test(mainEl.innerText) },
+    { say: 'นับครบแล้ว <b>ส่งให้หัวหน้าตรวจ</b> ถ้ายอดที่นับต่างจากระบบ หัวหน้าจะเป็นคนอนุมัติปรับยอด', at: () => mq('[data-act=line]'), do: 'ok' },
+    { say: 'แตะ <b>กลับหน้างาน</b>', at: () => mq('[data-act=home]'), do: 'click', ok: () => location.hash === '#/work' },
+    { say: 'เรียบร้อย งานนับนี้รอหัวหน้าอนุมัติ คุณไม่ต้องทำอะไรต่อ', do: 'ok', end: true },
+  ] },
 ];
 const Tour = {
   L: null, i: 0, root: null, raf: 0, fr: 0, hit: false, scanned: '', t0: 0, saved: null, cur: null,
@@ -4676,6 +4716,7 @@ const Tour = {
     if (!this.saved) this.saved = { repo: Repo, hash: location.hash };
     Repo = createRepo(memStore(seed()));
     if (!L.login) await Repo.login(TRAIN_USER, '1234', 1);
+    if (L.setup) await L.setup(Repo);
     this.L = L; this.i = 0; this.mount(); document.body.classList.add('tour-on');
     await App.enter(L.hash); this.show(0); this.loop();
   },
@@ -5629,8 +5670,9 @@ async function runSelfTest() {
     const R = createRepo(memStore(seed())); await R.login(TRAIN_USER, '1234', 1);
     const w = await R.work({ user_id: TRAIN_USER, wh_id: 1 });
     is([w.mine.some(x => x.href === '#/receive/4'), w.mine.some(x => x.href === '#/issue/8')], [true, true], 'บทเรียนอ้างใบที่ไม่มีในข้อมูลฝึก');
+    for (const l of LESSONS.filter(x => x.setup)) { const R2 = createRepo(memStore(seed())); await R2.login(TRAIN_USER, '1234', 1); await l.setup(R2); const w2 = await R2.work({ user_id: TRAIN_USER, wh_id: 1 }); is([l.id, w2.mine.some(x => x.href === (l.id === 'count' ? '#/count/1' : '#/issue/8'))], [l.id, true], 'setup ของบทเรียนไม่ได้สร้างงานที่บทเรียนอ้าง'); }
     const sd = seed(), codes = ['8850000001003', '8850000001002'];
-    is([codes.map(c => sd.product.some(p => p.barcode === c)), sd.location.some(l => l.loc_code === 'A-01-02-01')], [[true, true], true], 'รหัสที่ให้ยิงในบทเรียนไม่มีในข้อมูลฝึก');
+    is([codes.map(c => sd.product.some(p => p.barcode === c)), ['A-01-02-01', 'A-01-03-01'].map(c => sd.location.some(l => l.loc_code === c))], [[true, true], [true, true]], 'รหัสที่ให้ยิงในบทเรียนไม่มีในข้อมูลฝึก');
   });
   await T('UK', 'แก้ PO / ใบเบิก ได้เฉพาะ OPEN', async t => { await t.no('DOC_STATUS', () => t.R.saveMaster('purchase_order', { ...t.db().purchase_order[2], lines: [{ product_id: 1002, uom_code: 'ROLL', ordered_qty: 1 }] }, SUP, 'A')); await t.no('DOC_STATUS', () => t.R.cancelDoc('issue_order', 9, SUP, 'B')); });
   await T('UK', 'บาร์โค้ดชน SKU ของสินค้าอื่นถูกปฏิเสธ', async t => { await t.no('DUPLICATE', () => t.R.saveMaster('product', { sku: 'N1', product_name: 'n', base_uom: 'EA', barcode: 'sku-lbl-100' }, SUP, 'A')); });
