@@ -484,7 +484,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.145';
+const APP_VER = '2026.12.10.146';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5716,6 +5716,35 @@ async function reportScreen([name, pid]) {
      v_label_product  : product_uom.barcode AS code, product_name AS title, sku, uom_code AS uom, qty_per_base, 'PRODUCT' AS label_type
      v_label_sign     : ข้อความหัวแร็ค/ชั้น AS title (ไม่มีบาร์โค้ด), 'SIGN' AS label_type
    และตาราง/คิว label_job (ใครสั่ง, ชนิด, รายการ, จำนวน) ถ้าต้องการให้ BarTender Integration หรือ Q-Label watch-folder ดึงงานอัตโนมัติ */
+/** เขียนไฟล์ .xlsx ชีตเดียวโดยไม่ใช้ไลบรารี: zip แบบไม่บีบอัด + ทุกเซลล์เป็นข้อความ (รหัสบาร์โค้ดขึ้นต้นด้วย 0 ไม่หาย) */
+const CRC_T = (() => { const t = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u8 => { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const zipStore = files => {
+  const te = new TextEncoder(), parts = [], cd = []; let off = 0;
+  files.forEach(([name, text]) => {
+    const n = te.encode(name), d = te.encode(text), crc = crc32(d), h = new DataView(new ArrayBuffer(30)), c = new DataView(new ArrayBuffer(46));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(12, 0x21, true); h.setUint32(14, crc, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, n.length, true);
+    c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(14, 0x21, true); c.setUint32(16, crc, true); c.setUint32(20, d.length, true); c.setUint32(24, d.length, true); c.setUint16(28, n.length, true); c.setUint32(42, off, true);
+    parts.push(new Uint8Array(h.buffer), n, d); cd.push(new Uint8Array(c.buffer), n); off += 30 + n.length + d.length;
+  });
+  const len = cd.reduce((t, x) => t + x.length, 0), e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, len, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cd, new Uint8Array(e.buffer)], { type: XLSX_MIME });
+};
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const xmlText = v => String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const xlsxCol = i => { let n = i + 1, s = ''; while (n > 0) { s = String.fromCharCode(65 + (n - 1) % 26) + s; n = Math.floor((n - 1) / 26); } return s; };
+const toXlsx = (cols, rows, sheet = 'Labels') => {
+  const line = (vals, r) => `<row r="${r}">${vals.map((v, i) => `<c r="${xlsxCol(i)}${r}" t="inlineStr"><is><t xml:space="preserve">${xmlText(v)}</t></is></c>`).join('')}</row>`;
+  const body = [line(cols, 1), ...rows.map((x, i) => line(cols.map(c => x[c]), i + 2))].join('');
+  const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', rs = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', pk = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  return zipStore([
+    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
+    ['_rels/.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${pk}"><Relationship Id="rId1" Type="${rs}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
+    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="${ns}" xmlns:r="${rs}"><sheets><sheet name="${xmlText(sheet)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+    ['xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="${pk}"><Relationship Id="rId1" Type="${rs}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`],
+    ['xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="${ns}"><sheetData>${body}</sheetData></worksheet>`]]);
+};
 const LABEL_COLS = ['label_type', 'code', 'title', 'subtitle', 'sku', 'uom', 'qty_per_base', 'lpn', 'loc_code', 'zone', 'rack', 'level', 'slot', 'wh_code', 'copies'].map(k => ({ k, l: k }));
 /* ZPL: แม่แบบเริ่มต้นสำหรับ 203 dpi ป้าย 100×50 มม. ใช้แต่ฟิลด์ ASCII (ฟอนต์ ^A0 ในเครื่องไม่มีอักษรไทย)
    แม่แบบเองออกแบบใน ZebraDesigner -> Print to file แล้ววางในตั้งค่าระบบ ใส่ {{ชื่อฟิลด์}} ตรงที่ต้องการข้อมูล */
@@ -5726,13 +5755,10 @@ const ZPL_DEFAULT = { LOCATION: zplStd('LOCATION  {{wh_code}}'), LPN: zplStd('PA
 /** เติมข้อมูลลงแม่แบบ 1 ป้ายต่อ 1 ชุด ^XA..^XZ; ตัด ^ และ ~ ออกจากข้อมูลเพราะเป็นคำสั่ง ZPL */
 const toZpl = (rows, st) => rows.map(r => { const v = { ...r, level_no: r.level ? String(Number(r.level)) : '', level_text: r.level ? `LEVEL ${Number(r.level)}` : 'RACK' };
   return ((st || {})['zpl_' + r.label_type] || ZPL_DEFAULT[r.label_type] || ZPL_DEFAULT.LOCATION).replace(/\{\{(\w+)\}\}/g, (m, k) => String(v[k] == null ? '' : v[k]).replace(/[\^~]/g, ' ')); }).join('\n');
-const LABEL_FMT = [{ value: 'csv', icon: 'download', label: 'CSV (ไฟล์ข้อมูล)', sub: 'BarTender / ZebraDesigner Pro / NiceLabel / Q-Label: ผูกฟิลด์ code กับบาร์โค้ดในแม่แบบป้าย' }, { value: 'zpl', icon: 'printer', label: 'ZPL (พร้อมพิมพ์)', sub: 'ส่งเข้าเครื่อง Zebra ตรง ตามแม่แบบ ZPL ในตั้งค่าระบบ' }];
-const labelFmt = () => Sheet.choose('ส่งออกป้ายเป็นแบบไหน?', LABEL_FMT);
-/** ส่งออกป้ายเป็น CSV หรือ ZPL (ไม่ส่ง fmt = ถามก่อน); คืน false ถ้าปิดไปโดยไม่เลือก */
-const exportLabels = async (name, items, fmt) => { fmt = fmt || await labelFmt(); if (!fmt) return false;
+/** ส่งออกป้ายเป็นไฟล์ Excel (.xlsx) 1 แถว = 1 ป้าย ให้โปรแกรมออกแบบบาร์โค้ด (BarTender / ZebraDesigner) ผูกคอลัมน์ต่อ */
+const exportLabels = async (name, items) => {
   const rows = items.map(x => ({ wh_code: App.wh.wh_code, copies: 1, subtitle: x.sub || '', ...x })), file = `labels_${name}_${App.wh.wh_code}_${stamp()}`;
-  if (fmt === 'zpl') saveFile(file + '.zpl', toZpl(rows, App.settings), 'text/plain;charset=utf-8'); else saveFile(file + '.csv', toCsv(LABEL_COLS, rows), 'text/csv;charset=utf-8');
-  Feedback.ok(`ส่งออก ${fmt.toUpperCase()} ${items.length} ป้าย`); return true; };
+  saveFile(file + '.xlsx', toXlsx(LABEL_COLS, rows), XLSX_MIME); Feedback.ok(`ส่งออก Excel ${items.length} ป้าย`); return true; };
 const locItem = l => { const q = parseLoc(l.loc_code) || {}; return { label_type: 'LOCATION', code: l.loc_code, loc_code: l.loc_code, zone: l.zone || '', rack: q.rack || '', level: q.level || '', slot: q.slot || '' }; };
 /* Code 128 ชุด B (ASCII 32–126): ความกว้างแท่ง/ช่องของค่า 0–105 และ stop (106) */
 const C128 = '212222 222122 222221 121223 121322 131222 122213 122312 132212 221213 221312 231212 112232 122132 122231 113222 123122 123221 223211 221132 221231 213212 223112 312131 311222 321122 321221 312212 322112 322211 212123 212321 232121 111323 131123 131321 112313 132113 132311 211313 231113 231311 112133 112331 132131 113123 113321 133121 313121 211331 231131 213113 213311 213131 311123 311321 331121 312113 312311 332111 314111 221411 431111 111224 111422 121124 121421 141122 141221 112214 112412 122114 122411 142112 142211 241211 221114 413111 241112 134111 111242 121142 121241 114212 124112 124211 411212 421112 421211 212141 214121 412121 111143 111341 131141 114113 114311 411113 411311 113141 114131 311141 411131 211412 211214 211232 2331112'.split(' ');
@@ -5744,8 +5770,8 @@ const LBL_KIND = { LOCATION: 'ช่องเก็บ', LPN: 'พาเลท',
 const labelSvg = x => { const t = s => esc(String(s || '').slice(0, 44)), code = x.code || '', big = x.title || code;
   if (!code) return `<svg class="lsvg" viewBox="0 0 400 200" role="img" aria-label="${t(big)}"><rect width="400" height="200" rx="8"/><text x="200" y="112" text-anchor="middle" font-size="${Math.min(64, 640 / Math.max(1, big.length))}" font-weight="700">${t(big)}</text></svg>`;
   return `<svg class="lsvg" viewBox="0 0 400 200" role="img" aria-label="ป้าย ${t(code)}"><rect width="400" height="200" rx="8"/><text x="20" y="32" font-size="18" font-weight="700">${t(x.title && x.title !== 'Location' ? x.title : LBL_KIND[x.label_type] || '')}</text>${barSvg(code, 'x="20" y="44" width="360" height="86"') || `<text x="200" y="96" text-anchor="middle" font-size="14">พิมพ์บาร์โค้ดไม่ได้ (มีอักษรนอก ASCII)</text>`}<text class="c" x="200" y="164" text-anchor="middle" font-size="${Math.min(32, 600 / Math.max(1, code.length))}" font-weight="700">${t(code)}</text>${x.sub ? `<text x="200" y="190" text-anchor="middle" font-size="15">${t(x.sub)}</text>` : ''}</svg>`; };
-/** รายการป้ายบนจอเป็นภาพตัวอย่าง SVG ให้ตรวจก่อนส่งออก */
-const labelList = xs => `<div class="cards lbls">${xs.slice(0, 200).map(x => `<div class="card lbl">${labelSvg(x)}</div>`).join('')}</div>${xs.length > 200 ? `<p class="mute">แสดง 200 จาก ${fmt(xs.length)} ป้าย ไฟล์ CSV มีครบ</p>` : ''}`;
+/** รายการป้ายที่จะส่งออก แสดงเป็นตารางข้อความ (ไม่มีภาพป้าย: ออกแบบป้ายในโปรแกรมบาร์โค้ด) */
+const labelList = xs => `<div class="repwrap"><table class="rep"><thead><tr><th>ชนิด</th><th>รหัส</th><th>รายละเอียด</th></tr></thead><tbody>${xs.slice(0, 100).map(x => `<tr><td>${esc((LABEL_TYPES.find(t => t[0] === x.label_type) || [])[1] || x.label_type)}</td><td class="mono">${esc(x.code || '')}</td><td>${esc(x.title || '')}${x.sub ? ' · ' + esc(x.sub) : ''}</td></tr>`).join('')}</tbody></table></div>${xs.length > 100 ? `<p class="mute">แสดง 100 จาก ${fmt(xs.length)} ป้าย ไฟล์ Excel มีครบ</p>` : ''}`;
 /* ป้ายของที่ติดตั้งถาวรตามขอบเขตที่เลือก โซน > แร็ค > ชั้น > ช่อง: ป้ายช่อง และป้ายหัวแร็ค/ชั้น (ตัวใหญ่ไว้มองหาจากทางเดิน ไม่ใช้ยิง)
    พาเลทย้ายได้และมากับของรับเข้า จึงไม่แสดงที่นี่ (ป้าย LPN ใหม่อยู่แท็บ LPN ใหม่) */
 const lblNum = v => /^\d+$/.test(v) ? String(Number(v)) : v;
@@ -5757,11 +5783,11 @@ function labelItems(all, sel, inc) {
   return out;
 }
 async function labelsScreen([g]) {
-  const mode = g === 'lpn' ? 'lpn' : g === 'queue' ? 'queue' : 'loc';
+  const mode = g === 'lpn' ? 'lpn' : 'loc';
   const all = (await Repo.listLocations(App.ctx)).map(l => ({ l, p: lpParts(l) })).sort((a, b) => a.l.loc_code.localeCompare(b.l.loc_code, 'en', { numeric: true }));
   const uq = (a, k) => [...new Set(a.map(x => x.p[k]).filter(v => v !== ''))], zones = uq(all, 'zone').sort((a, b) => (a === LP_FLOOR) - (b === LP_FLOOR) || a.localeCompare(b, 'en', { numeric: true }));
-  const S = { parent: '#/master/location', n: 10, sel: { zone: zones[0] || '' }, inc: { loc: g !== 'sign', sign: g === 'sign' } }; if (mode === 'queue') S.jobs = await Repo.labelJobs(App.ctx);
-  const tabs = `<div class="seg"><button data-act="m" data-m="loc" aria-pressed="${mode === 'loc'}">เลือกป้าย</button><button data-act="m" data-m="lpn" aria-pressed="${mode === 'lpn'}">LPN ใหม่</button><button data-act="m" data-m="queue" aria-pressed="${mode === 'queue'}">คิวพิมพ์</button></div>`;
+  const S = { parent: '#/master/location', n: 10, sel: { zone: zones[0] || '' }, inc: { loc: g !== 'sign', sign: g === 'sign' } };
+  const tabs = `<div class="seg"><button data-act="m" data-m="loc" aria-pressed="${mode === 'loc'}">เลือกป้าย</button><button data-act="m" data-m="lpn" aria-pressed="${mode === 'lpn'}">LPN ใหม่</button></div>`;
   const zname = z => z === LP_FLOOR ? 'พื้น / จุดพัก' : `โซน ${z}`, path = () => [App.wh.wh_name, S.sel.zone && zname(S.sel.zone), S.sel.rack && `แร็ค ${S.sel.rack}`, S.sel.level && `ชั้น ${lblNum(S.sel.level)}`, S.sel.slot && (S.sel.zone === LP_FLOOR ? S.sel.slot : `ช่อง ${lblNum(S.sel.slot)}`)].filter(Boolean);
   const chip = (k, v, html) => `<button data-act="pk" data-k="${k}" data-v="${esc(v)}" aria-pressed="${(S.sel[k] || '') === v}">${html}</button>`;
   const picker = () => { const s = S.sel, out = [], z = all.filter(x => x.p.zone === s.zone), r = z.filter(x => x.p.rack === s.rack), lv = r.filter(x => x.p.level === s.level);    out.push(`<p class="lpk">เลือกโซน</p><div class="seg pk">${zones.map(v => chip('zone', v, ic(v === LP_FLOOR ? 'pallet' : 'pin') + esc(zname(v)))).join('')}${zones.length > 1 ? chip('zone', '', ic('box') + 'ทุกโซน') : ''}</div>`);
@@ -5772,19 +5798,16 @@ async function labelsScreen([g]) {
   const items = () => labelItems(all, S.sel, S.inc), cnt = k => labelItems(all, S.sel, { [k]: true }).length;
   const kinds = () => `<p class="lpk">ป้ายที่จะพิมพ์</p><div class="seg pk">${[['loc', 'scan', 'ป้ายช่อง'], ['sign', 'rack', 'หัวแร็ค/ชั้น']].map(([k, i, t]) => `<button data-act="inc" data-k="${k}" aria-pressed="${!!S.inc[k]}">${ic(i)}${t} ${fmt(cnt(k))}</button>`).join('')}</div>`;
   S.html = () => { const xs = mode === 'loc' ? items() : [];
-    return `<div class="pane"><div>${top_('ข้อมูลป้าย', mode === 'loc' ? `${fmt(xs.length)} ป้าย` : mode === 'lpn' ? 'พาเลทใหม่' : 'คิวพิมพ์')}${tabs}</div>
+    return `<div class="pane"><div>${top_('ข้อมูลป้าย', mode === 'loc' ? `${fmt(xs.length)} ป้าย` : 'พาเลทใหม่')}${tabs}</div>
     ${mode === 'lpn' ? `<div class="ask">สร้าง LPN ใหม่กี่ใบ?</div>${stepper(S.n, { min: 1, max: 500 })}<p class="mute">ระบบรันเลขต่อจากเดิม ไม่ซ้ำ แปะที่พาเลทแล้วยิงตอนรับของหรือย้ายของ</p>${act(btn('mk', 'plus', 'สร้างเลข LPN'))}`
-      : mode === 'queue' ? `<div class="cards">${S.jobs.map(j => `<button class="card" data-act="job" data-id="${j.job_id}"><div class="row"><b class="grow wrap">${esc(j.title)}</b><span class="pill ${j.status === 'DONE' ? 'ok' : 'warn'}">${j.status === 'DONE' ? 'ส่งออกแล้ว' : 'รอส่งออก'}</span></div><div class="mute small">${esc(j.kind)} · ${j.n} ป้าย · ${when(j.created_at)}</div></button>`).join('') || empty('printer', 'ยังไม่มีคิว')}</div>`
       : !all.length ? need_('คลังนี้ยังไม่มีช่องเก็บ', 'location')
-      : `${picker()}<p class="lpath">${path().map(esc).join(' › ')}</p>${kinds()}${xs.length ? labelList(xs) : empty('printer', 'ไม่มีป้ายในขอบเขตนี้')}<div class="actions btns two">${btn('queueSel', 'printer', 'เข้าคิว', { main: false })}${btn('csvSel', 'download', 'ส่งออกไฟล์')}</div>`}</div>`; };
+      : `${picker()}<p class="lpath">${path().map(esc).join(' › ')}</p>${kinds()}${xs.length ? labelList(xs) : empty('printer', 'ไม่มีป้ายในขอบเขตนี้')}<div class="actions">${btn('csvSel', 'download', 'ส่งออกไฟล์ Excel')}</div>`}</div>`; };
   S.live = () => { const q = readQty(); if (q >= 1) S.n = q; };
-  const queue = async (kind, title, items) => { await Repo.queueLabel({ kind, title, items }, App.ctx, newKey('QUE')); Feedback.ok('เข้าคิวแล้ว'); App.go('#/labels/queue'); };
   const picked = () => { const xs = items(); if (!xs.length) fail('REQUIRED', 'ไม่มีป้ายในขอบเขตนี้'); const ks = [...new Set(xs.map(x => x.label_type))]; return { xs, kind: ks.length === 1 ? ks[0] : 'LABEL', name: path().slice(1).join(' ') || 'ทั้งคลัง' }; };
   S.act = { m: d => App.go('#/labels/' + (d.m === 'loc' ? '' : d.m)),
     pk: d => { const ks = LP.map(x => x[0]), v = S.sel[d.k] === d.v ? '' : d.v; ks.slice(ks.indexOf(d.k)).forEach(k => delete S.sel[k]); if (v) S.sel[d.k] = v; App.render(false); },
     inc: d => { S.inc[d.k] = !S.inc[d.k]; App.render(false); },
-    csvSel: () => { const o = picked(); return exportLabels(o.name.replace(/\s+/g, '_'), o.xs); }, queueSel: () => { const o = picked(); return queue(o.kind, `ป้าย ${o.name}`, o.xs); },
-    async job(d) { const f = await labelFmt(); if (!f) return; const o = await Repo.finishLabel(+d.id, App.ctx, newKey('LBL')); await exportLabels(o.kind || 'label', o.items, f); if (o.status === 'DONE') { S.jobs = await Repo.labelJobs(App.ctx); App.render(false); } },
+    csvSel: () => { const o = picked(); return exportLabels(o.name.replace(/\s+/g, '_'), o.xs); },
     async mk() { const q = readQty(); if (!Number.isInteger(q) || q < 1) fail('BAD_QTY', 'จำนวนต้องเป็นจำนวนเต็ม'); const o = await Repo.newLpns(q, App.ctx, newKey('LPN'));
       App.printJob = { title: `LPN ใหม่ ${o.lpns.length} ใบ`, back: location.hash, items: o.lpns.map(code => ({ label_type: 'LPN', code, lpn: code, title: 'พาเลท', sub: App.wh.wh_name })), kind: 'lpn', note: `${o.lpns[0]} ถึง ${o.lpns[o.lpns.length - 1]}` }; App.go('#/print'); } };
   return S;
@@ -5793,9 +5816,9 @@ async function labelsScreen([g]) {
 async function printScreen() {
   const j = App.printJob; if (!j) { location.replace('#/receive'); fail('NOT_FOUND', 'ไม่มีข้อมูลป้าย'); }
   const S = { parent: j.back, copies: j.copies || 1 }, all = () => j.items.flatMap(x => Array(j.items.length === 1 ? S.copies : 1).fill(x));
-  S.html = () => `<div class="pane"><div>${top_(j.title, j.note)}<div class="notice">${ic('printer')}<span>ส่งออกเป็น CSV ให้ BarTender / ZebraDesigner Pro / Q-Label หรือ ZPL ส่งเข้าเครื่อง Zebra ตรง หรือเข้าคิวไว้ก่อน</span></div>${j.items.length === 1 ? `<div class="ask">กี่ใบ?</div>${stepper(S.copies, { min: 1, max: 999 })}` : ''}</div><div id="lb">${labelList(all())}</div>${act(btn('csv', 'download', 'ส่งออกไฟล์'), btn('queue', 'printer', 'เข้าคิว', { main: false }), btn('done', 'back', 'เสร็จ', { main: false }))}</div>`;
+  S.html = () => `<div class="pane"><div>${top_(j.title, j.note)}<div class="notice">${ic('printer')}<span>ส่งออกเป็นไฟล์ Excel (.xlsx) ให้โปรแกรมออกแบบบาร์โค้ด (BarTender / ZebraDesigner) ผูกคอลัมน์ code กับบาร์โค้ดในแม่แบบป้าย</span></div>${j.items.length === 1 ? `<div class="ask">กี่ใบ?</div>${stepper(S.copies, { min: 1, max: 999 })}` : ''}</div><div id="lb">${labelList(all())}</div>${act(btn('csv', 'download', 'ส่งออกไฟล์ Excel'), btn('done', 'back', 'เสร็จ', { main: false }))}</div>`;
   S.live = () => { const q = readQty(); if (Number.isInteger(q) && q >= 1 && q <= 999 && q !== S.copies) { S.copies = q; $('#lb').innerHTML = labelList(all()); } };
-  S.act = { csv: () => exportLabels(j.kind || 'label', all()), async queue() { await Repo.queueLabel({ kind: j.kind || 'label', title: j.title, items: all() }, App.ctx, newKey('QUE')); Feedback.ok('เข้าคิวแล้ว'); App.go('#/labels/queue'); }, done: () => App.go(j.back) };
+  S.act = { csv: () => exportLabels(j.kind || 'label', all()), done: () => App.go(j.back) };
   return S;
 }
 
@@ -6866,8 +6889,6 @@ async function settingsScreen() {
     <label class="fld"><span>ประตู / ลานรับของ สำหรับนัดรถ (บรรทัดละ 1 ประตู ว่าง = ไม่แยกประตู)</span><textarea name="docks" rows="2" placeholder="เช่น D1&#10;D2&#10;ลานหลัง">${esc(st.values.docks)}</textarea></label>
     <details class="zpl"${st.values.epc_rules ? ' open' : ''}><summary><b>กฎแท็ก RFID ของผู้ขาย</b> <span class="mute small">${st.values.epc_rules ? 'ตั้งไว้แล้ว' : 'ไม่ต้องตั้งก็ได้'}</span></summary><p class="mute small">ระบบรู้จักแท็ก SGTIN, แท็กที่เขียน SKU/บาร์โค้ดเป็นตัวอักษร และแท็กที่ขึ้นต้นด้วยเลขบาร์โค้ดอยู่แล้ว ใช้กฎนี้เฉพาะแท็กแบบอื่น บรรทัดละข้อ: <code>regex</code> (วงเล็บแรก = SKU/บาร์โค้ด), <code>ascii:regex</code> (เทียบกับข้อความในแท็ก), <code>regex =&gt; SKU</code>, <code>(?&lt;sn&gt;...)</code> = S/N</p><textarea name="epc_rules" rows="3" placeholder="เช่น ^E2801160(\\w{6})&#10;ascii:^(\\w+)-(?&lt;sn&gt;\\d+)$&#10;^3034257BF4 => SKU-1001">${esc(st.values.epc_rules || '')}</textarea></details>
     <label class="fld"><span>เหตุผลปรับยอดเพิ่มเติมของคลังนี้ (บรรทัดละ 1 ข้อ)</span><textarea name="reasons" rows="3" placeholder="เช่น หมดอายุ&#10;ตัวอย่างให้ลูกค้า">${esc(st.values.reasons)}</textarea></label>
-    <h2>แม่แบบป้าย ZPL (เครื่องพิมพ์ Zebra)</h2><p class="mute small">ใช้ตอนกด ส่งออกไฟล์ → ZPL ว่าง = ใช้แม่แบบเริ่มต้น (203 dpi, 100×50 มม.) ทำแม่แบบเอง: ออกแบบใน ZebraDesigner → Print to file แล้วเปิดไฟล์ด้วย Notepad คัดลอกมาวาง เปลี่ยนข้อความตัวอย่างเป็น ${ZPL_VARS.map(k => `{{${k}}}`).join(' ')} ภาษาไทยต้องโหลดฟอนต์ TTF ลงเครื่องพิมพ์ แล้วใช้ ^A@N,40,40,E:ชื่อฟอนต์.TTF</p>
-    ${LABEL_TYPES.map(([t, l]) => `<details class="zpl"${st.values['zpl_' + t] ? ' open' : ''}><summary><b>${esc(l)}</b> <span class="mute small">${st.values['zpl_' + t] ? 'แม่แบบของคลังนี้' : 'ใช้แม่แบบเริ่มต้น'}</span></summary><textarea name="zpl_${t}" rows="6" spellcheck="false" placeholder="${esc(ZPL_DEFAULT[t])}">${esc(st.values['zpl_' + t])}</textarea></details>`).join('')}
     <div class="notice">${ic('scan')}<span>DataWedge บน TC52: สร้างโปรไฟล์ให้แอปนี้ ส่งแบบ Keystroke (ไม่ใช่ Intent), เปิด Basic data formatting แล้ว Send ENTER ท้ายบาร์โค้ด, ไม่ส่ง TAB, และอย่าให้โปรไฟล์อื่นยิงทับแอปนี้</span></div>
     ${st.global ? `<h2>ค่าทั้งระบบ (ทุกคลัง)</h2>
     <h2>ฟีเจอร์เสริม</h2><p class="mute small">เปิดเฉพาะที่หน้างานใช้ ที่ปิดอยู่จะไม่โผล่ในเมนู</p>
