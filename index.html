@@ -101,6 +101,7 @@ button.card,a.card{min-height:72px;color:inherit;text-decoration:none}
 .stepper button:active{background:var(--c);color:#fff}.stepper svg.i{width:40px;height:40px;stroke-width:3}
 .stepper input{width:100%;height:88px;text-align:center;font-size:44px;font-weight:800;border:2px solid var(--line);border-radius:var(--r);background:#fff;font-variant-numeric:tabular-nums}
 .seg{display:flex;flex-wrap:wrap;gap:8px}.seg button,.seg a{min-height:56px;min-width:min(72px,calc(25% - 8px));flex:1;border:2px solid var(--line);background:#fff;border-radius:var(--r);font-weight:700;font-size:18px;padding:4px 12px;display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;color:inherit}
+.seg .zsub{display:block;font-size:12px;font-weight:400;color:#5D6874;margin-top:2px}
 .seg button[disabled]{background:var(--soft);color:#5D6874;cursor:not-allowed}.seg button[aria-pressed=true],.seg button[aria-selected=true],.seg a[aria-pressed=true]{border-color:var(--c);background:var(--c-bg);color:var(--c)}
 .sn{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
 .sn button,.sn div{min-height:56px;border:1px solid var(--line);border-radius:var(--r);background:#fff;display:flex;align-items:center;gap:8px;padding:0 12px;font-family:var(--mono);font-size:17px;font-weight:600;text-align:left;overflow-wrap:anywhere}
@@ -484,7 +485,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.148';
+const APP_VER = '2026.12.10.149';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5793,7 +5794,8 @@ async function labelsScreen([g]) {
   const tabs = `<div class="seg"><button data-act="m" data-m="loc" aria-pressed="${mode === 'loc'}">เลือกป้าย</button><button data-act="m" data-m="lpn" aria-pressed="${mode === 'lpn'}">LPN ใหม่</button></div>`;
   const zname = z => z === LP_FLOOR ? 'พื้น / จุดพัก' : `โซน ${z}`, path = () => [App.wh.wh_name, S.sel.zone && zname(S.sel.zone), S.sel.rack && `แร็ค ${S.sel.rack}`, S.sel.level && `ชั้น ${lblNum(S.sel.level)}`, S.sel.slot && (S.sel.zone === LP_FLOOR ? S.sel.slot : `ช่อง ${lblNum(S.sel.slot)}`)].filter(Boolean);
   const chip = (k, v, html) => `<button data-act="pk" data-k="${k}" data-v="${esc(v)}" aria-pressed="${(S.sel[k] || '') === v}">${html}</button>`;
-  const picker = () => { const s = S.sel, out = [], z = all.filter(x => x.p.zone === s.zone), r = z.filter(x => x.p.rack === s.rack), lv = r.filter(x => x.p.level === s.level);    out.push(`<p class="lpk">เลือกโซน</p><div class="seg pk">${zones.map(v => chip('zone', v, ic(v === LP_FLOOR ? 'pallet' : 'pin') + esc(zname(v)))).join('')}${zones.length > 1 ? chip('zone', '', ic('box') + 'ทุกโซน') : ''}</div>`);
+  const picker = () => { const s = S.sel, out = [], z = all.filter(x => x.p.zone === s.zone), r = z.filter(x => x.p.rack === s.rack), lv = r.filter(x => x.p.level === s.level);    const sub = t => `<small class="zsub">${t}</small>`, zc = v => v === LP_FLOOR ? `${fmt(uq(all.filter(x => x.p.zone === v), 'slot').length)} จุดพัก` : `${fmt(uq(all.filter(x => x.p.zone === v), 'rack').length)} แร็ค`;
+    out.push(`<p class="lpk">เลือกโซน</p><div class="seg pk">${zones.map(v => chip('zone', v, ic(v === LP_FLOOR ? 'pallet' : 'pin') + '<span>' + esc(zname(v)) + '</span>' + sub(zc(v)))).join('')}${zones.length > 1 ? chip('zone', '', ic('box') + '<span>ทุกโซน</span>' + sub(`${fmt(all.length)} ช่อง`)) : ''}</div>`);
     if (s.zone && s.zone !== LP_FLOOR) out.push(`<p class="lpk">แร็คในโซน ${esc(s.zone)}</p><div class="cards">${uq(z, 'rack').map(rk => { const n = z.filter(x => x.p.rack === rk); return `<button class="card rk ${s.rack === rk ? 'on' : ''}" data-act="pk" data-k="rack" data-v="${esc(rk)}" aria-pressed="${s.rack === rk}"><div class="row"><span class="rki">${ic('rack')}</span><div class="grow"><b>แร็ค ${esc(rk)}</b><div class="mute small">${uq(n, 'level').length} ชั้น · ${n.length} ช่อง</div></div>${ic('next')}</div></button>`; }).join('')}</div>`);
     if (s.rack) out.push(`<p class="lpk">เลือกชั้นในแร็ค ${esc(s.rack)}</p><div class="seg pk">${uq(r, 'level').sort().map(v => chip('level', v, ic('rack') + `ชั้น ${lblNum(v)}`)).join('')}</div>`);
     if (s.level && uq(lv, 'slot').length) out.push(`<p class="lpk">เลือกช่องในชั้น ${lblNum(s.level)}</p><div class="seg pk">${uq(lv, 'slot').map(v => chip('slot', v, ic('scan') + `ช่อง ${lblNum(v)}`)).join('')}</div>`);
