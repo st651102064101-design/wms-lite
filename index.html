@@ -347,6 +347,7 @@ header svg.i{color:var(--ink)}
   #nav{background:#1E2023;border-top:0;margin:0 12px calc(10px + env(safe-area-inset-bottom));padding:6px;border-radius:999px;align-items:stretch;box-shadow:0 8px 24px rgba(16,24,40,.22)}
   #nav a{color:#A3A8AF;border-top:0;height:auto;border-radius:999px}
   #nav a[aria-current]{color:var(--ink);background:#fff}
+  #nav a:not([aria-current]) span{display:none}
 }
 @media (max-width:400px) and (min-height:621px){#nav a{font-size:0;gap:0}#nav a svg.i{width:26px;height:26px}}
 /* ===== Minimalism ช่วง 2 (v.204): แถบยิงเป็นแคปซูลขาวชิ้นเดียว ไอคอนงานเป็นวงกลม กล่องแจ้งไร้ขอบ หัวข้อเบาลง ===== */
@@ -693,7 +694,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.229';
+const APP_VER = '2026.12.10.230';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
