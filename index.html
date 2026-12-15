@@ -711,7 +711,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.245';
+const APP_VER = '2026.12.10.246';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -8214,10 +8214,10 @@ const Bars = {
     const el = e.target; if (!el || !el.closest || !el.closest('#main')) return;
     const y = el.scrollTop, prev = this.last.has(el) ? this.last.get(el) : y; this.last.set(el, y);
     /* ตัวกรอง: เลื่อนลงซ่อน เลื่อนขึ้นแสดง (สะสมระยะจากจุดอ้างอิง ไม่พึ่งก้าวเดียว เพราะ smooth scroll ก้าวเล็ก) */
-    { const cl = document.body.classList, hid = cl.contains('fbar-off'), fb = off => { if (cl.contains('fbar-off') === off) return; const H = [...document.querySelectorAll('.fbar')].filter(b => b.offsetParent).reduce((t, b) => t + b.offsetHeight, 0); cl.toggle('fbar-off', off); if (H && el.scrollTop > 8) { el.scrollTop += off ? -H : H; this.last.set(el, el.scrollTop); } }; if (this.fa == null) this.fa = y;
+    { const cl = document.body.classList, hid = cl.contains('fbar-off'), fb = off => { if (cl.contains('fbar-off') === off) return; const H = [...document.querySelectorAll('.fbar')].filter(b => b.offsetParent).reduce((t, b) => t + b.offsetHeight, 0); cl.toggle('fbar-off', off); if (H && el.scrollTop > 8) el.scrollTop += off ? -H : H; this.last.set(el, el.scrollTop); this.fa = el.scrollTop; }; if (this.fa == null) this.fa = y;
       if (y <= 8) { fb(false); this.fa = y; }
-      else if (hid) { if (y > this.fa) this.fa = y; else if (this.fa - y > 12) { fb(false); this.fa = y; } }
-      else { if (y < this.fa) this.fa = y; else if (y - this.fa > 12 && y > 80) { fb(true); this.fa = y; } } }
+      else if (hid) { if (y > this.fa) this.fa = y; else if (this.fa - y > 12) fb(false); }
+      else { if (y < this.fa) this.fa = y; else if (y - this.fa > 12 && y > 80) fb(true); } }
     if (Date.now() < this.until || document.body.classList.contains('gate')) return;
     if (matchMedia('(min-width:768px)').matches) return this.show(); /* จอกว้างมีเมนูซ้ายค้างไว้เสมอ ไม่ซ่อนแถบ */
     if (y <= 8) return this.show();
