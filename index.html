@@ -467,7 +467,7 @@ const nm = (r, base) => ((NAME_LANG === 'en' || (typeof I18N !== 'undefined' && 
 const COL_DEFAULTS = {
   warehouse: { names: null },
   category: { names: null },
-  owner: { names: null, rate_store_unit_day: null, rate_store_cbm_day: null, rate_in_unit: null, rate_in_line: null, rate_out_unit: null, rate_out_order: null, rate_pack_box: null, fee_month: null },   // อัตราค่าบริการ 3PL DECIMAL(18,4) NULL (NULL = ไม่คิด)
+  owner: { names: null },
   customer: { names: null, pick_rule: null, min_shelf_days: null, single_lot: 0 },   // กฎหยิบของลูกค้า: pick_rule NVARCHAR(10) NULL (NULL = FIFO ตามสินค้า | FIFO | LIFO | FEFO), min_shelf_days INT NULL, single_lot BIT
   app_user: { owner_id: null, pin_hash: () => pinHash('1234'), all_wh: 0, pin_fail: 0, pin_lock_until: null, pin_locks: 0, pin_len: null, perm_extra: null },   // all_wh BIT, pin_fail INT, pin_lock_until DATETIME2 NULL
   user_warehouse: { role: null },   // role NVARCHAR(20) NULL = ตำแหน่งที่คลังนี้ (NULL = ใช้ app_user.role)
@@ -512,7 +512,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.196';
+const APP_VER = '2026.12.10.197';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -562,7 +562,7 @@ const PERMS = [
 const NEW_ROLES = ['MANAGER', 'VIEWER'];
 /** หมวดที่นำเข้าจาก Excel/CSV ได้ และคอลัมน์ที่ใช้จับคู่แถวเดิม */
 /** รายงานที่ผู้ใช้ฝั่งเจ้าของสินค้า (app_user.owner_id) เปิดได้ เห็นเฉพาะสินค้าของตัวเอง */
-const OWNER_REPORTS = ['dash', 'stock', 'value', 'move', 'aging', 'expiry', 'shipped', 'packed', 'billing'];
+const OWNER_REPORTS = ['dash', 'stock', 'value', 'move', 'aging', 'expiry', 'shipped', 'packed'];
 const IMPORT_KEY = { category: 'category_code', product: 'sku', supplier: 'supplier_code', customer: 'customer_code', location: 'loc_code' };
 /** ชนิดป้าย: แม่แบบ ZPL ตั้งแยกคลังได้ (zpl_<ชนิด>) ว่าง = ใช้ ZPL_DEFAULT */
 const LABEL_TYPES = [['LOCATION', 'ป้ายช่อง'], ['SIGN', 'ป้ายหัวแร็ค/ชั้น'], ['LPN', 'ป้าย LPN / พาเลท'], ['PRODUCT', 'ป้ายสินค้า (รหัสภายใน)'], ['PACKAGE', 'ป้ายกล่องตอนแพ็ค']];
@@ -645,10 +645,7 @@ const ENT = {
     { n: 'category_code', l: 'รหัสหมวด', max: 20, req: 1, code: 1 }, { n: 'category_name', l: 'ชื่อหมวด', max: 100, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 100, en: 1, of: 'category_name' }] },
   owner: { title: 'เจ้าของสินค้า', icon: 'mark', pk: 'owner_id', name: r => nm(r, 'owner_name'), sub: r => `${r.owner_code}${r._sku ? ` · ${r._sku} SKU` : ''}`, active: true, fields: [
     { n: 'owner_code', l: 'รหัส', max: 20, req: 1, code: 1 }, { n: 'owner_name', l: 'ชื่อเจ้าของสินค้า', max: 200, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'owner_name' }, { n: 'contact', l: 'ผู้ติดต่อ / โทร', max: 255 },
-    { n: 'rate_store_unit_day', grp: 'อัตราค่าบริการ 3PL', l: 'เก็บ ต่อหน่วย/วัน (บาท)', num: 1 }, { n: 'rate_store_cbm_day', grp: 'อัตราค่าบริการ 3PL', l: 'เก็บ ต่อ ลบ.ม./วัน', num: 1 },
-    { n: 'rate_in_unit', grp: 'อัตราค่าบริการ 3PL', l: 'รับเข้า ต่อหน่วย', num: 1 }, { n: 'rate_in_line', grp: 'อัตราค่าบริการ 3PL', l: 'รับเข้า ต่อรายการ', num: 1 },
-    { n: 'rate_out_unit', grp: 'อัตราค่าบริการ 3PL', l: 'จ่ายออก ต่อหน่วย', num: 1 }, { n: 'rate_out_order', grp: 'อัตราค่าบริการ 3PL', l: 'จ่ายออก ต่อใบส่ง', num: 1 },
-    { n: 'rate_pack_box', grp: 'อัตราค่าบริการ 3PL', l: 'แพ็ค ต่อกล่อง', num: 1 }, { n: 'fee_month', grp: 'อัตราค่าบริการ 3PL', l: 'ค่าคงที่ ต่อเดือน', num: 1 }] },
+    ] },
   shift: { title: 'กะงาน', icon: 'clock', pk: 'shift_id', name: r => nm(r, 'shift_name'), sub: r => `${r.shift_code} · ${r.start_time}–${r.end_time}`, active: true, wh: true, fields: [
     { n: 'shift_code', l: 'รหัสกะ', max: 10, req: 1, code: 1 }, { n: 'shift_name', l: 'ชื่อกะ', max: 50, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 50, en: 1, of: 'shift_name' },
     { n: 'start_time', l: 'เริ่ม (HH:MM)', max: 5, req: 1, def: '08:00' }, { n: 'end_time', l: 'เลิก (HH:MM ข้ามเที่ยงคืนได้)', max: 5, req: 1, def: '17:00' }] },
@@ -2671,7 +2668,6 @@ function createRepo(store) {
       const db = read(), E = ENT[ent], { user: me } = begin(db, ctx);
       if (ent === 'app_user' && !can(db, me, 'users')) fail('FORBIDDEN', 'ไม่มีสิทธิ์: จัดการผู้ใช้ สิทธิ์ และค่าตั้งระบบ');   // รายชื่อผู้ใช้ + สิทธิ์ + ตัวนับ PIN: เฉพาะผู้ดูแลระบบ
       let rows = db[ent].filter(r => !E.wh || r.wh_id === ctx.wh_id);
-      if (ent === 'owner' && !can(db, me, 'master')) rows = rows.map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !/^rate_|^fee_month$/.test(k))));   // อัตราค่าบริการ 3PL: เฉพาะคนที่แก้ข้อมูลหลักได้
       if (E.fields.some(f => f.en)) rows = rows.map(r => ({ ...r, name_en: nameLang(r, 'en') || '' }));   // ให้ส่งออก/แบบฟอร์มนำเข้ามีคอลัมน์ชื่ออังกฤษ
       if (ent === 'purchase_order') rows = rows.map(r => ({ ...r, _sub: supplierName(db, r.supplier_id) + ' · ' + r.ordered_at.slice(0, 10), _draft: db.goods_receipt.some(g => g.po_id === r.po_id && g.gr_status === 'DRAFT') })).reverse();
       if (ent === 'issue_order') rows = rows.map(r => ({ ...r, _sub: r.order_type === 'TRANSFER' ? 'โอนไป ' + nm(get(db, 'warehouse', 'wh_id', r.to_wh_id) || {}, 'wh_name') : customerName(db, r.customer_id) || 'เบิกภายใน' })).reverse();
@@ -3067,30 +3063,6 @@ function createRepo(store) {
           return { at: o.shipped_at || '', no: o.issue_no, cus: o.order_type === 'TRANSFER' ? 'โอนไป ' + (nm(get(db, 'warehouse', 'wh_id', o.to_wh_id) || {}, 'wh_name') || '') : customerName(db, o.customer_id) || 'เบิกภายใน', pkg: ps.length || '', kg: kg.length ? r3(sum(kg, x => x.weight_kg)) : '', carrier: o.carrier || '', track: o.tracking_no || '', car: o.vehicle_no || '', driver: o.driver_name || '', by: (get(db, 'app_user', 'user_id', o.shipped_by) || {}).full_name || '' }; })
           .sort((a, b) => b.at.localeCompare(a.at));
         return { kpi: [['ใบ', rows.length], ['กล่อง', sum(rows, x => x.pkg || 0)], ['ไม่มีเลขพัสดุ', rows.filter(x => !x.track).length]], cols: [c('at', 'วันเวลา'), c('no', 'ใบงาน'), c('cus', 'ส่งให้'), c('pkg', 'กล่อง', 1), c('kg', 'กก.', 1), c('carrier', 'ขนส่ง'), c('track', 'เลขพัสดุ'), c('car', 'ทะเบียนรถ'), c('driver', 'คนขับ'), c('by', 'ผู้ส่ง')], rows };
-      }
-      if (name === 'billing') {   // ค่าบริการ 3PL ตามอัตราในข้อมูลหลัก → เจ้าของสินค้า: ค่าเก็บรายวัน (ยอดสิ้นวันย้อนจาก ledger), รับ, จ่าย, แพ็ค, ค่าคงที่
-        const now_ = today(), from = (p.from || now_.slice(0, 8) + '01').slice(0, 10), to = (p.to || now_).slice(0, 10), days = [];
-        for (let d = toDate(from + ' 12:00:00'); dt(d).slice(0, 10) <= to; d = new Date(d.getTime() + 864e5)) days.push(dt(d).slice(0, 10));
-        const owners = db.owner.filter(o => o.is_active || db.product.some(x => x.owner_id === o.owner_id)), rows = [], money = v => r3(Math.round(v * 100) / 100);
-        const txns = db.inventory_transaction.filter(t => txnHere(here, t)), net = t => ['MOVE', 'SPLIT'].includes(t.txn_type) ? 0 : t.qty_base;
-        owners.forEach(o => {
-          const P = new Map(db.product.filter(x => x.owner_id === o.owner_id).map(x => [x.product_id, x])); if (!P.size) return;
-          const mine = txns.filter(t => P.has(t.product_id)), vol = id => (P.get(id).volume_l || 0) / 1000;
-          let qty = sum(db.inventory.filter(i => here(i) && P.has(i.product_id)), i => i.on_hand_qty), cbm = sum(db.inventory.filter(i => here(i) && P.has(i.product_id)), i => i.on_hand_qty * vol(i.product_id));
-          const after = d => mine.filter(t => t.created_at.slice(0, 10) > d); let unitDays = 0, cbmDays = 0;
-          [...days].reverse().forEach(d => { const later = after(d); const q = qty - sum(later, net), c3 = cbm - sum(later, t => net(t) * vol(t.product_id)); unitDays += Math.max(0, q); cbmDays += Math.max(0, c3); });
-          const inP = mine.filter(t => ['RECEIVE', 'RETURN'].includes(t.txn_type) && t.created_at.slice(0, 10) >= from && t.created_at.slice(0, 10) <= to && t.qty_base > 0);
-          const outP = mine.filter(t => t.txn_type === 'PICK' && t.created_at.slice(0, 10) >= from && t.created_at.slice(0, 10) <= to);
-          const shipped = db.issue_order.filter(x => x.wh_id === ctx.wh_id && x.issue_status === 'SHIPPED' && x.shipped_at && x.shipped_at.slice(0, 10) >= from && x.shipped_at.slice(0, 10) <= to && db.issue_line.some(l => l.issue_order_id === x.issue_order_id && P.has(l.product_id)));
-          const boxes = db.ship_package.filter(b => shipped.some(x => x.issue_order_id === b.issue_order_id) && db.ship_package_line.some(l => l.pkg_id === b.pkg_id && P.has(l.product_id)));
-          const months = new Set(days.map(d => d.slice(0, 7))).size, add = (item, q, rate, unit) => { if (rate == null || rate === '' || !(q > 0)) return; rows.push({ own: o.owner_code, oname: nm(o, 'owner_name'), item, q: r3(q), unit, rate: Number(rate), amt: money(q * rate) }); };
-          add('ค่าเก็บ (หน่วย-วัน)', unitDays, o.rate_store_unit_day, 'หน่วย-วัน'); add('ค่าเก็บ (ลบ.ม.-วัน)', cbmDays, o.rate_store_cbm_day, 'ลบ.ม.-วัน');
-          add('รับเข้า (หน่วย)', sum(inP, t => t.qty_base), o.rate_in_unit, 'หน่วย'); add('รับเข้า (รายการ)', inP.length, o.rate_in_line, 'รายการ');
-          add('จ่ายออก (หน่วย)', sum(outP, t => Math.abs(t.qty_base)), o.rate_out_unit, 'หน่วย'); add('จ่ายออก (ใบส่ง)', shipped.length, o.rate_out_order, 'ใบ');
-          add('แพ็ค (กล่อง)', boxes.length, o.rate_pack_box, 'กล่อง'); add('ค่าบริการรายเดือน', months, o.fee_month, 'เดือน');
-        });
-        return { kpi: [['ช่วง', from.slice(0, 4) === to.slice(0, 4) ? `${from.slice(5)} – ${to.slice(5)}` : `${from} – ${to}`], ['เจ้าของ', new Set(rows.map(x => x.own)).size], ['รวม (บาท)', money(sum(rows, x => x.amt))]],
-          cols: [c('own', 'เจ้าของ'), c('oname', 'ชื่อ'), c('item', 'รายการ'), c('q', 'จำนวน', 1), c('unit', 'หน่วย'), c('rate', 'อัตรา', 1), c('amt', 'เป็นเงิน', 1)], rows };
       }
       if (name === 'shift') {   // ผลงานตามกะ / คน: นับรายการเคลื่อนไหวของสต็อกที่แต่ละคนทำ แยกวันและกะ
         const from = p.from || dt(new Date(Date.now() - 7 * 864e5)).slice(0, 10), m = new Map(), K = { RECEIVE: 'rcv', RETURN: 'rcv', MOVE: 'mv', SPLIT: 'mv', PICK: 'pk', ADJUST: 'adj' };
@@ -6074,8 +6046,8 @@ const sheetRows = (ent, table) => {
   return table.slice(1).map(r => Object.fromEntries(cols.map((c, i) => c && [c, String(r[i] == null ? '' : r[i]).replace(/^'(?=[=+\-@\t])/, '')]).filter(Boolean)));
 };
 const toCsv = (cols, rows) => { const q = v => { let x = v == null ? '' : v; if (typeof x === 'string' && /^[=+\-@\t]/.test(x)) x = "'" + x; return `"${String(x).replace(/"/g, '""')}"`; }; return '\uFEFF' + [cols.map(c => q(c.l)), ...rows.map(r => cols.map(c => q(r[c.k])))].map(r => r.join(',')).join('\r\n'); };
-const REPORTS = { whs: ['ภาพรวมทุกคลัง', 'warehouse'], category: ['แยกหมวดสินค้า', 'tag'], owner: ['แยกเจ้าของสินค้า', 'mark'], stock: ['สต็อกคงเหลือ', 'box'], value: ['มูลค่าคงคลัง', 'chart'], move: ['สรุปรับ-จ่าย', 'clipboard'], reorder: ['ถึงจุดสั่งซื้อ', 'inbox'], expiry: ['ใกล้หมดอายุ', 'alert'], dead: ['สินค้าค้างสต็อก', 'clock'], abc: ['จัดกลุ่ม ABC / รอบนับ', 'count'], transit: ['ของอยู่ระหว่างขนส่ง', 'truck'], replen: ['จุดเติม', 'rack'], rack: ['ผังแร็ค', 'rack'], card: ['สต็อกการ์ด', 'clipboard'], ledger: ['ความเคลื่อนไหวทั้งคลัง', 'clock'], aging: ['อายุสต็อก', 'clock'], po: ['PO ค้างรับ', 'inbox'], issue: ['ใบงานค้าง', 'outbox'], shipped: ['ส่งออกแล้ว', 'truck'], packed: ['ของในกล่อง', 'box'], shift: ['ผลงานตามกะ', 'clock'], billing: ['ค่าบริการ 3PL', 'chart'], adjust: ['ประวัติปรับยอด', 'adjust'], barcode: ['ประวัติบาร์โค้ด', 'scan'] };
-const REPORT_GROUPS = [['ภาพรวม', ['whs', 'category', 'owner', 'billing', 'value', 'move', 'aging', 'transit']], ['สต็อก', ['stock', 'card', 'ledger', 'rack', 'replen', 'reorder', 'expiry', 'abc', 'dead']], ['รับเข้า / ส่งออก', ['po', 'issue', 'shipped', 'packed']], ['ตรวจสอบย้อนหลัง', ['adjust', 'barcode', 'shift']]];
+const REPORTS = { whs: ['ภาพรวมทุกคลัง', 'warehouse'], category: ['แยกหมวดสินค้า', 'tag'], owner: ['แยกเจ้าของสินค้า', 'mark'], stock: ['สต็อกคงเหลือ', 'box'], value: ['มูลค่าคงคลัง', 'chart'], move: ['สรุปรับ-จ่าย', 'clipboard'], reorder: ['ถึงจุดสั่งซื้อ', 'inbox'], expiry: ['ใกล้หมดอายุ', 'alert'], dead: ['สินค้าค้างสต็อก', 'clock'], abc: ['จัดกลุ่ม ABC / รอบนับ', 'count'], transit: ['ของอยู่ระหว่างขนส่ง', 'truck'], replen: ['จุดเติม', 'rack'], rack: ['ผังแร็ค', 'rack'], card: ['สต็อกการ์ด', 'clipboard'], ledger: ['ความเคลื่อนไหวทั้งคลัง', 'clock'], aging: ['อายุสต็อก', 'clock'], po: ['PO ค้างรับ', 'inbox'], issue: ['ใบงานค้าง', 'outbox'], shipped: ['ส่งออกแล้ว', 'truck'], packed: ['ของในกล่อง', 'box'], shift: ['ผลงานตามกะ', 'clock'], adjust: ['ประวัติปรับยอด', 'adjust'], barcode: ['ประวัติบาร์โค้ด', 'scan'] };
+const REPORT_GROUPS = [['ภาพรวม', ['whs', 'category', 'owner', 'value', 'move', 'aging', 'transit']], ['สต็อก', ['stock', 'card', 'ledger', 'rack', 'replen', 'reorder', 'expiry', 'abc', 'dead']], ['รับเข้า / ส่งออก', ['po', 'issue', 'shipped', 'packed']], ['ตรวจสอบย้อนหลัง', ['adjust', 'barcode', 'shift']]];
 const KPI_LINK = { 'มูลค่าคงคลัง': '#/report/value', 'PO ค้าง': '#/report/po', 'ใบงานเลยกำหนด': '#/report/issue', 'ช่องกำลังนับ': '#/count', 'ถึงจุดเติม': '#/report/replen' };
 async function reportScreen([name, pid]) {
   const R = REPORTS[name], S = { parent: '#/report', days: 30, q: '' }, dated = name === 'card' || name === 'ledger' || name === 'adjust' || name === 'barcode' || name === 'move' || name === 'shipped' || name === 'packed' || name === 'owner' || name === 'shift', ranged = name === 'expiry' || name === 'dead' || name === 'abc'; if (ranged) S.days = 90; if (pid) S.pid = Number(pid);
@@ -6099,7 +6071,7 @@ async function reportScreen([name, pid]) {
     ${dated ? `<div class="seg">${[[1, 'วันนี้'], [7, '7 วัน'], [30, '30 วัน'], [0, 'ทั้งหมด']].map(([n, l]) => `<button data-act="days" data-n="${n}" aria-pressed="${S.days === n}">${l}</button>`).join('')}</div>` : ''}${ranged ? `<div class="seg">${[30, 60, 90, 180].map(n => `<button data-act="days" data-n="${n}" aria-pressed="${S.days === n}">${name === 'dead' ? 'นิ่ง ' : ''}${n} วัน</button>`).join('')}</div>` : ''}${S.d.kpi.length ? `<div class="kpi">${S.d.kpi.map(([l, v]) => { const vt = typeof v === 'number' ? fmt(v) : String(v); return `<div><b class="mid" style="--n:${Math.max(3, vt.length)}"${typeof v !== 'number' && vt.length > 9 ? ' data-txt' : ''}>${esc(vt)}</b><span>${l}</span></div>`; }).join('')}</div>` : ''}
     ${name === 'rack' ? rack() : `${name === 'card' ? '' : Scanner.box('ค้นหา', { icon: 'search', value: S.q, id: 'rq' })}<div id="rt">${table()}</div>${act(btn('csv', 'download', 'ส่งออก CSV', { dis: !S.d.rows.length, main: !matchMedia('(max-width:700px)').matches }))}`}`;
   const kpiHtml = d => d && d.kpi.length ? `<div class="kpi">${d.kpi.map(([l, v]) => { const h = !name && KPI_LINK[l] && (!App.user.owner_id || OWNER_REPORTS.includes(KPI_LINK[l].replace('#/report/', ''))) ? KPI_LINK[l] : '', vt = typeof v === 'number' ? fmt(v) : String(v), x = `<b class="mid" style="--n:${Math.max(3, vt.length)}"${typeof v !== 'number' && vt.length > 9 ? ' data-txt' : ''}>${esc(vt)}</b><span>${l}</span>`; return h ? `<a href="${h}">${x}</a>` : `<div>${x}</div>`; }).join('')}</div>` : '';
-  S.html = () => split(`<h1>รายงาน</h1>${!name ? kpiHtml(S.d) : ''}${REPORT_GROUPS.map(([g, ks]) => { const t = ks.filter(k => (!App.user.owner_id || OWNER_REPORTS.includes(k)) && (k !== 'whs' || (App.whs || []).length > 1) && (!['owner', 'billing'].includes(k) || App.hasOwner) && (k !== 'expiry' || App.hasExpiry || name === 'expiry') && (k !== 'abc' || FEAT('abc') || name === 'abc') && (k !== 'transit' || FEAT('transit') || name === 'transit')).map(k => `<a class="card tile ${k === name ? 'on' : ''}" href="#/report/${k}">${ic(REPORTS[k][1])}${REPORTS[k][0]}</a>`).join(''); return t ? `<h2 class="rgrp">${g}</h2><div class="grid">${t}</div>` : ''; }).join('')}`, R ? detail() : empty('chart', 'เลือกรายงาน'), !!R);
+  S.html = () => split(`<h1>รายงาน</h1>${!name ? kpiHtml(S.d) : ''}${REPORT_GROUPS.map(([g, ks]) => { const t = ks.filter(k => (!App.user.owner_id || OWNER_REPORTS.includes(k)) && (k !== 'whs' || (App.whs || []).length > 1) && (!['owner'].includes(k) || App.hasOwner) && (k !== 'expiry' || App.hasExpiry || name === 'expiry') && (k !== 'abc' || FEAT('abc') || name === 'abc') && (k !== 'transit' || FEAT('transit') || name === 'transit')).map(k => `<a class="card tile ${k === name ? 'on' : ''}" href="#/report/${k}">${ic(REPORTS[k][1])}${REPORTS[k][0]}</a>`).join(''); return t ? `<h2 class="rgrp">${g}</h2><div class="grid">${t}</div>` : ''; }).join('')}`, R ? detail() : empty('chart', 'เลือกรายงาน'), !!R);
   S.after = () => { const i = $('#rq'); if (i) i.dataset.keep = 1; };
   S.live = async e => { if (!e) return; if (e.target.id === 'rq') { S.q = e.target.value; if (name === 'rack') findIn(); else $('#rt').innerHTML = table(); } if (e.target.id === 'rp') { S.pid = Number(e.target.value) || null; await S.reload(); App.render(false); } };
   S.scan = async code => { if (name === 'card') { const x = await Repo.resolve(code, App.ctx, 'product'); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่รู้จักสินค้า ${code}`); S.pid = x.product.product_id; Feedback.tick(); await S.reload(); return App.render(false); } S.q = code; const i = $('#rq'); if (i) i.value = code; if (name === 'rack') findIn(); else { const rt = $('#rt'); if (rt) rt.innerHTML = table(); } if (i) i.select(); };
@@ -6709,20 +6681,17 @@ async function runSelfTest() {
   });
   await T('Report', 'สต็อกการ์ดคงเหลือเท่ากับยอดจริง และยอดยกมาถูก', async t => { for (const p of [1001, 1002, 1003]) { const a = await t.R.report('card', { product_id: p }, VW), on = sum(t.db().inventory.filter(i => i.product_id === p), i => i.on_hand_qty); is(a.kpi[3][1], on, 'คงเหลือ ' + p); const b = await t.R.report('card', { product_id: p, from: '2026-09-10 00:00:00' }, VW); is(r3(b.kpi[0][1] + b.kpi[1][1] - b.kpi[2][1]), on, 'ยกมา+เข้า-ออก ' + p); } });
   await T('Demo', 'ข้อมูลตัวอย่างสอดคล้อง และทุกรายงานมีข้อมูล', async t => { t.store.save(await demoDb()); const from = dt(new Date(Date.now() - 29 * 864e5)).slice(0, 10) + ' 00:00:00', MG2 = { user_id: 20, wh_id: 2 };
-    for (const k of Object.keys(REPORTS).filter(k => !['transit', 'billing'].includes(k))) { const a = await t.R.report(k, { from, product_id: 1002, days: 90 }, MGR); if (!a.rows.length) throw new Error(k + ' ไม่มีแถว'); }
+    for (const k of Object.keys(REPORTS).filter(k => !['transit'].includes(k))) { const a = await t.R.report(k, { from, product_id: 1002, days: 90 }, MGR); if (!a.rows.length) throw new Error(k + ' ไม่มีแถว'); }
     for (const k of ['stock', 'expiry', 'replen', 'po', 'issue', 'shipped', 'adjust', 'dead', 'barcode', 'aging']) { const a = await t.R.report(k, { from, product_id: 1002, days: 90 }, MG2); if (!a.rows.length) throw new Error('สาขา 2 ' + k + ' ไม่มีแถว'); }
     is([(await t.R.session()).has_owner, (await t.R.report('dash', {}, SUP)).kpi.every(k => k[1] > 0)], [true, true], 'มีเจ้าของสินค้า และ KPI ครบ'); });
-  await T('3PL', 'ผู้ใช้ของเจ้าของสินค้าเห็นแค่ของตัวเอง ทำอย่างอื่นไม่ได้ + ค่าบริการ 3PL คิดตามอัตรา', async t => {
-    const ADM = { user_id: 1, wh_id: 1 }, o = await t.R.saveMaster('owner', { owner_code: 'OWN-T', owner_name: 'เจ้าของทดสอบ', rate_store_unit_day: 0.5, rate_in_unit: 2, fee_month: 1000 }, ADM, 'O1');
+  await T('3PL', 'ผู้ใช้ของเจ้าของสินค้าเห็นแค่ของตัวเอง ทำอย่างอื่นไม่ได้', async t => {
+    const ADM = { user_id: 1, wh_id: 1 }, o = await t.R.saveMaster('owner', { owner_code: 'OWN-T', owner_name: 'เจ้าของทดสอบ' }, ADM, 'O1');
     const d = t.db(), oid = d.owner.find(x => x.owner_code === 'OWN-T').owner_id; d.product.find(x => x.product_id === 1002).owner_id = oid; t.store.save(d);
     const u = await t.R.saveMaster('app_user', { username: 'own-t', full_name: 'ลูกค้า 3PL', role: 'VIEWER', default_wh_id: 1, owner_id: oid, pin: '2468' }, ADM, 'U1'), uid = t.db().app_user.find(x => x.username === 'own-t').user_id, OW = { user_id: uid, wh_id: 1 };
     const st = await t.R.report('stock', {}, OW), sku = t.db().product.find(x => x.product_id === 1002).sku;
     is(st.rows.length > 0 && st.rows.every(r => r.sku === sku), true, 'สต็อก: เห็นเฉพาะสินค้าของตัวเอง');
     await t.no('FORBIDDEN', () => t.R.report('po', {}, OW)); await t.no('FORBIDDEN', () => t.R.work(OW));
     await t.no('FORBIDDEN', () => t.R.allocate({ issue_order_id: 10, versions: t.ver() }, OW, 'X'));
-    const b = await t.R.report('billing', { from: '2020-01-01' }, ADM), mine = b.rows.filter(r => r.own === 'OWN-T'), item = k => (mine.find(r => r.item.startsWith(k)) || {}).amt;
-    is([item('ค่าเก็บ (หน่วย') > 0, item('รับเข้า (หน่วย') > 0, item('ค่าบริการรายเดือน') >= 1000, mine.some(r => r.item.startsWith('จ่ายออก'))], [true, true, true, false], 'คิดเฉพาะรายการที่ตั้งอัตรา');
-    is((await t.R.report('billing', { from: '2020-01-01' }, OW)).rows.every(r => r.own === 'OWN-T'), true, 'เจ้าของเห็นบิลของตัวเอง');
   });
   await T('Scan', 'แป้นพิมพ์ PC เป็นภาษาไทย: อ่านตามตำแหน่งปุ่มอังกฤษ (ๅ/-ภ = 1234, ฟ = a, Shift+ฟ = A)', async () => {
     const k = (key, code, shiftKey = false) => usKey({ key, code, shiftKey, getModifierState: () => false });
@@ -7009,14 +6978,10 @@ async function runSelfTest() {
     await save({}, 'C'); await t.R.login(u.user_id, '1234', 1); is((await t.R.session()).perms.label, true, 'ล้าง → กลับตามตำแหน่ง');
     const ad = t.db().app_user.find(x => x.role === 'ADMIN'); await t.R.saveMaster('app_user', { ...ad, perm_extra: { label: 0 } }, ADM, 'D'); is(t.db().app_user.find(x => x.user_id === ad.user_id).perm_extra, null, 'ADMIN จำกัดไม่ได้');
   });
-  await T('Master', 'สิทธิ์รายการหลัก: พนักงานดูรายชื่อผู้ใช้ไม่ได้ และไม่เห็นอัตราค่าบริการ 3PL', async t => {
+  await T('Master', 'สิทธิ์รายการหลัก: พนักงานดูรายชื่อผู้ใช้ไม่ได้ ', async t => {
     const ADM = { user_id: 1, wh_id: 1 }, OP = { user_id: t.db().app_user.find(u => u.role === 'OPERATOR').user_id, wh_id: 1 };
     await t.no('FORBIDDEN', () => t.R.listMaster('app_user', OP));
     is((await t.R.listMaster('app_user', ADM)).length > 0, true, 'ผู้ดูแลเห็นรายชื่อ');
-    const oo = await t.R.saveMaster('owner', { owner_code: 'RATE-T', owner_name: 'เรทการทดสอบ', rate_in_unit: 2 }, ADM, 'RT1');
-    const own = (await t.R.listMaster('owner', OP)).find(x => x.owner_id === oo.id) || {}, adm = (await t.R.listMaster('owner', ADM)).find(x => x.owner_id === oo.id) || {};
-    is(Object.keys(own).some(k => /^rate_/.test(k)), false, 'พนักงานไม่เห็น rate_*');
-    is(adm.rate_in_unit, 2, 'ผู้ดูแลเห็นอัตรา');
   });
   await T('Master', 'ชื่อหลายภาษา: เก็บเป็น array [{lang,text}] th/en', async t => {
     const ADM = { user_id: 1, wh_id: 1 }, p = t.db().product[0], f = n => t.db().product.find(x => x.product_id === p.product_id)[n];
