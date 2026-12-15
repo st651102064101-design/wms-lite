@@ -506,7 +506,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.179';
+const APP_VER = '2026.12.10.180';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1460,7 +1460,7 @@ function createRepo(store) {
   /** จัดกลุ่มของเป็น "หน่วยที่ยกได้": ทั้งพาเลท หรือของวางเดี่ยว */
   function unitsOf(db, list) {
     const rows = list.filter(i => i.on_hand_qty > 0).map(i => fullRow(db, i)).sort(rowSort), m = new Map();
-    rows.forEach(x => { if (!x.pallet) return; const g = m.get(x.pallet_id) || { pallet: x.pallet, location: x.location, rows: [], allocated: 0 }; g.rows.push(x); g.allocated = r3(g.allocated + x.allocated_qty); m.set(x.pallet_id, g); });
+    rows.forEach(x => { if (!x.pallet) return; const g = m.get(x.pallet_id) || { pallet: x.pallet, location: x.location, rows: [], allocated: 0, parent: x.parent_lpn || null, loan: loanView(db, 'PALLET', x.pallet_id), above: db.pallet.filter(p => p.parent_pallet_id === x.pallet_id).length }; g.rows.push(x); g.allocated = r3(g.allocated + x.allocated_qty); m.set(x.pallet_id, g); });
     return { pallets: [...m.values()], rows };
   }
   /** location_id -> { pallets: จำนวนพาเลทที่มีของ, products, lots, skus } */
@@ -5427,7 +5427,7 @@ async function moveScreen([k, id]) {
     if (direct) { if (k === 'l') await pickLoc((await Repo.stockView('l', id, App.ctx)).location); else if (k === 't') await loadPallet(id); else if (k === 's') await loadSerial((await Repo.stockView('s', id, App.ctx)).serial); else await loadRow(id); }
   };
 
-  const palCard = g => `<button class="card" data-act="pal" data-id="${g.pallet.pallet_id}"><div class="row">${ic('pallet')}<div class="grow"><b class="mono wrap" style="font-size:20px">${esc(g.pallet.lpn)}</b><div class="mute cut">${esc(g.rows.map(x => `${x.product.product_name} ${fmt(x.on_hand_qty)} ${x.product.base_uom}`).join(', '))}</div></div>${ic('next')}</div><div class="pills"><span class="pill c">${ic('pin')}<span class="mono">${esc(g.location.loc_code)}</span></span>${g.allocated ? '<span class="pill warn">มีจอง</span>' : ''}</div></button>`;
+  const palCard = g => `<button class="card" data-act="pal" data-id="${g.pallet.pallet_id}"><div class="row">${ic('pallet')}<div class="grow"><b class="mono wrap" style="font-size:20px">${esc(g.pallet.lpn)}</b><div class="mute cut">${esc(g.rows.map(x => `${x.product.product_name} ${fmt(x.on_hand_qty)} ${x.product.base_uom}`).join(', '))}</div></div>${ic('next')}</div><div class="pills"><span class="pill c">${ic('pin')}<span class="mono">${esc(g.location.loc_code)}</span></span>${g.parent ? `<span class="pill">${ic('pallet')}ซ้อนบน <span class="mono">${esc(g.parent)}</span></span>` : ''}${g.above ? `<span class="pill">ซ้อนอยู่ ${g.above} ใบ</span>` : ''}${g.loan ? `<span class="pill warn">ถูกยืม${g.loan.borrower ? ' · ' + esc(g.loan.borrower) : ''}</span>` : ''}${g.allocated ? '<span class="pill warn">มีจอง</span>' : ''}</div></button>`;
   const rowCard = x => `<button class="card ${x.available_qty > 0 ? '' : 'off'}" data-act="row" data-id="${x.stock_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div style="text-align:right"><div class="mid">${fmt(x.available_qty)}</div><div class="unit">${esc(baseName(x.product))}</div></div></div><div class="pills"><span class="pill c">${ic('pin')}<span class="mono">${esc(x.location.loc_code)}</span></span>${packTxt(x.available_qty, x.product)}${palStatus(x)}${lotTxt(x.lot)}${x.lot && x.lot.expiry_date ? `<span class="pill">หมดอายุ <span class="mono">${esc(x.lot.expiry_date)}</span></span>` : ''}${x.src ? `<div class="mute small" style="width:100%">รับจาก ${esc(x.src.supplier || '-')} · PO ${esc(x.src.po_no || '-')} · ${esc(x.src.gr_no || '')}</div>` : ''}</div></button>`;
   const cardsOf = c => c.pallets.map(palCard).join('') + (c.pallets.length ? c.rows.filter(x => !x.pallet) : c.rows).map(rowCard).join('');
   const what = () => S.t === 'pallet' ? `<div class="card"><div class="row">${ic('pallet')}<b class="mono wrap grow" style="font-size:22px">${esc(S.v.pallet.lpn)}</b><span class="pill">ทั้งพาเลท</span></div>${S.v.rows.map(x => `<div class="row" style="margin-top:8px"><span class="grow wrap">${esc(x.product.product_name)}</span><b class="num">${fmt(x.on_hand_qty)} ${esc(x.product.base_uom)}</b></div>`).join('')}</div>${S.v.stacked.length ? `<div class="notice">${ic('pallet')}<span>พาเลทที่ซ้อนอยู่ไปด้วย: ${S.v.stacked.map(esc).join(', ')}</span></div>` : ''}`
