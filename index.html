@@ -774,7 +774,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.269';
+const APP_VER = '2026.12.10.270';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4074,7 +4074,7 @@ EN_PAT.push(
 Object.assign(EN, {"คลัง": "Warehouse", "ผู้จำหน่าย": "Supplier", "ลูกค้า": "Customer", "สินค้า": "Product", "PO": "PO", "ล้าง": "Clear"});
 /* v.269: หน่วยนับไทยที่พิมพ์เอง + คำเบ็ดเตล็ด (เติมเฉพาะคีย์ที่ยังไม่มี) */
 (() => { const W = {"ขวด": "Bottle", "หลอด": "Tube", "ม้วน": "Roll", "ถุง": "Bag", "เครื่อง": "Unit", "กล่อง": "Box", "ซอง": "Sachet", "ก้อน": "Piece", "เล่ม": "Book", "กระป๋อง": "Can", "แท่ง": "Stick", "แผง": "Tray", "ถ้วย": "Cup", "ลูก": "Piece", "ชิ้น": "Piece", "แพ็ก": "Pack", "แพ็ค": "Pack", "พรุ่งนี้": "Tomorrow", "ไม่มีงานนับ": "No count tasks", "ความเคลื่อนไหวทั้งคลัง": "Warehouse-wide activity", "ลัง": "Case", "ถาด": "Tray"}; for (const k in W) if (EN[k] === undefined) EN[k] = W[k]; })();
-EN_PAT.push([/^พรุ่งนี้ (\d{1,2}:\d{2})$/, 'Tomorrow $1'], [/^ซ้อนบน (.+)$/, 'stacked on $1'], [/^รถคลัง (\d+)$/, 'Warehouse truck $1'], [/^(\d+) ใบ$/, '$1 pcs']);
+EN_PAT.push([/^(.*)\(จุดสั่ง ([^)]+)\)$/, (m, a, b) => I18N.tr(a) + '(reorder point ' + b + ')'], [/^(= .+ [+·] [\d.,]+) (\S+)$/, (m, a, u) => a + ' ' + (EN[u] || u)], [/^ยอด (.+)$/, 'Total $1'], [/^พรุ่งนี้ (\d{1,2}:\d{2})$/, 'Tomorrow $1'], [/^ซ้อนบน (.+)$/, 'stacked on $1'], [/^รถคลัง (\d+)$/, 'Warehouse truck $1'], [/^(\d+) ใบ$/, '$1 pcs']);
 const I18N = {
   lang: 'th',
   init() { try { this.lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'th'; } catch (e) { this.lang = 'th'; } document.documentElement.lang = this.lang; if (this.lang === 'en') this.watch(); },
