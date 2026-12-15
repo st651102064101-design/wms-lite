@@ -777,7 +777,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.285';
+const APP_VER = '2026.12.10.286';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1865,6 +1865,20 @@ function createRepo(store) {
       db._session = { ...o, user_id: u.user_id, wh_id, logged: 1, wh_of: { ...o.wh_of, [u.user_id]: wh_id }, last: { user_id: u.user_id, wh_id, role: roleAt(db, u, wh_id), at: now() } }; store.save(db); return { user_id: u.user_id, wh_id, role: roleAt(db, u, wh_id) };
     },
     async logout() { const db = read(), uid = db._session && db._session.logged ? db._session.user_id : null; if (uid) audit(db, { user_id: uid, wh_id: db._session.wh_id, action: 'LOGOUT', summary: 'ออกจากระบบ' }); db._session = { ...db._session, logged: 0 }; store.save(db); },
+    /** แก้ชื่อ/PIN ของตัวเองเท่านั้น (ไม่ต้องมีสิทธิ์ users) — ตำแหน่ง คลัง สิทธิ์แก้ที่ข้อมูลหลัก */
+    async updateSelf(d, ctx, key) {
+      return tx(key, db => {
+        begin(db, ctx); const u = need(db, 'app_user', 'user_id', ctx.user_id, 'ผู้ใช้');
+        const name = String(d.full_name == null ? '' : d.full_name).trim(); if (!name) fail('REQUIRED', 'ต้องใส่ชื่อ-นามสกุล'); if (name.length > 100) fail('TOO_LONG', 'ชื่อ-นามสกุลยาวเกิน 100 ตัว');
+        const en = String(d.name_en == null ? '' : d.name_en).trim(); if (en.length > 100) fail('TOO_LONG', 'ชื่อ English ยาวเกิน 100 ตัว');
+        const pin = d.pin == null || d.pin === '' ? null : String(d.pin).trim();
+        if (pin !== null) { if (!/^\d{4,6}$/.test(pin)) fail('BAD_VALUE', 'PIN ต้องเป็นตัวเลข 4-6 หลัก'); u.pin_hash = pinHash(pin); u.pin_fail = 0; u.pin_lock_until = null; u.pin_locks = 0; u.pin_len = pin.length; }
+        const keep = namesOf(u).filter(n => n.lang !== 'th' && n.lang !== 'en' && n.text), list = [{ lang: 'th', text: name }, ...(en ? [{ lang: 'en', text: en }] : []), ...keep];
+        u.full_name = name; u.names = list.length > 1 ? JSON.stringify(list) : null;
+        audit(db, { user_id: u.user_id, wh_id: ctx.wh_id, action: 'MASTER_EDIT', entity: 'app_user', entity_id: u.user_id, summary: `แก้ข้อมูลตัวเอง${pin ? ' (ตั้ง PIN ใหม่)' : ''}` });
+        return { name: nm(u, 'full_name'), pin_changed: pin !== null };
+      });
+    },
     async getSettings(ctx) { const db = read(), { user, wh } = begin(db, ctx, 'users'); return { values: { ...settingsOf(db, ctx.wh_id), ...(user.all_wh ? { webhook_url: setting(db, 'webhook_url'), api_token: setting(db, 'api_token') } : {}) }, wh_name: nm(wh, 'wh_name'), global: !!user.all_wh, perms: PERMS.map(([k, l]) => ({ k, l, roles: permRoles(db, k) })) }; },
     /** ค่าใน WH_SETTINGS บันทึกเป็นของคลังปัจจุบัน ค่าทั้งระบบและสิทธิ์แก้ได้เฉพาะ admin ที่ดูแลทุกคลัง */
     async saveSettings(d, ctx, key) {
@@ -4044,6 +4058,7 @@ EN_PAT.push(
 Object.assign(EN, {"ยิงป้ายแร็คถ้าเก็บเลย": "Scan a rack label to put away now", "เก็บเข้าแร็ค": "Put away to rack", "รับต่อ": "Keep receiving", "ของอยู่จุดพักรับ": "Goods are in receiving staging", "กลับไปรับรายการอื่น": "Back to receive more lines", "รับเข้าแล้ว": "Received"});
 Object.assign(EN, {"พาเลท?": "Pallet?", "ไม่มีพาเลท · รับเลย": "No pallet · receive now", "มีพาเลท · ยิง LPN": "Has pallet · scan LPN", "ของหลวม ย้ายขึ้นแร็คทีหลังได้": "Loose stock; put away to rack later", "ผูกของกับพาเลทก่อนรับ": "Link goods to the pallet before receiving"});
 Object.assign(EN, {"เพิ่มผู้จำหน่าย": "Add supplier", "เพิ่มแล้วเลือกให้อัตโนมัติ ไม่ต้องออกจากหน้านี้": "Saved and selected for you — no need to leave this screen", "ต้องใส่ชื่อผู้จำหน่าย": "Enter a supplier name"});
+Object.assign(EN, {"ข้อมูลของฉัน": "My profile", "ดู / แก้ชื่อและ PIN": "View / edit name and PIN", "แก้ข้อมูลตัวเอง": "Edit my details", "แก้ได้เฉพาะชื่อและ PIN ของคุณ ตำแหน่ง/คลังให้หัวหน้าตั้งที่ข้อมูลหลัก": "You can only change your name and PIN; role/warehouse are set by a supervisor in Master data", "บันทึกแล้ว · เปลี่ยน PIN แล้ว": "Saved · PIN changed", "ต้องใส่ชื่อ-นามสกุล": "Enter your full name", "ชื่อ English ยาวเกิน 100 ตัว": "English name is longer than 100 characters", "ชื่อเข้าระบบ": "Username"});
 Object.assign(EN, {"อื่น ๆ": "Other", "ยังไม่มีผู้รับ": "Unassigned", "เบิก / ส่งออก": "Issue / Ship", "ซื้อ (PO)": "Purchase (PO)", "ขาย (SALES)": "Sales (SALES)", "รอเก็บเข้าแร็ค": "Waiting to be put away", "อยู่คลัง": "In warehouse", "พาเลท (LPN)": "Pallets (LPN)", "ทรัพย์สิน": "Assets", "ไม่อยู่บนพาเลท": "Not on a pallet", "จุดพักรับ": "Receiving bay", "แตะรายการเพื่อย้ายหรือปรับยอด": "Tap an item to move or adjust it", "รูปสินค้า (ยังไม่มี แตะเพื่อถ่าย)": "Product photo (none yet, tap to take)", "ประวัติ": "History", "เลือกแร็ค": "Select rack", "ทุกแร็ค": "All racks", "รายละเอียด": "Details", "ส่งออกไฟล์ Excel": "Export to Excel", "＋ แร็ค / โซน": "+ Rack / Zone", "เข้า/ออก": "Sign-in/out", "ตั้งค่า": "Settings", "ถูกปฏิเสธ": "Denied", "ไม่มีนัดรถวันนี้": "No truck appointments today", "ไม่พบคำขอปรับยอด": "No adjustment requests found", "พรุ่งนี้": "Tomorrow", "ทดสอบยิงบาร์โค้ด": "Barcode scan test", "ยิงใส่ช่องด้านล่าง แล้วดูผลที่เครื่องอ่านได้": "Scan into the box below to see what the scanner reads", "ครั้งที่ยิง": "Scans", "ยังไม่มีการยิง": "No scans yet", "ล้างผล": "Clear results", "ยิงบาร์โค้ดที่นี่": "Scan a barcode here", "ช่วงเวลา": "Period", "เหตุการณ์": "Event", "กรองรายการ": "Filter list", "พิมพ์เพื่อค้นหา": "Type to search", "ซ้อนบน": "stacked on",
  "ส่วนต่างเกินกี่หน่วยให้ผู้จัดการอนุมัติ (ว่าง = 100)": "Difference over how many units needs manager approval (blank = 100)", "ปรับยอดหรือนับสต็อกแล้วต่างไม่เกินจำนวนนี้ (เท่ากับก็ได้) พนักงานทำเองได้ มากกว่านั้นต้องให้ผู้จัดการอนุมัติ": "If an adjustment or count differs by no more than this (equal is fine), staff can do it themselves; above it, a manager must approve", "ตัวอย่างให้ลูกค้า": "Sample for customer",
  "ไม่มีสิทธิ์: แก้ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า)": "No permission: edit master data (warehouse, location, product, partner)", "ไม่มีสิทธิ์: บาร์โค้ดในไฟล์ข้อมูลสินค้า": "No permission: barcodes in product data file", "ไม่มีสิทธิ์: ป้ายและ LPN ในไฟล์ข้อมูล": "No permission: labels and LPN in data file", "ไม่มีสิทธิ์: สร้าง/แก้ PO และใบงาน": "No permission: create/edit PO and work orders", "ไม่มีสิทธิ์: สร้างใบนับ/อนุมัติผลนับ": "No permission: create counts / approve count results", "ไม่มีสิทธิ์: ตรวจนับและแจ้งยอดไม่ตรง": "No permission: count and report mismatches", "ไม่มีสิทธิ์: ปรับยอด": "No permission: adjust stock", "ไม่มีสิทธิ์: จัดเก็บและโอนย้ายสต็อก": "No permission: put away and transfer stock", "ไม่มีสิทธิ์: รับคืน": "No permission: receive returns", "ไม่มีสิทธิ์: เบิก–จ่าย": "No permission: issue/pick", "ไม่มีสิทธิ์: ยกเลิกจอง": "No permission: cancel reservations", "ไม่มีสิทธิ์: ปิดยอด PO": "No permission: close PO", "ไม่มีสิทธิ์: ยกเลิกใบรับที่ยืนยันแล้ว": "No permission: cancel confirmed receipts", "ไม่มีสิทธิ์: รับสินค้าเข้า": "No permission: receive goods"});
@@ -4642,7 +4657,7 @@ const GLOBAL = {
     Sheet.open({ title: 'เพิ่มเติม', body: `<div class="btns">${box.innerHTML}</div>`, act: Object.fromEntries(names.map(n => [n, () => { Sheet.close(); return App.click(box.querySelector(`[data-act="${n}"]`)); }])) }); },
   kbd(d, el) { const f = el.closest('form'); if (!f.classList.contains('open')) Scanner.show(f, true); else { const i = f.querySelector('.scan'); if (i && i.value.trim()) f.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); else Scanner.show(f, false); } },
   async pickWh() { const s = await Repo.session(); if (s.my_whs.length < 2) return Feedback.bad(`${nm(App.user, 'full_name')} ทำงานได้คลังเดียว ให้ผู้ดูแลเพิ่มคลังที่ ข้อมูลหลัก → ผู้ใช้`); const v = await Sheet.choose('เลือกคลัง', s.my_whs.map(w => ({ label: w.wh_name, sub: w.wh_code, icon: 'warehouse', on: w.wh_id === App.wh.wh_id, value: w }))); if (v) { App.wh = v; await switched(); } },
-  async pickUser() { const v = await Sheet.choose(nm(App.user, 'full_name'), [{ value: 'help', icon: 'clipboard', label: 'วิธีใช้', sub: 'อ่านขั้นตอนการใช้งาน' }, { value: 'report', icon: 'alert', label: 'แจ้งปัญหา', sub: 'ส่งเรื่องให้หัวหน้า ระบบแนบข้อมูลเครื่องให้' }, { value: 'out', icon: 'logout', label: 'ออกจากระบบ', sub: `${App.user.username} · ${roleName(App.user.role)}` }]); if (v === 'help') return App.go('#/help'); if (v === 'report') return reportForm(); if (v !== 'out') return; await Repo.logout(); await App.enter(); }
+  async pickUser() { const v = await Sheet.choose(nm(App.user, 'full_name'), [{ value: 'me', icon: 'user', label: 'ข้อมูลของฉัน', sub: 'ดู / แก้ชื่อและ PIN' }, { value: 'help', icon: 'clipboard', label: 'วิธีใช้', sub: 'อ่านขั้นตอนการใช้งาน' }, { value: 'report', icon: 'alert', label: 'แจ้งปัญหา', sub: 'ส่งเรื่องให้หัวหน้า ระบบแนบข้อมูลเครื่องให้' }, { value: 'out', icon: 'logout', label: 'ออกจากระบบ', sub: `${App.user.username} · ${roleName(App.user.role)}` }]); if (v === 'me') return App.go('#/me'); if (v === 'help') return App.go('#/help'); if (v === 'report') return reportForm(); if (v !== 'out') return; await Repo.logout(); await App.enter(); }
 };
 /** ออกจากระบบเองเมื่อไม่ได้แตะจอหรือยิงนานเกิน idle_min นาที เครื่องที่วางทิ้งไว้จะไม่ค้างชื่อคนเดิม */
 const Idle = {
@@ -5828,12 +5843,31 @@ function helpScreen() {
 function meScreen() {
   const S = { parent: App.home() };
   const link = (href, icon, title) => `<a class="card" href="${href}"><div class="row"><span class="wk">${ic(icon)}</span><b class="grow">${title}</b>${ic('next')}</div></a>`;
-  S.html = () => `<div class="pane"><h1>ฉัน</h1><div class="card">${kv([['ชื่อ', esc(nm(App.user, 'full_name'))], ['ตำแหน่ง', esc(roleName(App.user.role)) + (App.user.base_role && App.user.base_role !== App.user.role ? `<div class="mute small">เฉพาะคลังนี้ · ตำแหน่งหลัก ${esc(roleName(App.user.base_role))}</div>` : '')], ['คลัง', esc(nm(App.wh, 'wh_name'))], ['เวอร์ชัน', APP_VER]])}</div>${usageCard()}
+  S.html = () => `<div class="pane"><h1>ฉัน</h1><div class="card">${kv([['ชื่อ', esc(nm(App.user, 'full_name'))], ['ชื่อเข้าระบบ', `<span class="mono">${esc(App.user.username)}</span>`], ['ตำแหน่ง', esc(roleName(App.user.role)) + (App.user.base_role && App.user.base_role !== App.user.role ? `<div class="mute small">เฉพาะคลังนี้ · ตำแหน่งหลัก ${esc(roleName(App.user.base_role))}</div>` : '')], ['คลัง', esc(nm(App.wh, 'wh_name'))], ['เวอร์ชัน', APP_VER]])}</div>
+    <button class="btn thin" data-act="editMe">${ic('edit')}แก้ข้อมูลตัวเอง</button>${usageCard()}
     <div class="cards">${link('#/help', 'clipboard', 'วิธีใช้')}${App.can('master') ? link('#/master', 'gear', 'ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า ผู้ใช้)') : ''}${App.can('label') ? link('#/labels', 'printer', 'ข้อมูลป้าย / LPN') : ''}${App.can('receive') ? link('#/grlist', 'clipboard', 'ใบรับที่ยืนยันแล้ว') : ''}</div>
     <div class="seg" role="group" aria-label="ภาษา / Language"><button class="btn thin" data-act="lang" data-l="th" aria-pressed="${I18N.lang === 'th'}">ไทย</button><button class="btn thin" data-act="lang" data-l="en" aria-pressed="${I18N.lang === 'en'}">English</button></div>
     <div class="seg" role="group" aria-label="การสั่น"><button class="btn thin" data-act="vib" data-v="1" aria-pressed="${Feedback.vibOn()}">สั่น: เปิด</button><button class="btn thin" data-act="vib" data-v="0" aria-pressed="${!Feedback.vibOn()}">สั่น: ปิด</button></div>
     <div class="btns"><button class="btn" data-act="pickWh">${ic('warehouse')}เปลี่ยนคลัง</button><button class="btn" data-act="out">${ic('logout')}ออกจากระบบ</button></div></div>`;
-  S.act = { lang(d) { I18N.set(d.l); }, vib(d) { Feedback.setVib(d.v === '1'); App.render(false); }, async out() { await Repo.logout(); await App.enter(); } };
+  S.act = {
+    lang(d) { I18N.set(d.l); }, vib(d) { Feedback.setVib(d.v === '1'); App.render(false); }, async out() { await Repo.logout(); await App.enter(); },
+    editMe() {
+      const key = newKey('ME'), en0 = nameLang(App.user, 'en') || '';
+      Sheet.open({
+        title: 'แก้ข้อมูลตัวเอง',
+        body: `<p class="mute small">แก้ได้เฉพาะชื่อและ PIN ของคุณ ตำแหน่ง/คลังให้หัวหน้าตั้งที่ข้อมูลหลัก</p>
+          <label class="fld"><span>ชื่อ-นามสกุล</span><input name="full_name" maxlength="100" value="${esc(App.user.full_name || '')}" autocomplete="off"></label>
+          <label class="fld"><span>ชื่อ (English) <span class="mute">(ไม่บังคับ)</span></span><input name="name_en" maxlength="100" value="${esc(en0)}" autocomplete="off"></label>
+          <label class="fld"><span>PIN ใหม่ 4-6 หลัก <span class="mute">(ว่าง = ไม่เปลี่ยน)</span></span><input name="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>`,
+        foot: btn('save', 'check', 'บันทึก'),
+        act: { async save() {
+          const full_name = (sheetEl.querySelector('[name=full_name]') || {}).value || '', name_en = (sheetEl.querySelector('[name=name_en]') || {}).value || '', pin = (sheetEl.querySelector('[name=pin]') || {}).value || '';
+          const o = await Repo.updateSelf({ full_name, name_en, pin }, App.ctx, key);
+          const s = await Repo.session(); App.user = s.user; App.header(); Sheet.close(); Feedback.ok(o.pin_changed ? 'บันทึกแล้ว · เปลี่ยน PIN แล้ว' : `บันทึกแล้ว ${o.name}`); App.render(false);
+        } }
+      });
+    }
+  };
   return S;
 }
 
@@ -7360,6 +7394,14 @@ async function runSelfTest() {
     await t.R.saveSettings({ over_receive_pct: 5, loc_pattern: 'ZRLS', require_login: 1, perms: { adjust: ['OPERATOR', 'SUPERVISOR'] } }, ADM, 'C'); await t.R.adjust({ stock_id: 3, counted_qty: 39, reason_code: 'COUNT', versions: t.ver() }, OP, 'D');
     await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, perms: { adjust: [] } }, ADM, 'E'); await t.no('FORBIDDEN', () => t.R.adjust({ stock_id: 3, counted_qty: 38, reason_code: 'COUNT', versions: t.ver() }, SUP, 'F')); await t.R.adjust({ stock_id: 3, counted_qty: 38, reason_code: 'COUNT', versions: t.ver() }, ADM, 'G');
     await t.no('BAD_VALUE', () => t.R.saveMaster('app_user', { username: 'x1', full_name: 'x', role: 'OPERATOR', pin: '12' }, ADM, 'H')); });
+  await T('Auth', 'พนักงานแก้ชื่อและ PIN ของตัวเองได้ โดยไม่ต้องมีสิทธิ์จัดการผู้ใช้', async t => {
+    const o = await t.R.updateSelf({ full_name: 'สมชาย ใจดี (แก้)', name_en: 'Somchai', pin: '4321' }, OP, 'ME1');
+    const u = t.db().app_user.find(x => x.user_id === 12);
+    is([o.pin_changed, u.full_name, nameLang(u, 'en'), u.pin_hash === pinHash('4321'), u.role], [true, 'สมชาย ใจดี (แก้)', 'Somchai', true, 'OPERATOR'], 'อัปเดตตัวเอง');
+    await t.R.updateSelf({ full_name: 'สมชาย ใจดี', name_en: '', pin: '' }, OP, 'ME2');
+    is([t.db().app_user.find(x => x.user_id === 12).full_name, nameLang(t.db().app_user.find(x => x.user_id === 12), 'en'), t.db().app_user.find(x => x.user_id === 12).pin_hash === pinHash('4321')], ['สมชาย ใจดี', null, true], 'ว่าง PIN = ไม่เปลี่ยน');
+    await t.no('BAD_VALUE', () => t.R.updateSelf({ full_name: 'สมชาย', pin: '12' }, OP, 'ME3'));
+  });
   await T('Data', 'ข้อมูลรุ่นเก่า (ไม่มีคอลัมน์/ตารางใหม่) โหลดได้ ค่าเริ่มต้นถูก และ PIN เดิม = 1234', async () => { const old = seed(); delete old.product_barcode; old.product.forEach(p => { delete p.pick_rule; }); old.app_user.forEach(u => { delete u.pin_hash; }); const db = DB.parse(JSON.stringify(old));
     is([db.product[0].pick_rule, Array.isArray(db.product_barcode), db.app_user[0].pin_hash === pinHash('1234'), integrity(db).length], ['FIFO', true, true, 0], 'migrate'); });
   await T('Out', 'เลือก Lot เองตอนจอง และห้ามจองเกิน', async t => { const o = await t.R.allocOptions(10, 1, OP); is(o.rows.map(r => r.stock_id), [2, 3], 'ตัวเลือก');
