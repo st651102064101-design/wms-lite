@@ -343,12 +343,12 @@ header svg.i{color:var(--ink)}
 #nav a[aria-current]{color:var(--ink);background:#fff;font-weight:800}
 #nav a svg.i{color:currentColor}
 /* มือถือ / เครื่องยิง แนวตั้ง: เมนูแคปซูลดำลอย */
-@media (max-width:767px) and (min-height:501px){
+@media (max-width:767px) and (min-height:621px){
   #nav{background:#1E2023;border-top:0;margin:0 12px calc(10px + env(safe-area-inset-bottom));padding:6px;border-radius:999px;align-items:stretch;box-shadow:0 8px 24px rgba(16,24,40,.22)}
   #nav a{color:#A3A8AF;border-top:0;height:auto;border-radius:999px}
   #nav a[aria-current]{color:var(--ink);background:#fff}
 }
-@media (max-width:400px) and (min-height:501px){#nav a{font-size:0;gap:0}#nav a svg.i{width:26px;height:26px}}
+@media (max-width:400px) and (min-height:621px){#nav a{font-size:0;gap:0}#nav a svg.i{width:26px;height:26px}}
 /* ===== Minimalism ช่วง 2 (v.204): แถบยิงเป็นแคปซูลขาวชิ้นเดียว ไอคอนงานเป็นวงกลม กล่องแจ้งไร้ขอบ หัวข้อเบาลง ===== */
 .scanwrap:not(:has(.scanbox:not([hidden]))){background:#fff;border-radius:999px;padding:6px 6px 6px 18px;box-shadow:var(--sh1)}
 .scanwrap .btn[data-act=kbd]{background:var(--soft);box-shadow:none;border-radius:999px}
@@ -402,6 +402,8 @@ body.gate .kbhint kbd{border-color:var(--line);border-radius:8px}
 .qwrap{min-height:0;flex:1 0 auto}
 #sheet>section{border-radius:28px 28px 0 0;position:relative;padding-top:10px}
 #sheet>section::before{content:'';position:absolute;top:8px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:9px;background:#C9CDD2}
+/* v.209: จอเตี้ย (TC52/MC3390R แนวตั้ง สูงไม่เกิน 620) ใช้เมนูลิ้นชักเดิม ไม่ใช้แคปซูลลอย; ลิ้นชักขาวมุมขวาโค้ง เมนูที่เลือกเป็นแคปซูลดำ */
+@media (orientation:portrait) and (max-width:767px) and (max-height:620px){#nav{border-radius:0 24px 24px 0;box-shadow:0 10px 40px rgba(16,24,40,.18);border-right:0;padding:12px 10px}#nav a{border-radius:999px;border-left-color:transparent!important;margin:2px 0}#nav a[aria-current]{background:var(--ink);color:#fff}}
 </style>
 </head>
 <body data-sec="receive">
@@ -634,7 +636,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.208';
+const APP_VER = '2026.12.10.209';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
