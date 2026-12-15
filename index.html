@@ -774,7 +774,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.272';
+const APP_VER = '2026.12.10.273';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3292,7 +3292,7 @@ function createRepo(store) {
         return { kpi: [['เจ้าของ', rows.filter(x => x.code !== '-').length], ['ช่องที่ใช้', sum(rows, x => x.loc)], ['พาเลท', sum(rows, x => x.lpn)]], cols: [c('code', 'รหัส'), c('name', 'เจ้าของสินค้า'), c('sku', 'SKU ที่มีของ', 1), c('on', 'คงเหลือ (หน่วยฐาน)', 1), c('loc', 'ช่องที่ใช้', 1), c('lpn', 'พาเลท', 1), c('rl', 'รับ (รายการ)', 1), c('rq', 'รับ (จำนวน)', 1), c('sl', 'จ่าย (รายการ)', 1), c('sq', 'จ่าย (จำนวน)', 1), c('adj', 'ปรับยอด', 1)], rows };
       }
       if (name === 'card') {
-        const cols = [c('at', 'วันเวลา'), c('type', 'รายการ'), c('ref', 'เอกสาร'), c('where', 'ตำแหน่ง'), c('lot', 'Lot'), c('in', 'เข้า', 1), c('out', 'ออก', 1), c('mv', 'ย้าย', 1), c('pack', 'คิดเป็นหน่วยใหญ่'), c('bal', 'คงเหลือ', 1), c('by', 'ผู้ทำ')];
+        const cols = [c('at', 'วันเวลา'), c('type', 'ประเภทรายการ'), c('ref', 'เอกสาร'), c('where', 'ช่องเก็บ'), c('lot', 'Lot'), c('in', 'เข้า', 1), c('out', 'ออก', 1), c('mv', 'ย้าย', 1), c('pack', 'คิดเป็นหน่วยใหญ่'), c('bal', 'คงเหลือ', 1), c('by', 'ผู้ทำ')];
         if (!p.product_id) return { kpi: [], cols, rows: [], need: 'เลือกสินค้า' };
         const g = groupTxn(db, db.inventory_transaction.filter(t => t.product_id === p.product_id && txnHere(here, t))), mv = t => t.type === 'MOVE' || t.type === 'SPLIT'; let bal = 0, open = 0; const rows = [];
         g.forEach(t => { if (!mv(t)) bal = r3(bal + t.qty); if (p.from && t.at < p.from) { open = bal; return; }
@@ -3300,7 +3300,7 @@ function createRepo(store) {
         return { kpi: [['ยกมา', open], ['เข้า', sum(rows, x => x.in || 0)], ['ออก', sum(rows, x => x.out || 0)], ['คงเหลือ', bal]], cols, rows: rows.reverse() };
       }
       if (name === 'ledger') {
-        const cols = [c('at', 'วันเวลา'), c('sku', 'รหัสสินค้า'), c('name', 'ชื่อสินค้า'), c('type', 'รายการ'), c('where', 'ตำแหน่ง'), c('lot', 'Lot'), c('in', 'เข้า', 1), c('out', 'ออก', 1), c('mv', 'ย้าย', 1), c('uom', 'หน่วย'), c('pack', 'คิดเป็นหน่วยใหญ่'), c('ref', 'เอกสาร'), c('by', 'ผู้ทำ')];
+        const cols = [c('at', 'วันเวลา'), c('sku', 'รหัสสินค้า'), c('name', 'ชื่อสินค้า'), c('type', 'ประเภทรายการ'), c('where', 'ช่องเก็บ'), c('lot', 'Lot'), c('in', 'เข้า', 1), c('out', 'ออก', 1), c('mv', 'ย้าย', 1), c('uom', 'หน่วย'), c('pack', 'คิดเป็นหน่วยใหญ่'), c('ref', 'เอกสาร'), c('by', 'ผู้ทำ')];
         const mv = t => t.type === 'MOVE' || t.type === 'SPLIT';
         const rows = groupTxn(db, db.inventory_transaction.filter(t => txnHere(here, t) && (!p.from || t.created_at >= p.from))).reverse().map(t => ({ at: t.at, sku: t.product.sku, name: nm(t.product, 'product_name'), type: TXN_NAME[t.type] + (t.reason ? ' · ' + reasonTxt(t.reason) : ''),
           where: t.type === 'ADJUST' ? t.to : [t.from, t.to].filter(Boolean).join(' → '), lot: t.lot_no === 'NO-LOT' ? '' : t.lot_no, in: !mv(t) && t.qty > 0 ? t.qty : '', out: !mv(t) && t.qty < 0 ? -t.qty : '', mv: mv(t) ? Math.abs(t.qty) : '', uom: t.product.base_uom, pack: t.pack || '', ref: t.ref || '', by: t.by, late: t.type === 'ADJUST' }));
@@ -4078,6 +4078,8 @@ EN_PAT.push([/^(.*)\(จุดสั่ง ([^)]+)\)$/, (m, a, b) => I18N.tr(a) 
 /* v.272: ป้ายคอลัมน์ในการ์ดรายงาน (data-l) + ข้อความที่ยังหลุดบนเครื่องยิง */
 Object.assign(EN, {"บาร์โค้ด": "Barcode", "รูปสินค้า (ยังไม่มี แตะเพื่อเพิ่ม)": "Product photo (none yet, tap to add)"});
 EN_PAT.push([/^แพ็คแล้ว \((\d+) กล่อง\)$/, 'Packed ($1 boxes)'], [/^ของ ([A-Za-z0-9].*)$/, 'Owner: $1']);
+/* v.273: คอลัมน์รายงานสมุดสต็อก */
+(() => { const W = {"รหัสสินค้า": "SKU", "ชื่อสินค้า": "Product name", "เข้า": "In", "ออก": "Out", "ย้าย": "Moved", "คิดเป็นหน่วยใหญ่": "In larger units", "เอกสาร": "Document", "ประเภทรายการ": "Transaction", "คงเหลือ": "Balance"}; for (const k in W) if (EN[k] === undefined) EN[k] = W[k]; })();
 const I18N = {
   lang: 'th',
   init() { try { this.lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'th'; } catch (e) { this.lang = 'th'; } document.documentElement.lang = this.lang; if (this.lang === 'en') this.watch(); },
