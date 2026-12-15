@@ -258,14 +258,22 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
   .split:not(.has-detail) .list .pane:has(.stock-pc){max-width:none;width:100%}
   main:has(> .split.has-detail){overflow:hidden}
   .stock-phone{display:none}
-  .stock-pc{display:block}
-  .rep.stock-rep td.prod{white-space:normal;min-width:180px;max-width:280px}
-  .rep.stock-rep td.locs{white-space:normal;min-width:140px;max-width:260px;font-size:14px;color:var(--mute)}
+  .stock-pc{display:block;overflow:hidden;container-type:inline-size;width:100%;max-width:100%}
+  .rep.stock-rep{table-layout:fixed;width:100%}
+  .rep.stock-rep th,.rep.stock-rep td{white-space:normal;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+  .rep.stock-rep td.prod{width:28%}
+  .rep.stock-rep td.prod .wrap,.rep.stock-rep td.prod .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rep.stock-rep td.locs{font-size:14px;color:var(--mute)}
   .rep.stock-rep tr.stk-out td:first-child{box-shadow:inset 6px 0 var(--bad)}
   .rep.stock-rep tr.stk-low td:first-child{box-shadow:inset 6px 0 #D97706}
   .rep.stock-rep tr.on td{background:var(--c-bg)}
   .rep.stock-rep tbody tr[data-act=row]{cursor:pointer}
-  .rep.stock-rep tr.cathd-row td{background:var(--soft);color:var(--mute);font-weight:700;font-size:13px;padding:8px 12px;white-space:normal}
+  .rep.stock-rep tr.cathd-row td{background:var(--soft);color:var(--mute);font-weight:700;font-size:13px;padding:8px 12px;white-space:normal;overflow:hidden;text-overflow:ellipsis}
+  /* พื้นที่แคบ (แผงซ้ายตอนเปิดรายละเอียด): เหลือคอลัมน์หลัก ไม่เลื่อนแนวนอน */
+  @container (max-width:900px){
+    .rep.stock-rep .sc-x{display:none}
+    .rep.stock-rep td.prod{width:50%}
+  }
   #app:has(#gfab:not([hidden])) main:has(> .split)::after{display:none}
   #app:has(#gfab:not([hidden])) .split>.list>.pane,#app:has(#gfab:not([hidden])) .split>.detail>.pane{padding-bottom:84px}
   .split.has-detail>.list,.split.has-detail>.detail{display:flex;overflow:auto;min-width:0;overscroll-behavior:contain}
@@ -798,7 +806,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.291';
+const APP_VER = '2026.12.10.292';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5930,9 +5938,9 @@ async function stockScreen([k, id]) {
       const head = (n === 0 || all[n - 1].cat !== x.cat) ? `<tr class="cathd-row"><td colspan="7">${esc(x.cat)} · ${P.filter(y => y.cat === x.cat).length}</td></tr>` : '';
       const conv = convHint(x.on_hand, x.uoms, x.product);
       const href = `#/stock/p/${x.product.product_id}`;
-      return head + `<tr class="${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" data-act="row" data-href="${href}"><td class="prod" data-l="สินค้า"><b class="wrap">${esc(x.product.product_name)}</b><div class="mute small mono wrap">${esc(x.product.sku)}</div></td><td data-l="สถานะ">${stPill(x)}</td><td class="n" data-l="คงเหลือ">${fmt(x.on_hand)} <span class="unit">${esc(baseName(x.product))}</span></td><td data-l="แปลง">${conv ? esc(conv) : '<span class="mute">—</span>'}</td><td class="n" data-l="พร้อมใช้">${fmt(x.available)}</td><td class="n" data-l="จอง">${x.allocated ? fmt(x.allocated) : '<span class="mute">—</span>'}</td><td class="locs" data-l="ช่อง">${locs(x) || '<span class="mute">—</span>'}</td></tr>`;
+      return head + `<tr class="${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" data-act="row" data-href="${href}"><td class="prod" data-l="สินค้า"><b class="wrap">${esc(x.product.product_name)}</b><div class="mute small mono wrap">${esc(x.product.sku)}</div></td><td data-l="สถานะ">${stPill(x)}</td><td class="n" data-l="คงเหลือ">${fmt(x.on_hand)} <span class="unit">${esc(baseName(x.product))}</span></td><td class="sc-x" data-l="แปลง">${conv ? esc(conv) : '<span class="mute">—</span>'}</td><td class="n sc-x" data-l="พร้อมใช้">${fmt(x.available)}</td><td class="n sc-x" data-l="จอง">${x.allocated ? fmt(x.allocated) : '<span class="mute">—</span>'}</td><td class="locs sc-x" data-l="ช่อง">${locs(x) || '<span class="mute">—</span>'}</td></tr>`;
     }).join('');
-    const table = P.length ? `<div class="repwrap stock-pc"><table class="rep stock-rep"><thead><tr><th>สินค้า</th><th>สถานะ</th><th class="n">คงเหลือ</th><th>แปลง</th><th class="n">พร้อมใช้</th><th class="n">จอง</th><th>ช่อง</th></tr></thead><tbody>${tbody}</tbody></table></div>` : '';
+    const table = P.length ? `<div class="repwrap stock-pc"><table class="rep stock-rep"><thead><tr><th>สินค้า</th><th>สถานะ</th><th class="n">คงเหลือ</th><th class="sc-x">แปลง</th><th class="n sc-x">พร้อมใช้</th><th class="n sc-x">จอง</th><th class="sc-x">ช่อง</th></tr></thead><tbody>${tbody}</tbody></table></div>` : '';
     return hits + phone + table;
   };
   const ST_NAME = { '': 'ทั้งหมด', LOW: 'ใกล้หมด', OUT: 'หมด' };
