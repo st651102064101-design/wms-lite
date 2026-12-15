@@ -772,7 +772,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.265';
+const APP_VER = '2026.12.10.266';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1716,7 +1716,7 @@ function createRepo(store) {
   /** แถวสต็อกพร้อมข้อมูลประกอบสำหรับแสดงผล */
   /** ที่มาของสต็อก: แถวรับเข้าล่าสุดของพาเลทหรือล็อตนี้ → ใบรับ → PO → ผู้จำหน่าย */
   const srcOf = (db, i) => { const gl = db.goods_receipt_line.filter(l => l.product_id === i.product_id && ((i.pallet_id && l.pallet_id === i.pallet_id) || (i.lot_id && l.lot_id === i.lot_id))).sort((a, b) => b.gr_id - a.gr_id)[0]; if (!gl) return null; const g = get(db, 'goods_receipt', 'gr_id', gl.gr_id) || {}, po = get(db, 'purchase_order', 'po_id', g.po_id) || {}, s = get(db, 'supplier', 'supplier_id', po.supplier_id) || {}; return { gr_no: g.gr_no || '', po_no: po.po_no || '', supplier: nm(s, 'supplier_name') || '', at: g.received_at || '' }; };
-  const fullRow = (db, i) => ({ ...i, available_qty: r3(i.on_hand_qty - i.allocated_qty), product: { ...get(db, 'product', 'product_id', i.product_id), uoms: db.product_uom.filter(u => u.product_id === i.product_id) }, lot: get(db, 'lot', 'lot_id', i.lot_id),
+  const fullRow = (db, i) => ({ ...i, available_qty: r3(i.on_hand_qty - i.allocated_qty), product: { ...get(db, 'product', 'product_id', i.product_id), product_name: nm(get(db, 'product', 'product_id', i.product_id), 'product_name'), uoms: db.product_uom.filter(u => u.product_id === i.product_id) }, lot: get(db, 'lot', 'lot_id', i.lot_id),
     location: get(db, 'location', 'location_id', i.location_id), pallet: i.pallet_id ? get(db, 'pallet', 'pallet_id', i.pallet_id) : null, parent_lpn: (i.pallet_id && (get(db, 'pallet', 'pallet_id', i.pallet_id) || {}).parent_pallet_id) ? ((get(db, 'pallet', 'pallet_id', get(db, 'pallet', 'pallet_id', i.pallet_id).parent_pallet_id) || {}).lpn || null) : null });
   const rowSort = (a, b) => (b.on_hand_qty > 0) - (a.on_hand_qty > 0) || a.location.loc_code.localeCompare(b.location.loc_code) || a.lot.received_at.localeCompare(b.lot.received_at);
 
@@ -2338,6 +2338,7 @@ function createRepo(store) {
       else if (kind === 's') { const s = need(db, 'serial', 'serial_id', id, ' S/N'); if (serialWh(db, s) !== ctx.wh_id) fail('WRONG_WH', 'S/N อยู่คนละคลัง'); out.serial = s; out.product = get(db, 'product', 'product_id', s.product_id); out.issue = s.issue_order_id ? get(db, 'issue_order', 'issue_order_id', s.issue_order_id) : null; f = i => i.stock_id === s.stock_id; }
       else { stockRow(db, id, ctx); f = i => i.stock_id === id; }
       if (out.product && out.product.owner_id) out.owner_name = ownerName(db, out.product.owner_id);
+      if (out.product) out.product = { ...out.product, product_name: nm(out.product, 'product_name') };   // ชื่อตามภาษาที่เลือก
       const rows = db.inventory.filter(i => here(i) && f(i));
       out.rows = rows.map(i => ({ ...fullRow(db, i), src: srcOf(db, i) })).sort(rowSort);
       out.on_hand = sum(rows, i => i.on_hand_qty); out.allocated = sum(rows, i => i.allocated_qty); out.available = r3(out.on_hand - out.allocated);
@@ -4506,7 +4507,7 @@ const App = {
   async enter(h) { const s = await Repo.session(); document.body.classList.toggle('practice', !!s.practice); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; LOC_PAT = this.settings.loc_pattern || 'ZRLS'; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; this.hasExpiry = !!s.has_expiry; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
   get ready() { return !!(this.user && this.wh); },
   can(k) { return !!this.perms[k]; },
-  header() { $('#btnWh').innerHTML = `${ic('warehouse')}<span class="cut">${esc(this.wh.wh_name)}</span>${ic('down')}`; $('#btnUser').innerHTML = `<span>${esc(this.user.full_name)}</span>${ic('user')}`; },
+  header() { $('#btnWh').innerHTML = `${ic('warehouse')}<span class="cut">${esc(nm(this.wh, 'wh_name'))}</span>${ic('down')}`; $('#btnUser').innerHTML = `<span>${esc(this.user.full_name)}</span>${ic('user')}`; },
   go(h) { if (location.hash === h) this.route(); else location.hash = h; },
   async route() {
     const h = location.hash || this.home(), [sec, ...p] = h.slice(2).split('/');
