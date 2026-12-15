@@ -406,6 +406,32 @@ body.gate .kbhint kbd{border-color:var(--line);border-radius:8px}
 @media (orientation:portrait) and (max-width:767px) and (max-height:620px){#nav{border-radius:0 24px 24px 0;box-shadow:0 10px 40px rgba(16,24,40,.18);border-right:0;padding:12px 10px}#nav a{border-radius:999px;border-left-color:transparent!important;margin:2px 0}#nav a[aria-current]{background:var(--ink);color:#fff}}
 /* v.211: จอกว้างหน้าต่างอยู่กลางจอ ต้องโค้งครบสี่มุม ไม่มีแถบจับ (ชิดล่างเฉพาะจอเล็ก) */
 @media (min-width:768px){#sheet>section{border-radius:28px;padding-top:0}#sheet>section::before{display:none}}
+/* v.212: สีสัน — สีหลักน้ำเงินคราม + สีประจำงานแต่ละหมวด (พื้นหลัง การ์ด ตัวอักษรคงเดิม) */
+:root{--pri:#2F4BDB;--pri-bg:#E3E8FC}
+[data-sec]{--c:var(--pri);--c-bg:var(--pri-bg)}
+[data-sec=receive]{--c:#16854B;--c-bg:#DDF4E7}
+[data-sec=move],[data-sec=rfid]{--c:#6B4EDB;--c-bg:#E8E3FB}
+[data-sec=issue]{--c:#C2570C;--c-bg:#FDE9D6}
+[data-sec=stock]{--c:#1673B5;--c-bg:#DAEEFB}
+[data-sec=count]{--c:#C2255C;--c-bg:#FBE0EA}
+[data-sec=report]{--c:#4A5A75;--c-bg:#E5E9F0}
+.btn.main{background:var(--pri);border-color:var(--pri);color:#fff;box-shadow:0 4px 12px rgba(47,75,219,.28)}
+.fab{background:var(--pri);box-shadow:0 6px 18px rgba(47,75,219,.35)}
+.wk{background:var(--c-bg);color:var(--c)}.wk svg.i{color:var(--c)}
+.pill.c{background:var(--c-bg);color:var(--c)}
+.cathd.lv::before{background:var(--pri)}
+.card.on,body.gate #llist .card.sel{border-color:var(--pri);box-shadow:0 0 0 3px var(--pri-bg)}
+.fld input:focus,.fld select:focus,.fld textarea:focus,.ln input:focus,.ln select:focus{border-color:var(--pri);box-shadow:0 0 0 3px var(--pri-bg)}
+.stepper input:focus{box-shadow:0 0 0 3px var(--pri-bg)}.stepper button:active,.pad .btn:active{background:var(--pri);color:#fff}
+.scanbox{border-color:var(--pri)}.scanbox:focus-within{box-shadow:0 0 0 4px var(--pri-bg)}
+.steps i.on{background:var(--pri)}
+.seg button[aria-pressed=true],.seg button[aria-selected=true],.seg a[aria-pressed=true]{background:var(--pri);border-color:var(--pri);color:#fff}
+.tile.on{background:var(--pri);border-color:var(--pri)}.tile.on svg.i{color:#fff}
+.tog input:checked{background:var(--pri)}
+:focus-visible{outline-color:var(--pri)}
+@media (min-width:768px){#nav a[aria-current]{color:var(--pri);background:var(--pri-bg)}#nav a[aria-current] svg.i{color:var(--pri)}}
+@media (max-width:767px) and (min-height:621px){#nav a[aria-current]{background:var(--pri);color:#fff}#nav a[aria-current] svg.i{color:#fff}}
+@media (orientation:portrait) and (max-width:767px) and (max-height:620px){#nav a[aria-current]{background:var(--pri);color:#fff}#nav a[aria-current] svg.i{color:#fff}}
 </style>
 </head>
 <body data-sec="receive">
@@ -638,7 +664,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.211';
+const APP_VER = '2026.12.10.212';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
