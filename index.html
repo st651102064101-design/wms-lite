@@ -280,6 +280,36 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 #tour .tbar .grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #tour .tbar button{height:26px;padding:0 10px;border-radius:8px;border:1px solid rgba(255,255,255,.7);background:transparent;color:#fff;font:inherit;font-size:13px;cursor:pointer}
 body.tour-on #nav, body.tour-on header{margin-top:0}
+/* ===== Clean Modern UI (v.200): โทนอ่อน เส้นบาง เงานุ่ม มุมโค้ง ใช้ได้ทุกขนาดจอ (ปรับแค่สี เส้น เงา ไม่แตะขนาดที่แต่ละจอตั้งไว้) ===== */
+:root{--bg:#F5F7FA;--line:#E3E8EF;--soft:#F1F4F8;--mute:#5B6675;--r:14px;--sh1:0 1px 2px rgba(16,24,40,.05);--sh2:0 1px 3px rgba(16,24,40,.08),0 1px 2px rgba(16,24,40,.04);--sh3:0 8px 24px rgba(16,24,40,.12)}
+body{background:var(--bg);-webkit-font-smoothing:antialiased}
+header{border-bottom:1px solid var(--line);box-shadow:var(--sh1)}
+nav{border-color:var(--line)}
+nav a{transition:background .15s,color .15s}
+.card{border:1px solid var(--line);box-shadow:var(--sh1);transition:box-shadow .15s,border-color .15s,transform .1s}
+@media (hover:hover){button.card:hover,a.card:hover{border-color:var(--line);box-shadow:var(--sh2)}}
+button.card:active,a.card:active{transform:scale(.995)}
+.card.on{border-color:var(--c);box-shadow:0 0 0 3px var(--c-bg)}
+.tile{border-radius:var(--r)}
+.btn{border-width:1px;border-color:var(--line);box-shadow:var(--sh1);transition:background .15s,box-shadow .15s,transform .1s}
+.btn.main{border-color:var(--c);box-shadow:0 1px 2px rgba(16,24,40,.12),0 2px 6px -2px var(--c)}
+.btn.red{border-color:#F3C6C7}.btn.red.main{border-color:var(--bad)}
+@media (hover:hover){.btn:not([disabled]):hover{box-shadow:var(--sh2)}}
+.btn[disabled]{box-shadow:none;border-color:var(--line)}
+.fab{box-shadow:var(--sh3)}
+.pill{font-size:14px;font-weight:600;padding:3px 10px;background:var(--soft);border:1px solid transparent}
+.notice{border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 22%,transparent)}
+.cathd{background:none;color:var(--mute);font-size:13px;font-weight:700;letter-spacing:.04em;padding:10px 2px 2px;border-radius:0;margin-top:4px}
+.cathd+.cathd{padding-top:2px;padding-left:12px;font-weight:600;letter-spacing:.02em}
+.cathd+.cathd::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--c);margin-right:8px;vertical-align:middle;opacity:.6}
+.grp>summary{border-bottom:1px solid var(--line)}.grp>summary b{font-size:18px}
+.fld input,.fld select,.ln input,.ln select,.fld textarea{border-width:1px;box-shadow:var(--sh1);transition:border-color .15s,box-shadow .15s}
+.fld input:focus,.fld select:focus,.fld textarea:focus,.ln input:focus,.ln select:focus{outline:none;border-color:var(--c);box-shadow:0 0 0 3px var(--c-bg)}
+.scanbox{border-width:2px;box-shadow:var(--sh1)}
+.sxw{box-shadow:var(--sh3)}
+.kpi>a,.kpi>div,.lstats>div{border-color:var(--line);box-shadow:var(--sh1)}
+.slot{border-radius:10px}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--c) 45%,transparent);outline-offset:2px}
 </style>
 </head>
 <body data-sec="receive">
@@ -512,7 +542,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.199';
+const APP_VER = '2026.12.10.200';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
