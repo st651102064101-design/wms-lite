@@ -693,7 +693,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.226';
+const APP_VER = '2026.12.10.227';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4578,15 +4578,32 @@ async function dockScreen() {
   };
   return S;
 }
+/** ตัวกรองหน้ารายการเอกสาร (ใบเบิก/รับเข้า): ประเภท + สถานะ เป็นปุ่มเปิดรายการเลือก
+ *  cfg = { typeOf(row), types: [[key, ชื่อ]], statuses: [[key, ชื่อ, row => bool]] } */
+const DocFilter = (S, cfg, rows) => {
+  const F = { t: '', s: '' }, on = () => !!(F.t || F.s), stN = k => (cfg.statuses.find(x => x[0] === k) || [0, 'ทั้งหมด'])[1], tN = k => (cfg.types.find(x => x[0] === k) || [0, 'ทุกประเภท'])[1];
+  const pass = r => (!F.t || cfg.typeOf(r) === F.t) && (!F.s || cfg.statuses.find(x => x[0] === F.s)[2](r));
+  const btn_ = (act, label, val, hot) => `<button class="fbtn ${hot ? 'on' : ''}" data-act="${act}"><span class="mute small">${label}</span><b class="cut">${esc(val)}</b>${ic('down')}</button>`;
+  return {
+    F, on, apply: list => list.filter(pass),
+    bar: list => list.length < 3 && !on() ? '' : `<div class="fbar"><div class="frow">${btn_('dft', 'ประเภท', F.t ? tN(F.t) : 'ทุกประเภท', !!F.t)}${btn_('dfs', 'สถานะ', F.s ? stN(F.s) : 'ทั้งหมด', !!F.s)}${on() ? `<button class="fclr" data-act="dfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`,
+    act: {
+      async dft() { const all = rows(), v = await Sheet.choose('ประเภทใบ', [{ label: 'ทุกประเภท', sub: F.t ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.types.map(([k, n]) => ({ label: n, sub: `${fmt(all.filter(r => cfg.typeOf(r) === k).length)} ใบ${F.t === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.t = v.k; App.render(false); } },
+      async dfs() { const all = rows(), v = await Sheet.choose('สถานะใบ', [{ label: 'ทั้งหมด', sub: F.s ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.statuses.map(([k, n, f]) => ({ label: n, sub: `${fmt(all.filter(f).length)} ใบ${F.s === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.s = v.k; App.render(false); } },
+      dfx() { F.t = ''; F.s = ''; App.render(false); }
+    }
+  };
+};
 async function receiveScreen([id]) {
   if (id === 'extra') return receiveExtra();
   const list = await Repo.listPO(App.ctx), poId = id ? Number(id) : null;
   const S = { parent: App.up('#/receive'), R: {}, lastLot: {}, stack: ['scan'], fab: () => poId ? [] : [App.can('doc') && { l: 'สร้าง PO', i: 'clipboard', run: newDoc('purchase_order') }, ...RETURN_FAB()] };
   S.reload = async () => { S.d = poId ? await Repo.getPO(poId, App.ctx) : null; S.key = newKey('RCV'); };
   await S.reload();
+  const DF = DocFilter(S, { typeOf: p => p.po_type || 'PO', types: [['PO', 'ซื้อ (PO)'], ['RETURN', 'รับคืน'], ['TRANSFER', 'รับโอน'], ['NOPO', 'ไม่มี PO']], statuses: [['OPEN', 'ยังไม่รับ', p => p.po_status === 'OPEN'], ['PARTIAL', 'รับบางส่วน', p => p.po_status === 'PARTIAL'], ['DRAFT', 'มีร่างค้าง', p => p.has_draft]] }, () => list);
   const poCard = p => `<a class="card ${p.po_id === poId ? 'on' : ''}" href="#/receive/${p.po_id}"><div class="row"><b class="mono grow cut" style="font-size:20px">${esc(p.po_no)}</b>${typePill(p)}${p.has_draft ? `<span class="pill warn">${ic('edit')}ร่าง</span>` : ''}${ic('next')}</div><div class="mute cut">${esc(p.supplier_name)}</div><div class="row" style="margin-top:8px"><div class="bar"><i style="width:${p.pct}%"></i></div><b class="num">${p.pct}%</b></div></a>`;
   const typePill = p => p.po_type === 'PO' ? '' : `<span class="pill warn">${{ NOPO: 'ไม่มี PO', RETURN: 'รับคืน', TRANSFER: 'รับโอน' }[p.po_type]}</span>`;
-  const listHtml = () => `<h1>รับเข้า</h1>${poId ? '' : Scanner.box('ยิงเลข PO')}<div class="cards">${docGroups(list, p => p.po_type || 'PO', [['PO', 'ซื้อ (PO)'], ['RETURN', 'รับคืน'], ['TRANSFER', 'รับโอน'], ['NOPO', 'ไม่มี PO']], poCard) || empty('inbox', 'ไม่มี PO ค้างรับ')}<a class="card" href="#/receive/extra"><span class="row">${ic('dots')}<span class="grow"><b>งานอื่น</b><br><span class="mute small">นัดรถ · ใบที่ยืนยันแล้ว</span></span></span></a></div>`;
+  const listHtml = () => `<h1>รับเข้า</h1>${poId ? '' : Scanner.box('ยิงเลข PO')}${DF.bar(list)}<div class="cards">${docGroups(DF.apply(list), p => p.po_type || 'PO', [['PO', 'ซื้อ (PO)'], ['RETURN', 'รับคืน'], ['TRANSFER', 'รับโอน'], ['NOPO', 'ไม่มี PO']], poCard) || empty('inbox', DF.on() ? 'ไม่พบใบที่ตรง ลองล้างตัวกรอง' : 'ไม่มี PO ค้างรับ')}<a class="card" href="#/receive/extra"><span class="row">${ic('dots')}<span class="grow"><b>งานอื่น</b><br><span class="mute small">นัดรถ · ใบที่ยืนยันแล้ว</span></span></span></a></div>`;
   const order = p => ['scan', ...(p.is_serial_tracked ? [] : ['qty']), ...(p.is_lot_tracked && !S.R.lotFixed ? ['lot'] : []), ...(p.is_serial_tracked ? ['serial'] : []), 'loc'];
   const adhoc = () => S.d && S.d.po.adhoc, fromIssue = () => S.d && S.d.po.ref_issue_id;
   const nextStep = async () => { const o = order(S.R.product), n = o[o.indexOf(App.cur) + 1]; if (n === 'loc') { if (S.R.disposition !== 'DAMAGE' && !S.R.loc) { S.R.loc = await Repo.suggestLocation(S.R.product.product_id, App.ctx); S.R.suggested = !!S.R.loc; } S.key = newKey('RCVL'); } App.step(n); };
@@ -4755,6 +4772,7 @@ async function receiveScreen([id]) {
     async dropOther(d) { const g = S.d.others.find(x => x.gr_id === +d.id); if (!await Sheet.confirm('ทิ้งร่างนี้?', `<p>${esc(g.gr_no)} ของ ${esc(g.by)} มี ${g.lines} รายการ จะไม่เข้าสต็อก</p>`, 'ทิ้งร่าง', 'trash', true)) return; await Repo.cancelReceipt(g.gr_id, App.ctx, newKey('DROP')); Feedback.ok('ทิ้งร่างแล้ว'); await S.reload(); App.render(); },
     async post() { const o = await Repo.receive({ gr_id: S.d.gr.gr_id, versions: S.d.versions }, App.ctx, S.key); Feedback.ok(`รับเข้าแล้ว ${o.gr_no}`); await App.rewind('scan'); App.go(App.up('#/receive')); }
   };
+  S.act = { ...DF.act, ...S.act };
   return S;
 }
 
@@ -4792,9 +4810,10 @@ async function issueScreen([id, mode]) {
   const S = { parent: App.up('#/issue'), fab: () => oid ? [] : [App.can('doc') && { l: 'สร้างใบงาน เบิก / ขาย / โอน', i: 'outbox', run: newDoc('issue_order') }] };
   S.reload = async () => { S.list = await Repo.listIssue(App.ctx); S.d = oid ? await Repo.getIssue(oid, App.ctx) : null; S.key = newKey('ISS'); };
   await S.reload();
+  const DF = DocFilter(S, { typeOf: o => o.order_type, types: [['SALES', 'ขาย (SALES)'], ['WITHDRAW', 'เบิก (WITHDRAW)'], ['TRANSFER', 'โอน (TRANSFER)']], statuses: [['late', 'เลยกำหนด', o => o.overdue], ...Object.entries(ISSUE_ST).filter(([k]) => !['SHIPPED', 'CANCELLED'].includes(k)).map(([k, v]) => [k, v[0], o => o.issue_status === k])] }, () => S.list);
   const type = t => t === 'SALES' ? `<span class="pill">${ic('truck')}SALES</span>` : t === 'TRANSFER' ? `<span class="pill warn">${ic('move')}TRANSFER</span>` : `<span class="pill">${ic('hand')}WITHDRAW</span>`;
   const card = o => `<a class="card ${o.issue_order_id === oid ? 'on' : ''} ${o.overdue ? 'late' : ''}" href="#/issue/${o.issue_order_id}"><div class="row"><b class="mono grow cut" style="font-size:20px">${esc(o.issue_no)}</b>${stPill(o.issue_status)}</div><div class="cut">${esc(o.customer_name || 'เบิกภายใน')}</div><div class="pills">${type(o.order_type)}<span class="pill ${o.overdue ? 'bad' : ''}">${ic(o.overdue ? 'alert' : 'clock')}${o.overdue ? 'เลยกำหนด ' : ''}${when(o.required_at)}</span></div></a>`;
-  const listHtml = () => `<h1>เบิก/ขาย</h1>${oid ? '' : Scanner.box('ยิงเลขใบงาน')}<div class="cards">${docGroups(S.list, o => o.order_type, [['SALES', 'ขาย (SALES)'], ['WITHDRAW', 'เบิก (WITHDRAW)'], ['TRANSFER', 'โอน (TRANSFER)']], card) || empty('outbox', 'ไม่มีใบงานค้าง')}${moreCard('#/issue/extra', 'หยิบรวมหลายใบ')}</div>`;
+  const listHtml = () => `<h1>เบิก/ขาย</h1>${oid ? '' : Scanner.box('ยิงเลขใบงาน')}${DF.bar(S.list)}<div class="cards">${docGroups(DF.apply(S.list), o => o.order_type, [['SALES', 'ขาย (SALES)'], ['WITHDRAW', 'เบิก (WITHDRAW)'], ['TRANSFER', 'โอน (TRANSFER)']], card) || empty('outbox', DF.on() ? 'ไม่พบใบที่ตรง ลองล้างตัวกรอง' : 'ไม่มีใบงานค้าง')}${moreCard('#/issue/extra', 'หยิบรวมหลายใบ')}</div>`;
   const detail = () => {
     const { order: o, lines } = S.d, st = o.issue_status, short = lines.some(l => l.short_base > 0), more = short && lines.some(l => l.short_base > 0 && l.available_base > 0), b = [];
     if (App.can('doc') && !['SHIPPED', 'CANCELLED'].includes(st)) b.push(btn('assign', 'user', o.assigned_name ? 'มอบให้ ' + o.assigned_name : 'มอบหมายงาน', { main: false }));
@@ -4851,6 +4870,7 @@ async function issueScreen([id, mode]) {
       localStorage.setItem('wmslite_ship_last', JSON.stringify({ carrier: info.carrier, vehicle_no: info.vehicle_no, driver_name: info.driver_name })); Feedback.ok(`ส่งออกแล้ว ${o.issue_no}${r.backorder ? ' · ค้างส่ง ' + r.backorder : ''}${r.transfer_in ? ' · รับโอน ' + r.transfer_in : ''}`); App.go(App.up('#/issue'));
     }
   };
+  S.act = { ...DF.act, ...S.act };
   return S;
 }
 
