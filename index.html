@@ -664,7 +664,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.212';
+const APP_VER = '2026.12.10.213';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6372,6 +6372,8 @@ async function mkLpn(reload) {
     act: { async save() { const q = Number(sheetVal('n')), tid = sheetVal('pallet_type_id'); if (!Number.isInteger(q) || q < 1) fail('BAD_QTY', 'จำนวนต้องเป็นจำนวนเต็ม'); const o = await Repo.newLpns(q, App.ctx, key, tid || null); Sheet.close();
       App.printJob = { title: `LPN ใหม่ ${o.lpns.length} ใบ`, back: '#/pallets', items: o.lpns.map(code => ({ label_type: 'LPN', code, lpn: code, title: 'พาเลท', sub: App.wh.wh_name })), kind: 'lpn', note: `${o.lpns[0]} ถึง ${o.lpns[o.lpns.length - 1]}` }; App.go('#/print'); } } });
 }
+/** เมนูข้อมูลหลักแผงซ้าย ให้พาเลท/ทรัพย์สินเปิดเมนูค้างไว้เหมือนหน้าอื่นในข้อมูลหลัก (จอกว้าง) */
+const masterMenuHtml = active => `<h1>ข้อมูลหลัก</h1><div class="grid">${Object.entries(ENT).map(([k, e]) => `<a class="card tile" href="#/master/${k}">${ic(e.icon)}${e.title}</a>`).join('')}<a class="card tile ${active === 'pallets' ? 'on' : ''}" href="#/pallets">${ic('pallet')}พาเลท (LPN)</a><a class="card tile ${active === 'assets' ? 'on' : ''}" href="#/assets">${ic('truck')}ทรัพย์สิน</a></div>${moreCard('#/master/extra', 'ป้าย · ตั้งค่า · สำรองข้อมูล')}`;
 async function inventoryScreen(kind) {
   const isP = kind === 'PALLET', S = { parent: '#/master' };
   S.load = async () => {
@@ -6382,9 +6384,9 @@ async function inventoryScreen(kind) {
   await S.load();
   const sub = r => [esc(r.type), r.ptype && `ชนิด ${esc(r.ptype)}`, r.name && esc(r.name), r.where && esc(r.where), r.stacked_on && 'ซ้อนบน ' + esc(r.stacked_on), isP && r.items ? `${fmt(r.items)} รายการของ` : ''].filter(Boolean).join(' · ');
   const card = r => `<button class="card${r.loan ? ' t-warn' : ''}" data-act="open" data-id="${r.ref_id}" style="text-align:left;width:100%"><div class="row"><b class="mono grow cut">${esc(r.code)}</b>${r.loan ? '<span class="pill warn">ถูกยืม</span>' : '<span class="pill ok">อยู่คลัง</span>'}</div><div class="mute small">${sub(r)}</div>${r.loan ? `<div class="small">ยืมโดย <b>${esc(r.loan.borrower)}</b> · ${esc(r.loan.out_at.slice(0, 10))}${r.loan.due_date ? ' · กำหนดคืน ' + esc(r.loan.due_date) : ''}</div>` : ''}</button>`;
-  S.html = () => `<div class="pane"><div>${top_(isP ? 'พาเลท (LPN)' : 'ทรัพย์สิน', `${fmt(S.rows.length)} ${isP ? 'ใบ' : 'รายการ'} · ถูกยืม ${fmt(S.rows.filter(r => r.loan).length)}`)}</div>
+  S.html = () => split(masterMenuHtml(isP ? 'pallets' : 'assets'), `<div>${top_(isP ? 'พาเลท (LPN)' : 'ทรัพย์สิน', `${fmt(S.rows.length)} ${isP ? 'ใบ' : 'รายการ'} · ถูกยืม ${fmt(S.rows.filter(r => r.loan).length)}`, 'back1')}</div>
     ${isP ? act(btn('mk', 'pallet', 'สร้างเลข LPN')) : act(btn('add', 'plus', 'เพิ่มอุปกรณ์'))}${isP ? `<div class="btns">${btn('types', 'box', 'ชนิดพาเลท', { main: false })}${S.rows.some(r => !/^LPN-[A-Z0-9]+-\d+$/.test(r.code)) ? btn('renum', 'pallet', 'แปลงเลข LPN เก่า', { main: false }) : ''}</div>` : ''}
-    <div class="cards">${S.rows.map(card).join('') || empty(isP ? 'pallet' : 'truck', 'ยังไม่มีรายการ')}</div></div>`;
+    <div class="cards">${S.rows.map(card).join('') || empty(isP ? 'pallet' : 'truck', 'ยังไม่มีรายการ')}</div>`, true);
   S.act = {
     add: () => itemForm(null, reload),
     mk: () => mkLpn(reload),
