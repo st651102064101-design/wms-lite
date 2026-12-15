@@ -248,18 +248,22 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
   header #btnSet{display:none}nav a{height:92px;border-top:0;border-left:5px solid transparent}nav a[aria-current]{border-left-color:var(--c)}
   header{padding:0 16px}
   .pane{padding:20px 20px 0}.actions{margin-left:-20px;margin-right:-20px;padding-left:20px;padding-right:20px}
-  .split{display:grid;grid-template-columns:minmax(300px,38%) minmax(0,1fr);height:100%;flex:none;min-height:0}
-  /* ช่องว่างปุ่ม + ทำให้ main เลื่อนได้ แล้วแผงสองฝั่งถูกยกขึ้น เหลือแถบว่างด้านล่าง */
-  main:has(> .split){overflow:hidden}
+  /* ยังไม่เลือก: รายการเต็มจอแบบหน้างาน; เลือกแล้วค่อยสองคอลัมน์ */
+  .split.has-detail{display:grid;grid-template-columns:minmax(300px,38%) minmax(0,1fr);height:100%;flex:none;min-height:0}
+  .split:not(.has-detail){display:block}
+  .split:not(.has-detail)>.detail{display:none}
+  .split:not(.has-detail)>.list{display:block;border-right:0}
+  .split:not(.has-detail) .list .pane{max-width:760px;margin:0 auto}
+  main:has(> .split.has-detail){overflow:hidden}
   #app:has(#gfab:not([hidden])) main:has(> .split)::after{display:none}
   #app:has(#gfab:not([hidden])) .split>.list>.pane,#app:has(#gfab:not([hidden])) .split>.detail>.pane{padding-bottom:84px}
-  .split>.list,.split>.detail,.split.has-detail>.list,.split:not(.has-detail)>.detail{display:flex;overflow:auto;min-width:0;overscroll-behavior:contain}
-  .split>.list{border-right:1px solid var(--line)}.split .list .pane{max-width:none}
+  .split.has-detail>.list,.split.has-detail>.detail{display:flex;overflow:auto;min-width:0;overscroll-behavior:contain}
+  .split.has-detail>.list{border-right:1px solid var(--line)}.split.has-detail .list .pane{max-width:none}
   .split .back1{margin-left:0}
   #sheet{align-items:center}#sheet>section{max-width:560px;border-radius:18px}
   .plate b{font-size:46px}
 }
-@media (min-width:1280px){.split{grid-template-columns:420px minmax(0,1fr)}}
+@media (min-width:1280px){.split.has-detail{grid-template-columns:420px minmax(0,1fr)}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 
 /* ===== โหมดฝึก / คู่มือจับมือสอน ===== */
@@ -777,7 +781,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.288';
+const APP_VER = '2026.12.10.289';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
