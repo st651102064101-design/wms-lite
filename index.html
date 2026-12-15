@@ -673,7 +673,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.214';
+const APP_VER = '2026.12.10.215';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4746,7 +4746,7 @@ async function issueExtra() {
   const list = await Repo.listIssue(App.ctx), wave = list.filter(o => ['ALLOCATED', 'PICKING'].includes(o.issue_status));
   const S = { parent: '#/issue', list };
   const card = (act, icon, title, sub) => `<button class="card" data-act="${act}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></button>`;
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'เบิก/ขาย')}<div class="cards">${wave.length > 1 ? card('wave', 'hand', 'หยิบรวมหลายใบ', `${wave.length} ใบที่จองแล้ว หยิบรอบเดียว`) : empty('hand', 'ต้องมีใบที่จองแล้วอย่างน้อย 2 ใบจึงหยิบรวมได้')}</div></div>`;
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'เบิก/ขาย')}<div class="cards"><a class="card" href="#/drillout"><span class="row">${ic('scan')}<span class="grow"><b>ซ้อมเบิก / ย้าย</b><br><span class="mute small">บาร์โค้ดช่องและสินค้าจากใบเบิกและสต็อกจริง ให้ยิงทดสอบ</span></span></span></a>${wave.length > 1 ? card('wave', 'hand', 'หยิบรวมหลายใบ', `${wave.length} ใบที่จองแล้ว หยิบรอบเดียว`) : ''}</div></div>`;
   S.act = {
     wave() {
       const sel = new Set(wave.map(o => o.issue_order_id));
@@ -7883,6 +7883,46 @@ async function scanTestScreen() {
   return S;
 }
 
+/** ซ้อมเบิก/ย้าย: ใบเบิกที่รอทำและสต็อกจริงใน DB พร้อมบาร์โค้ดให้ยิงที่หน้าหยิบ/แพ็ค/ย้าย */
+async function drillOutScreen() {
+  const S = { parent: '#/issue/extra' };
+  const bar = (code, name) => code ? `<div class="card" style="text-align:center"><div class="mute small wrap" style="margin-bottom:6px">${esc(name)}</div>${barSvg(code, 'style="width:100%;max-width:360px;height:64px;fill:#000;background:#fff;padding:6px 0"')}<div class="mono" style="margin-top:4px">${esc(code)}</div></div>` : '';
+  S.reload = async () => {
+    const [list, locs, found] = await Promise.all([Repo.listIssue(App.ctx), Repo.listMaster('location', App.ctx), Repo.search('', App.ctx)]);
+    S.all = list; S.locs = locs; S.loc = new Map(locs.map(l => [l.location_id, l.loc_code]));
+    S.orders = []; for (const o of list.filter(o => ['OPEN', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED'].includes(o.issue_status)).slice(0, 6)) S.orders.push(await Repo.getIssue(o.issue_order_id, App.ctx));
+    S.stock = found.products.filter(p => p.available > 0 && p.rows.some(r => r.available_qty > 0));
+  };
+  await S.reload();
+  const locOf = a => { const st = a.stock || {}; return (st.location && st.location.loc_code) || S.loc.get(st.location_id) || ''; };
+  const ordCard = d => {
+    const o = d.order, st = o.issue_status, picking = ['OPEN', 'ALLOCATED', 'PICKING'].includes(st), packing = st === 'PICKED', locs = [...new Set(d.allocs.map(locOf).filter(Boolean))], lpns = [...new Set(d.allocs.map(a => a.stock && a.stock.pallet && a.stock.pallet.lpn).filter(Boolean))];
+    const go = picking ? `<a class="btn thin" href="#/issue/${o.issue_order_id}/pick">${ic('hand')}ไปหยิบ</a>` : packing ? `<a class="btn thin" href="#/issue/${o.issue_order_id}/pack">${ic('box')}ไปแพ็ค</a>` : `<a class="btn thin" href="#/issue/${o.issue_order_id}">${ic('truck')}ไปส่งออก</a>`;
+    const lines = d.lines.filter(l => picking ? l.open_base > 0 : true);
+    return `<div class="card"><div class="row"><b class="mono grow">${esc(o.issue_no)}</b>${stPill(st)}</div><div class="mute small" style="margin:4px 0">${esc(o.customer_name || 'เบิกภายใน')}</div><div class="row" style="gap:8px">${go}</div>
+      ${picking ? (locs.length ? `<h3 style="margin:14px 0 6px">1) ยิงป้ายช่องที่ระบบพาไป</h3>${locs.map(c => bar(c, 'ป้ายช่อง')).join('')}${lpns.map(c => bar(c, 'พาเลท (ถ้าหยิบจากพาเลท)')).join('')}` : `<div class="notice" style="margin-top:10px">${ic('alert')}<span>กด "ไปหยิบ" ก่อน ระบบจะจองของให้ แล้วบาร์โค้ดช่องจะขึ้นที่นี่</span></div>`) : ''}
+      <h3 style="margin:14px 0 6px">${picking ? '2) ยิงสินค้าที่หยิบ' : 'ยิงสินค้าลงกล่อง'}</h3>${lines.map(l => bar(l.product.barcode, `${l.product.product_name} (${l.product.sku}) · ${picking ? 'หยิบ' : 'แพ็ค'} ${fmt(picking ? l.open_base : l.picked_base)} ${l.product.base_label || l.product.base_uom}`)).join('') || '<p class="mute small">ไม่มีรายการ</p>'}</div>`;
+  };
+  const dest = r => S.locs.find(l => l.loc_code !== r && !/^(RCV|DMG)/i.test(l.loc_code) && l.is_active !== 0);
+  const moveCard = p => { const r = p.rows.find(x => x.available_qty > 0), src = r && (S.loc.get(r.location_id) || ''), d = dest(src);
+    return `<div class="card"><b>${esc(p.product.product_name)}</b><div class="mute small">${esc(p.product.sku)} · ว่างให้ย้าย ${fmt(p.available)} ${esc(p.product.base_label || p.product.base_uom)}</div>
+      ${bar(src, '1) ต้นทาง: ยิงป้ายช่อง ที่หน้าย้าย')}${bar(p.product.barcode, '2) ยิงสินค้า')}${d ? bar(d.loc_code, '3) ปลายทาง: ยิงป้ายช่องที่จะย้ายไป') : ''}</div>`; };
+  S.html = () => `<div class="pane">${top_('ซ้อมเบิก / ย้าย', 'ข้อมูลตรงกับใบเบิกและสต็อกจริงใน DB')}
+    <div class="notice">${ic('alert')}<span>ยิงตามที่หน้าหยิบ/แพ็ค/ย้ายขอ การหยิบ แพ็ค ย้าย เปลี่ยนสต็อกจริง ถ้าซ้อมเฉยๆ ให้สร้างใบเบิกซ้อม (DRILL-SO) แล้วยกเลิกทีหลัง</span></div>
+    <h2 style="margin:14px 0 6px">เบิก / ส่งออก</h2>${S.orders.length ? `<div class="cards">${S.orders.map(ordCard).join('')}</div>` : empty('outbox', 'ไม่มีใบเบิกที่รอทำ')}
+    ${btn('mk', 'plus', 'สร้างใบเบิกซ้อม (DRILL-SO ใช้สต็อกจริง 2 รายการ)', { main: false })}
+    <h2 style="margin:18px 0 6px">ย้าย</h2>${S.stock.length ? `<div class="cards">${S.stock.slice(0, 4).map(moveCard).join('')}</div>` : empty('box', 'ไม่มีสต็อกให้ย้าย')}</div>`;
+  S.act = {
+    async mk() {
+      const ps = S.stock.slice(0, 2); if (!ps.length) fail('NO_STOCK', 'ไม่มีสต็อกให้เบิกซ้อม');
+      const cust = (await Repo.listMaster('customer', App.ctx))[0], p2 = n => String(n).padStart(2, '0'), t = new Date(Date.now() + 864e5), d = new Date(), ymd = `${String(d.getFullYear()).slice(2)}${p2(d.getMonth() + 1)}${p2(d.getDate())}`, n = S.all.filter(x => String(x.issue_no).startsWith('DRILL-SO-' + ymd)).length + 1;
+      const o = await Repo.saveMaster('issue_order', { order_type: 'SALES', issue_no: `DRILL-SO-${ymd}-${n}`, customer_id: cust ? cust.customer_id : null, required_at: `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())} 10:00`, lines: ps.map(p => ({ product_id: p.product.product_id, uom_code: p.product.base_uom, required_qty: Math.max(1, Math.min(2, Math.floor(p.available))) })) }, App.ctx, newKey('DRILLSO'));
+      Feedback.ok(`สร้าง DRILL-SO-${ymd}-${n} แล้ว`); await S.reload(); App.render(false);
+    }
+  };
+  return S;
+}
+
 /** ซ้อมรับของ: สร้าง PO ทดสอบ (DRILL-) พร้อมใบรหัสบาร์โค้ดให้ยิงจริง แล้วไปรับที่หน้ารับเข้าตามปกติ */
 async function drillScreen() {
   const S = { parent: '#/receive' };
@@ -7907,7 +7947,7 @@ async function drillScreen() {
   return S;
 }
 
-const ROUTES = { drill: drillScreen, scantest: scanTestScreen, assets: assetsScreen, pallets: palletsScreen, audit: auditScreen, problems: problemsScreen, help: helpScreen, work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, files: filesScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
+const ROUTES = { drill: drillScreen, drillout: drillOutScreen, scantest: scanTestScreen, assets: assetsScreen, pallets: palletsScreen, audit: auditScreen, problems: problemsScreen, help: helpScreen, work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, files: filesScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
 /* Chrome บน MC3390R ไม่รู้จัก dvh และ 100vh รวมพื้นที่ใต้แถบปุ่มระบบ ทำให้เมนูล่างถูกบัง */
 function fitScreen() {
   try {
