@@ -726,7 +726,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.253';
+const APP_VER = '2026.12.10.254';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4027,7 +4027,7 @@ const Scanner = {
   },
   box: (ph, o = {}) => {
     const open = !!o.value;
-    return `<form class="scanwrap${open ? ' open' : ''}" data-scanform data-ph="${esc(ph)}" data-icon="${esc(o.icon || 'scan')}" data-fid="${esc(o.id || '')}" ${o.keep ? 'data-keep="1"' : ''}><p class="scan-hint">${ic(o.icon || 'scan')}<span>กดไก · ${esc(ph)}</span></p>${open ? Scanner.field(ph, o) : ''}<button type="button" class="btn sq" data-act="kbd" aria-label="${open ? 'ตกลง' : 'พิมพ์เอง'}">${open ? ic('check') : ic('keyboard') + '<span>พิมพ์เอง</span>'}</button>${Scanner.camOk() ? `<button type="button" class="btn sq" data-cam="1" aria-label="สแกนด้วยกล้อง">${ic('camera')}<span>กล้อง</span></button>` : ''}</form>`;
+    return `<form class="scanwrap${open ? ' open' : ''}" data-scanform data-ph="${esc(ph)}" data-icon="${esc(o.icon || 'scan')}" data-fid="${esc(o.id || '')}" ${o.keep ? 'data-keep="1"' : ''}><p class="scan-hint">${ic(o.icon || 'scan')}<span>กดไก · ${esc(ph)}</span></p>${open ? Scanner.field(ph, o) : ''}<button type="button" class="btn sq" data-act="kbd" aria-label="${open ? 'ตกลง' : 'พิมพ์เอง'}">${open ? ic('check') : ic('keyboard') + '<span class="kbdtxt">พิมพ์เอง</span>'}</button>${Scanner.camOk() ? `<button type="button" class="btn sq" data-cam="1" aria-label="สแกนด้วยกล้อง">${ic('camera')}<span>กล้อง</span></button>` : ''}</form>`;
   },
   show(form, open) {
     form.classList.toggle('open', open);
@@ -4038,7 +4038,7 @@ const Scanner = {
       i = form.querySelector('.scan');
     }
     if (!open && i) i.closest('.scanbox').remove();
-    if (b) { b.innerHTML = open ? ic('check') : ic('keyboard') + '<span>พิมพ์เอง</span>'; b.setAttribute('aria-label', open ? 'ตกลง' : 'พิมพ์เอง'); }
+    if (b) { b.innerHTML = open ? ic('check') : ic('keyboard') + '<span class="kbdtxt">พิมพ์เอง</span>'; b.setAttribute('aria-label', open ? 'ตกลง' : 'พิมพ์เอง'); }
     if (open && i) { i.readOnly = false; i.focus(); } else this.focus();
   },
   input: () => (sheetEl.classList.contains('show') ? sheetEl : mainEl).querySelector('.scanwrap.open .scan'),
