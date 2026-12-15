@@ -506,7 +506,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.180';
+const APP_VER = '2026.12.10.181';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1641,7 +1641,7 @@ function createRepo(store) {
       if (can(db, user, 'receive')) pos.filter(forMe).forEach(p => { const left = poLines(db, p.po_id).filter(l => l.remain_base > 0).length;
         mine.push({ k: 'receive', sk: p.ordered_at || '', sec: 'receive', icon: 'inbox', title: 'รับ ' + p.po_no, sub: docLabel(db, p) + (isAdhoc(p) ? '' : ` · ค้าง ${left} รายการ`) + toMe(p), href: '#/receive/' + p.po_id, draft: !!draftOf(db, p.po_id, ctx) }); });
       if (can(db, user, 'move')) { const rcv = new Set(db.location.filter(l => l.wh_id === ctx.wh_id && l.is_active && isRcv(l)).map(l => l.location_id)), u = unitsOf(db, db.inventory.filter(i => here(i) && rcv.has(i.location_id))), n = u.pallets.length + u.rows.filter(x => !x.pallet).length;
-        if (n) mine.push({ k: 'putaway', sec: 'move', icon: 'rack', title: 'เก็บของจากจุดพัก', sub: `${n} รายการรอเก็บเข้าแร็ค`, href: '#/move' }); }
+        /* งานเก็บของจากจุดพักแสดงที่หน้าย้าย/เก็บเพียงที่เดียว (ไม่ซ้ำในรายการติดตาม) */ void n; }
       if (can(db, user, 'issue')) issues.filter(forMe).forEach(o => { const ship = ['PICKED', 'PACKED'].includes(o.issue_status), [verb, icon] = ship ? ['ส่งออก', 'truck'] : ['หยิบ', 'hand'];
         mine.push({ k: 'issue', sk: String(o.issue_order_id).padStart(10, '0'), sec: 'issue', icon, title: `${verb} ${o.issue_no}`, sub: issueTo(o) + toMe(o), href: '#/issue/' + o.issue_order_id, late: late(o.required_at) }); });
       if (can(db, user, 'count')) tasks.filter(t => t.status === 'OPEN' && forMe(t)).forEach(t => { const v = countView(db, t);
