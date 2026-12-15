@@ -530,6 +530,8 @@ header svg.i,.top svg.i,.card svg.i,.tile svg.i,.btn svg.i,.ico svg.i,.seg svg.i
 .kpi{gap:0;background:#fff;border-radius:var(--r);padding:4px}
 .kpi>a,.kpi>div{background:none;border:0;border-radius:12px;padding:8px 10px}
 .kpi>a b{color:var(--pri)}
+/* v.256: จอกว้าง ฝั่งรายละเอียดใช้พื้นที่ที่เหลือ (ตารางรายงานไม่ถูกบีบจนต้องเลื่อนซ้ายขวา) */
+@media (min-width:768px){.split>.detail .pane{max-width:1280px;width:100%}.split>.detail .repwrap{overflow-x:auto}.split>.detail .rep{width:100%}}
 </style>
 </head>
 <body data-sec="receive">
@@ -762,7 +764,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.255';
+const APP_VER = '2026.12.10.256';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
