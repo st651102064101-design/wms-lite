@@ -673,7 +673,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.215';
+const APP_VER = '2026.12.10.216';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -7899,7 +7899,8 @@ async function drillOutScreen() {
     const o = d.order, st = o.issue_status, picking = ['OPEN', 'ALLOCATED', 'PICKING'].includes(st), packing = st === 'PICKED', locs = [...new Set(d.allocs.map(locOf).filter(Boolean))], lpns = [...new Set(d.allocs.map(a => a.stock && a.stock.pallet && a.stock.pallet.lpn).filter(Boolean))];
     const go = picking ? `<a class="btn thin" href="#/issue/${o.issue_order_id}/pick">${ic('hand')}ไปหยิบ</a>` : packing ? `<a class="btn thin" href="#/issue/${o.issue_order_id}/pack">${ic('box')}ไปแพ็ค</a>` : `<a class="btn thin" href="#/issue/${o.issue_order_id}">${ic('truck')}ไปส่งออก</a>`;
     const lines = d.lines.filter(l => picking ? l.open_base > 0 : true);
-    return `<div class="card"><div class="row"><b class="mono grow">${esc(o.issue_no)}</b>${stPill(st)}</div><div class="mute small" style="margin:4px 0">${esc(o.customer_name || 'เบิกภายใน')}</div><div class="row" style="gap:8px">${go}</div>
+    const step = picking ? 'ขั้นที่ 1-2: หยิบ' : packing ? 'ขั้นที่ 3: แพ็ค' : 'ขั้นที่ 4: ส่งออก (กรอกผู้ขนส่ง/ทะเบียน ไม่ต้องยิงบาร์โค้ด)', cancel = String(o.issue_no).startsWith('DRILL-SO-') && ['OPEN', 'ALLOCATED'].includes(st) ? `<button class="btn thin" data-act="cancel" data-id="${o.issue_order_id}">${ic('trash')}ยกเลิกใบซ้อม</button>` : '';
+    return `<div class="card"><div class="row"><b class="mono grow">${esc(o.issue_no)}</b>${stPill(st)}</div><div class="mute small" style="margin:4px 0">${esc(o.customer_name || 'เบิกภายใน')} · ${step}</div><div class="row" style="gap:8px">${go}${cancel}</div>
       ${picking ? (locs.length ? `<h3 style="margin:14px 0 6px">1) ยิงป้ายช่องที่ระบบพาไป</h3>${locs.map(c => bar(c, 'ป้ายช่อง')).join('')}${lpns.map(c => bar(c, 'พาเลท (ถ้าหยิบจากพาเลท)')).join('')}` : `<div class="notice" style="margin-top:10px">${ic('alert')}<span>กด "ไปหยิบ" ก่อน ระบบจะจองของให้ แล้วบาร์โค้ดช่องจะขึ้นที่นี่</span></div>`) : ''}
       <h3 style="margin:14px 0 6px">${picking ? '2) ยิงสินค้าที่หยิบ' : 'ยิงสินค้าลงกล่อง'}</h3>${lines.map(l => bar(l.product.barcode, `${l.product.product_name} (${l.product.sku}) · ${picking ? 'หยิบ' : 'แพ็ค'} ${fmt(picking ? l.open_base : l.picked_base)} ${l.product.base_label || l.product.base_uom}`)).join('') || '<p class="mute small">ไม่มีรายการ</p>'}</div>`;
   };
@@ -7909,8 +7910,9 @@ async function drillOutScreen() {
       ${bar(src, '1) ต้นทาง: ยิงป้ายช่อง ที่หน้าย้าย')}${bar(p.product.barcode, '2) ยิงสินค้า')}${d ? bar(d.loc_code, '3) ปลายทาง: ยิงป้ายช่องที่จะย้ายไป') : ''}</div>`; };
   S.html = () => `<div class="pane">${top_('ซ้อมเบิก / ย้าย', 'ข้อมูลตรงกับใบเบิกและสต็อกจริงใน DB')}
     <div class="notice">${ic('alert')}<span>ยิงตามที่หน้าหยิบ/แพ็ค/ย้ายขอ การหยิบ แพ็ค ย้าย เปลี่ยนสต็อกจริง ถ้าซ้อมเฉยๆ ให้สร้างใบเบิกซ้อม (DRILL-SO) แล้วยกเลิกทีหลัง</span></div>
-    <h2 style="margin:14px 0 6px">เบิก / ส่งออก</h2>${S.orders.length ? `<div class="cards">${S.orders.map(ordCard).join('')}</div>` : empty('outbox', 'ไม่มีใบเบิกที่รอทำ')}
-    ${btn('mk', 'plus', 'สร้างใบเบิกซ้อม (DRILL-SO ใช้สต็อกจริง 2 รายการ)', { main: false })}
+    <h2 style="margin:14px 0 6px">ซ้อมจ่ายออก</h2><p class="mute small" style="margin:0 0 8px">ลำดับ: สร้างใบซ้อม → หยิบ → แพ็ค → ส่งออก กดปุ่มด้านล่างเพื่อเริ่มรอบใหม่ แต่ละใบจะขึ้นบาร์โค้ดของขั้นปัจจุบัน</p>
+    ${btn('mk', 'plus', 'สร้างใบเบิกซ้อม (DRILL-SO ใช้สต็อกจริง 2 รายการ)')}
+    <h2 style="margin:14px 0 6px">ใบเบิกที่รอทำ</h2>${S.orders.length ? `<div class="cards">${S.orders.map(ordCard).join('')}</div>` : empty('outbox', 'ยังไม่มีใบเบิก กดสร้างใบเบิกซ้อมด้านบน')}
     <h2 style="margin:18px 0 6px">ย้าย</h2>${S.stock.length ? `<div class="cards">${S.stock.slice(0, 4).map(moveCard).join('')}</div>` : empty('box', 'ไม่มีสต็อกให้ย้าย')}</div>`;
   S.act = {
     async mk() {
@@ -7918,7 +7920,8 @@ async function drillOutScreen() {
       const cust = (await Repo.listMaster('customer', App.ctx))[0], p2 = n => String(n).padStart(2, '0'), t = new Date(Date.now() + 864e5), d = new Date(), ymd = `${String(d.getFullYear()).slice(2)}${p2(d.getMonth() + 1)}${p2(d.getDate())}`, n = S.all.filter(x => String(x.issue_no).startsWith('DRILL-SO-' + ymd)).length + 1;
       const o = await Repo.saveMaster('issue_order', { order_type: 'SALES', issue_no: `DRILL-SO-${ymd}-${n}`, customer_id: cust ? cust.customer_id : null, required_at: `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())} 10:00`, lines: ps.map(p => ({ product_id: p.product.product_id, uom_code: p.product.base_uom, required_qty: Math.max(1, Math.min(2, Math.floor(p.available))) })) }, App.ctx, newKey('DRILLSO'));
       Feedback.ok(`สร้าง DRILL-SO-${ymd}-${n} แล้ว`); await S.reload(); App.render(false);
-    }
+    },
+    async cancel(d) { if (!await Sheet.confirm('ยกเลิกใบเบิกซ้อมนี้?', '<div class="card">ใบซ้อมที่ยังไม่ได้หยิบ ยกเลิกแล้วไม่กระทบสต็อก</div>', 'ยกเลิกใบ', 'trash', true)) return; await Repo.cancelDoc('issue_order', +d.id, App.ctx, newKey('DRILLSOX')); Feedback.ok('ยกเลิกแล้ว'); await S.reload(); App.render(false); }
   };
   return S;
 }
