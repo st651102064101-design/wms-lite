@@ -774,12 +774,13 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.277';
+const APP_VER = '2026.12.10.278';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
 /** เลือกภาษาอังกฤษอยู่หรือไม่ (try: ตอนโหลด core ยังไม่มี I18N ฝั่งเซิร์ฟเวอร์ และ const I18N ยังไม่ถูกสร้างฝั่งเบราว์เซอร์) */
-const isEn = () => { try { return I18N.lang === 'en'; } catch (e) { return false; } };
+let UI_LANG = 'th';   // I18N.init ตั้งให้ (ไม่อ้าง I18N ตรง ๆ จึงไม่ติด TDZ ตอนโหลด)
+const isEn = () => UI_LANG === 'en';
 const roleName = r => ROLE_TH[r] ? (isEn() ? ROLE_EN[r] : `${ROLE_TH[r]} / ${ROLE_EN[r]}`) : r;
 /** แบ่งผู้ใช้ตามคลัง (มี work_whs = ขึ้นทุกคลังที่ทำงานได้ ไม่มี = คลังเริ่มต้น) คลัง first ขึ้นก่อน ในกลุ่มเรียงตามตำแหน่งแล้วชื่อ; คลังที่ปิดหรือไม่ระบุรวมไว้ท้าย */
 const roleGroups = users => ROLES.map(r => [r, users.filter(u => u.role === r).sort((a, b) => a.full_name.localeCompare(b.full_name, 'th'))]).filter(([, us]) => us.length);
@@ -4087,7 +4088,7 @@ Object.assign(EN, {"ถัดไป": "Next", "ยิง S/N": "Scan S/N", "ก�
 EN_PAT.push([/^ถัดไป \((\d+)\)$/, 'Next ($1)'], [/^กดไก · (.+)$/, (m, a) => 'Pull trigger · ' + (EN[a] || I18N.tr(a))]);
 const I18N = {
   lang: 'th',
-  init() { try { this.lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'th'; } catch (e) { this.lang = 'th'; } document.documentElement.lang = this.lang; if (this.lang === 'en') this.watch(); },
+  init() { try { this.lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'th'; } catch (e) { this.lang = 'th'; } document.documentElement.lang = this.lang; UI_LANG = this.lang; if (this.lang === 'en') this.watch(); },
   set(l) { try { localStorage.setItem(LANG_KEY, l); } catch (e) { /* ใช้ต่อไม่ได้ ก็ยังเป็นไทย */ } location.reload(); },
   tr(s) {
     const t = s.trim(); if (!t || !/[\u0E00-\u0E7F]/.test(t)) return s;
