@@ -506,7 +506,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.176';
+const APP_VER = '2026.12.10.177';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2484,6 +2484,8 @@ function createRepo(store) {
       if (lots.length) out.push(`มีสินค้าเดียวกันคนละ Lot: ${lots.slice(0, 3).join(', ')}`);
       const pal = new Set(rows.filter(i => i.pallet_id).map(i => palletRoot(db, i.pallet_id))), ids = d.pallet_ids || [], add = d.on_pallet ? 0 : (ids.length && !pal.has(ids[0]) ? 1 : 0) + (d.new_pallet ? 1 : 0);   // ซ้อนบนพาเลทอื่น = ไม่ใช้ที่วางเพิ่ม
       if (l.max_pallet && add && pal.size + add > l.max_pallet) out.push(`เกินที่ตั้งไว้ ${l.max_pallet} พาเลท (มีแล้ว ${pal.size})`);
+      /* ชนิดพาเลท: ใบที่ชำรุดหรือรอซ่อมไม่ควรเก็บในแร็คปกติ */
+      for (const pid of ids) { const p = get(db, 'pallet', 'pallet_id', pid); const t = p && p.pallet_type_id ? get(db, 'pallet_type', 'pallet_type_id', p.pallet_type_id) : null; if (t && t.condition !== 'GOOD') out.push(`LPN ${p.lpn} ชนิด ${t.code} สภาพ${PALLET_CONDITIONS[t.condition] || t.condition} ควรส่งซ่อมก่อนเก็บ`); }
       const incoming = d.from_location_id === l.location_id ? [] : (d.adds || []);
       const qOf = pid => sum(rows.filter(i => i.product_id === pid), i => i.on_hand_qty) + sum(incoming.filter(a => a.product_id === pid), a => Number(a.qty) || 0);
       const pids = [...new Set([...rows.map(i => i.product_id), ...incoming.map(a => a.product_id)])];
@@ -6429,6 +6431,12 @@ async function runSelfTest() {
     const r = await t.R.suggestSlots({ product_ids: [1036], from_location_id: 202, pallets: 0 }, ADM);
     is(Array.isArray(r) && r.length > 0, true, 'มีช่องแนะนำ');
     is(r.some(x => x.why === 'ช่องว่าง' && t.db().location.find(l => l.location_id === x.location.location_id).max_pallet), true, 'ช่องว่างรวมช่องที่กำหนดความจุ');
+  });
+  await T('PalletCond', 'พาเลทที่ชำรุดหรือรอซ่อมมีคำเตือนก่อนวาง', async t => {
+    const ty = await t.R.palletTypeSave({ code: 'PT-BAD', name: 'ชำรุด', condition: 'DAMAGED' }, ADM, 'PC1');
+    const l = await t.R.newLpns(1, ADM, 'PC2'), pid = t.db().pallet.find(p => p.lpn === l.lpns[0]).pallet_id; await t.R.palletSetType({ pallet_id: pid, pallet_type_id: ty.pallet_type_id }, ADM, 'PC3');
+    const w = await t.R.destWarnings({ location_id: 101, product_ids: [], lot_ids: [], pallet_ids: [pid], on_pallet: false, new_pallet: false, from_location_id: null, adds: [] }, ADM);
+    is(w.some(x => x.includes('ควรส่งซ่อม')), true, 'เตือนพาเลทชำรุด');
   });
   await T('Asset', 'ทะเบียนอุปกรณ์: เพิ่ม ยืม คืน ประวัติ และห้ามยืมซ้ำ', async t => {
     const a = await t.R.assetSave({ asset_type: 'รถลากแฮนด์พาเลท', name: 'รถลาก 2.5 ตัน' }, ADM, 'AS1'); is(/^AST-.+-0001$/.test(a.code), true, 'รันรหัสให้');
