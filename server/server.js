@@ -105,21 +105,28 @@ async function seedPractice(ctx) {
   });
   return notes;
 }
-async function practice(op, s, ctx) {
+// PDA บอกเซิร์ฟเวอร์ว่ากำลังเปิดหน้าไหน (เฉพาะช่วงซ้อม) เพื่อให้จอ PC โชว์บาร์โค้ดของขั้นที่ PDA อยู่
+const practiceFocus = new Map(), FOCUS_MS = 15 * 60e3;
+async function practice(op, s, ctx, dev, extra) {
   const meta = practiceMeta();
-  if (op === 'status') return meta ? { active: true, ...meta } : { active: false };
+  if (op === 'focus') { if (meta) practiceFocus.set(dev, { hash: String(extra || '').slice(0, 80), at: Date.now() }); return { ok: true }; }
+  if (op === 'status') {
+    if (!meta) return { active: false };
+    let f = null; for (const [d, v] of practiceFocus) if (d !== dev && Date.now() - v.at < FOCUS_MS && (!f || v.at > f.at)) f = v;
+    return { active: true, ...meta, focus: f };
+  }
   if (!s.user || s.user.role !== 'ADMIN') throw err('FORBIDDEN', 'เริ่ม/จบโหมดซ้อมได้เฉพาะผู้ดูแลระบบ');
   if (op === 'start') {
     if (meta) throw err('PRACTICE_ON', 'กำลังอยู่ในโหมดซ้อมแล้ว');
     if (text == null) store.load();
     const m = { at: stamp(), by: s.user.full_name, wh_id: ctx.wh_id };
     sql.exec('BEGIN'); try { putDoc.run(PRACTICE_SNAP, text); putDoc.run(PRACTICE_META, JSON.stringify(m)); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
-    return { active: true, ...m, notes: await seedPractice(ctx) };
+    practiceFocus.clear(); return { active: true, ...m, notes: await seedPractice(ctx) };
   }
   if (op === 'end') {
     const snap = getDoc.get(PRACTICE_SNAP); if (!meta || !snap) throw err('PRACTICE_OFF', 'ไม่ได้อยู่ในโหมดซ้อม');
     sql.exec('BEGIN'); try { putDoc.run('db', snap.v); delDoc.run(PRACTICE_SNAP); delDoc.run(PRACTICE_META); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
-    text = snap.v; readIdle(JSON.parse(text)); return { active: false };
+    text = snap.v; readIdle(JSON.parse(text)); practiceFocus.clear(); return { active: false };
   }
   throw err('BAD_VALUE', 'คำสั่งโหมดซ้อมไม่ถูกต้อง');
 }
@@ -171,7 +178,7 @@ async function call(dev, m, a) {
   if (m === 'practice') {
     enterDevice(dev); const s = await loggedIn(), c = (Array.isArray(a) ? a : []).find(isCtx), mine = new Set((s.my_whs || []).map(w => w.wh_id));
     if (!c || !mine.has(c.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้');
-    return practice(String(a[0] || ''), s, { user_id: s.user.user_id, wh_id: c.wh_id, lang: c.lang === 'en' ? 'en' : 'th' });
+    return practice(String(a[0] || ''), s, { user_id: s.user.user_id, wh_id: c.wh_id, lang: c.lang === 'en' ? 'en' : 'th' }, dev, a[2]);
   }
   if (typeof m !== 'string' || m[0] === '_' || !Object.prototype.hasOwnProperty.call(repo, m) || typeof repo[m] !== 'function') throw err('NOT_FOUND', `ไม่มีคำสั่ง ${m}`);
   if (!Array.isArray(a)) a = [];

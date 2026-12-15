@@ -448,6 +448,13 @@ body.practice::before{content:'โหมดซ้อม · ข้อมูลจ
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:10px}
 .pbar{text-align:center;box-shadow:none;border:1px solid var(--line)}.pbar .mono{font-size:18px;margin-top:4px}
 .pbar-svg{width:100%;max-width:520px;height:110px;fill:#000;background:#fff;padding:10px 0;display:block;margin:6px auto 0}
+/* v.218: แถบตัวกรองติดหัวหน้าจอ (เลื่อนลงซ่อน เลื่อนขึ้นแสดง) */
+.fbar{position:sticky;top:0;z-index:6;background:var(--bg);padding:6px 0;margin:0;transition:transform .2s ease}
+body.fbar-off .fbar{transform:translateY(-130%);pointer-events:none}
+.fsearch{display:flex;align-items:center;gap:8px;background:#fff;border-radius:999px;padding:0 16px;min-height:48px;box-shadow:var(--sh1)}
+.fsearch svg.i{width:22px;height:22px;color:var(--pri)}
+.fsearch input{border:0!important;box-shadow:none!important;background:none!important;flex:1;min-width:0;height:44px;font-size:18px;padding:0}
+.fsearch input:focus{outline:none}.fcount{white-space:nowrap}
 </style>
 </head>
 <body data-sec="receive">
@@ -680,7 +687,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.217';
+const APP_VER = '2026.12.10.218';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4332,6 +4339,7 @@ const App = {
     /* สต็อก: แตะการ์ดแล้วเปิดรายละเอียด ต้องคงตำแหน่งลิสต์เดิมไว้ ไม่เลื่อนกลับบนสุด */
     const keepY = sec === 'stock' && this.lastSec === 'stock' ? mainEl.scrollTop : null, keepL = sec === 'stock' && this.lastSec === 'stock' ? (mainEl.querySelector('.split > .list') || { scrollTop: null }).scrollTop : null;
     Rfid.halt(); Bars.show();
+    if (API && document.body.classList.contains('practice') && !location.hash.startsWith('#/practice')) Repo.practice('focus', App.ctx, location.hash).catch(() => {});
     this.hash = location.hash; this.routing = true; this.spare = 0; if (sec !== 'stock') lastQuery = ''; Sheet.close(); Hold.stop();
     document.body.dataset.sec = ['selftest', 'labels', 'print', 'settings', 'grlist', 'problems', 'audit'].includes(sec) ? 'master' : sec === 'dock' || (sec === 'files' && p[0] === 'PO') ? 'receive' : sec === 'files' && p[0] === 'ISSUE' ? 'issue' : sec === 'count' || sec === 'adjreq' || sec === 'files' || (sec === 'rfid' && (p[1] === 'count' || p[1] === 'stock' || !p[1])) ? 'stock' : sec === 'rfid' && JOB_HOME[p[1]] ? p[1] : ROUTES[sec] ? sec : 'receive';
     this.navKey = navOf(sec, p); this.mark();
@@ -4341,7 +4349,7 @@ const App = {
   },
   render(top) {
     const s = this.screen; mainEl.innerHTML = s.html(); if (top !== false) { mainEl.scrollTop = 0; const d = mainEl.querySelector('.detail'); if (d) d.scrollTop = 0; }
-    if (s.after) s.after(); Dial.sync(); Scanner.focus();
+    AutoFilter.run(mainEl); if (s.after) s.after(); Dial.sync(); Scanner.focus();
   },
   /* ขั้นของ wizard ผูกกับปุ่มย้อนกลับของเครื่อง: ย้อนทีละขั้น ไม่หลุดออกทั้งงาน
      ห้ามใช้ history.go(-n) / history.back(): เมื่อประวัติเต็ม 50 รายการ Chrome อาจกระโดดออกนอกแอป
@@ -5091,9 +5099,9 @@ async function auditScreen() {
   S.html = () => {
     const list = rows(), groups = []; list.forEach(r => { const k = fmtDay(r.at); const last = groups[groups.length - 1]; if (last && last.k === k) last.items.push(r); else groups.push({ k, items: [r] }); });
     return `<div class="pane">${top_('ประวัติการใช้งาน', `${fmt(list.length)} รายการ${S.d.total > 500 ? ' · แสดง 500 ล่าสุด' : ''} · เก็บ ${S.d.keep_days ? S.d.keep_days + ' วัน' : 'ตลอด'}`, 'back1')}
-    <div class="seg" role="group" aria-label="ช่วงเวลา" style="flex-wrap:nowrap;gap:6px">${dayBtns.map(([v, l]) => `<button data-act="days" data-v="${v}" aria-pressed="${S.days === v}" style="white-space:nowrap;padding:0 4px;font-size:17px;min-width:0">${l}</button>`).join('')}</div>
+    <div class="fbar"><div class="seg" role="group" aria-label="ช่วงเวลา" style="flex-wrap:nowrap;gap:6px">${dayBtns.map(([v, l]) => `<button data-act="days" data-v="${v}" aria-pressed="${S.days === v}" style="white-space:nowrap;padding:0 4px;font-size:17px;min-width:0">${l}</button>`).join('')}</div>
     <div role="group" aria-label="เหตุการณ์" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px">${GROUPS.map(g => `<button data-act="grp" data-v="${g[0]}" aria-pressed="${S.grp === g[0]}" style="min-height:52px;border:2px solid var(--line);border-radius:var(--r);background:${S.grp === g[0] ? 'var(--soft)' : '#fff'};border-color:${S.grp === g[0] ? 'var(--c)' : 'var(--line)'};font-weight:600;display:flex;justify-content:space-between;align-items:center;padding:0 12px"><span style="white-space:nowrap;font-size:17px">${g[1]}</span><span class="mute">${cnt(g)}</span></button>`).join('')}</div>
-    <label class="fld" style="margin-top:8px"><span>ผู้ใช้</span><select data-f="user_id"><option value="">ทุกคน</option>${roleGroups(S.d.users.map(u => ({ ...u, full_name: u.name }))).map(([role, us]) => `<optgroup label="${esc(roleName(role))}">${us.map(u => `<option value="${u.user_id}" ${String(u.user_id) === String(S.user_id) ? 'selected' : ''}>${esc(u.full_name)}</option>`).join('')}</optgroup>`).join('')}</select></label>
+    <label class="fld" style="margin-top:8px"><span>ผู้ใช้</span><select data-f="user_id"><option value="">ทุกคน</option>${roleGroups(S.d.users.map(u => ({ ...u, full_name: u.name }))).map(([role, us]) => `<optgroup label="${esc(roleName(role))}">${us.map(u => `<option value="${u.user_id}" ${String(u.user_id) === String(S.user_id) ? 'selected' : ''}>${esc(u.full_name)}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
     <div class="cards">${groups.map(g => `<div class="mute small" style="margin:10px 2px 4px">${g.k}</div>` + g.items.map(r => `<button class="card" data-act="open" data-id="${r.log_id}" style="border-left:6px solid ${r.result === 'DENIED' ? 'var(--warn)' : r.result === 'FAIL' ? 'var(--bad)' : 'var(--line)'}"><div class="row"><div class="grow"><b class="wrap">${esc(AUDIT_ACTIONS[r.action] || r.action)}</b><div class="wrap">${esc(r.actor || '-')}</div><div class="mute small wrap">${esc(r.at.slice(11, 16))} · ${esc(r.summary)}</div></div></div></button>`).join('')).join('') || empty('check', 'ไม่มีรายการในช่วงนี้')}</div>
     <div class="foot">${btn('csv', 'download', 'ส่งออก CSV')}</div></div>`; };
   S.act = {
@@ -5922,7 +5930,7 @@ async function countScreen([id]) {
   const card = l => `<button class="card" data-act="line" data-n="${l.line_no}" ${open() ? '' : 'disabled'}><div class="row"><div class="grow"><b class="mono">${esc(l.sku)}</b><div class="mute small cut">${esc(l.product_name)}${l.lot_no && l.lot_no !== 'NO-LOT' ? ' · ' + esc(l.lot_no) : ''}${l.lpn ? ' · ' + esc(l.lpn) : ''}</div></div><div style="text-align:right">${l.counted_qty == null ? `<span class="pill warn">ยังไม่นับ</span>` : `<div class="mid">${fmt(l.counted_qty)}</div>${packOf(l.counted_qty, l) ? `<div class="unit">${esc(uomName(packOf(l.counted_qty, l)))}</div>` : ''}`}<div class="unit">${l.system_qty == null ? '' : 'ระบบ ' + fmt(l.system_qty) + ' '}${esc(l.base_uom)}</div></div></div>${boss() && l.counted_qty != null ? `<div class="pills"><span class="pill ${todoOf(l)[1]}">${esc(todoOf(l)[0])}</span></div>` : ''}</button>`;
   const tableHtml = () => `<div class="repwrap"><table class="rep"><thead><tr><th>สินค้า</th><th>Lot / พาเลท</th><th class="n">ระบบ</th><th class="n">นับได้</th><th>คิดเป็นหน่วยใหญ่</th><th class="n">ผลต่าง</th><th>สิ่งที่ต้องทำ</th></tr></thead><tbody>${lines().map(l => { const d = diffOf(l), td = todoOf(l); return `<tr class="${d ? 'late' : ''}"><td data-l="สินค้า"><button class="btn thin" data-act="line" data-n="${l.line_no}" ${open() ? '' : 'disabled'}>${esc(l.sku)} · ${esc(l.product_name)}</button></td><td data-l="Lot / พาเลท">${esc([l.lot_no !== 'NO-LOT' && l.lot_no, l.lpn].filter(Boolean).join(' · '))}</td><td data-l="ระบบ" class="n">${fmt(l.system_qty)} ${esc(l.base_uom)}</td><td data-l="นับได้" class="n">${l.counted_qty == null ? '' : fmt(l.counted_qty)}</td><td data-l="คิดเป็นหน่วยใหญ่">${esc(packOf(l.counted_qty, l))}</td><td data-l="ผลต่าง" class="n">${d == null ? '' : (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d))}</td><td data-l="สิ่งที่ต้องทำ"><span class="pill ${td[1]}">${esc(td[0])}</span></td></tr>`; }).join('')}</tbody></table></div>`;
   const listHtml = () => `<h1>นับสต็อก</h1>${Scanner.box('ยิงช่องที่จะนับ')}<div class="cards">${S.list.map(t => `<a class="card ${id === t.task_id ? 'on' : ''}" href="#/count/${t.task_id}"><div class="row"><b class="mono grow">${esc(t.loc_code)}</b><span class="pill ${t.status === 'COUNTED' ? 'ok' : 'warn'}">${t.status === 'COUNTED' ? 'นับครบ' : 'กำลังนับ'}</span></div><div class="mute small">${t.done}/${t.lines} รายการ · ช่องถูกล็อกจนกว่าจะบันทึกหรือยกเลิก</div></a>`).join('') || empty('count', 'ไม่มีงานนับ')}</div>`;
-  const detail = () => `${top_(S.c.location.loc_code, task().status === 'COUNTED' ? 'นับครบ รออนุมัติ' : task().status === 'POSTED' ? 'บันทึกแล้ว' : 'กำลังนับ', 'back1')}${open() ? limitNote('count') : ''}${boss() && task().status !== 'OPEN' ? (() => { const off = lines().filter(l => diffOf(l)).length; return `<div class="notice ${off ? 'bad' : 'ok'}">${ic(off ? 'alert' : 'check')}<span>${off ? `ยอดไม่ตรง ${off} รายการ ตรวจซ้ำก่อนบันทึกผลนับ` : 'ยอดตรงทุกรายการ'}</span></div>`; })() : ''}${open() ? methodSeg('count', false, id) + Scanner.box('ยิงสินค้าในช่อง') : ''}${boss() && lines().length ? tableHtml() : `<div class="cards">${lines().map(card).join('') || empty('box', 'ช่องนี้ว่าง — ยิงสินค้าถ้าพบของ')}</div>`}${open() ? assignBtn(S.c.assigned_name) : ''}${!open() ? '' : App.can('count_post') ? act(btn('post', 'check', 'บันทึกผลนับ', { dis: task().status !== 'COUNTED' }), btn('cancel', 'x', 'ยกเลิกใบนับ', { main: false, red: true })) : task().status === 'COUNTED' ? `<div class="notice ok">${ic('check')}<span>นับครบแล้ว ส่งให้ผู้จัดการตรวจ</span></div>${act(btn('home', 'check', 'กลับหน้างาน'))}` : act(btn('home', 'clock', 'พักไว้ก่อน', { main: false }))}`;
+  const detail = () => `${top_(S.c.location.loc_code, task().status === 'COUNTED' ? 'นับครบ รออนุมัติ' : task().status === 'POSTED' ? 'บันทึกแล้ว' : 'กำลังนับ', 'back1')}${open() ? limitNote('count') : ''}${boss() && task().status !== 'OPEN' ? (() => { const off = lines().filter(l => diffOf(l)).length; return `<div class="notice ${off ? 'bad' : 'ok'}">${ic(off ? 'alert' : 'check')}<span>${off ? `ยอดไม่ตรง ${off} รายการ ตรวจซ้ำก่อนบันทึกผลนับ` : 'ยอดตรงทุกรายการ'}</span></div>`; })() : ''}${open() ? methodSeg('count', false, id) + Scanner.box('ยิงสินค้าในช่อง') : ''}${boss() && lines().length ? tableHtml() : `<div class="cards">${lines().map(card).join('') || empty('box', 'ช่องนี้ว่าง — ยิงสินค้าถ้าพบของ')}</div>`}${open() ? assignBtn(S.c.assigned_name) : ''}${!open() ? '' : App.can('count_post') ? (task().status !== 'COUNTED' ? `<div class="notice">${ic('alert')}<span>ยังนับไม่ครบ ${fmt(lines().filter(l => l.counted_qty == null).length)} จาก ${fmt(lines().length)} รายการ กดแถวสินค้าแล้วกรอกจำนวนที่นับได้ จึงจะกดบันทึกผลนับได้</span></div>` : '') + act(btn('post', 'check', 'บันทึกผลนับ', { dis: task().status !== 'COUNTED' }), btn('cancel', 'x', 'ยกเลิกใบนับ', { main: false, red: true })) : task().status === 'COUNTED' ? `<div class="notice ok">${ic('check')}<span>นับครบแล้ว ส่งให้ผู้จัดการตรวจ</span></div>${act(btn('home', 'check', 'กลับหน้างาน'))}` : act(btn('home', 'clock', 'พักไว้ก่อน', { main: false }))}`;
   S.html = () => split(listHtml(), id ? detail() : empty('count', 'ยิงช่อง หรือเลือกใบนับ'), !!id);
   S.after = () => { const p = pendingCount; if (!p || p.task_id !== id) return; pendingCount = null; const l = lines().find(x => x.line_no === p.line_no); if (l && open()) ask(l); };
   const unitsOf = (line, product) => ((line ? line.uoms : product && product._uoms) || []).filter(u => u.qty_per_base > 0).sort((a, b) => b.qty_per_base - a.qty_per_base);
@@ -5970,6 +5978,34 @@ async function countScreen([id]) {
   };
   return S;
 }
+
+/** ตัวกรองอัตโนมัติ: หน้าไหนมีรายการเยอะ (8 แถวขึ้นไป) ใส่ช่องกรองให้เอง พิมพ์แล้วเหลือเฉพาะแถวที่ตรง ติดหัวหน้าจอ เลื่อนลงซ่อน เลื่อนขึ้นแสดง */
+const AutoFilter = {
+  q: new Map(),
+  run(root) {
+    if (!root || root.querySelector('.fbar-auto, input[type=search]')) return;
+    const spots = [...root.querySelectorAll('.cards, tbody')].filter(c => !c.closest('.fbar') && c.id !== 'mlist' && !c.closest('#sheet') && c.children.length >= 8 && !c.querySelector('.cards, tbody'));
+    spots.slice(0, 2).forEach((c, n) => {
+      const isT = c.tagName === 'TBODY', host = isT ? c.closest('.repwrap') || c.closest('table') : c, key = location.hash.split('?')[0] + '|' + n, wrap = document.createElement('div');
+      wrap.className = 'fbar fbar-auto'; wrap.innerHTML = `<label class="fld fsearch">${ic('search')}<input type="search" inputmode="search" enterkeyhint="search" placeholder="กรองรายการ พิมพ์เพื่อค้นหา" aria-label="กรองรายการ" autocomplete="off"><span class="mute small fcount"></span></label>`;
+      host.parentNode.insertBefore(wrap, host);
+      const input = wrap.querySelector('input'), cnt = wrap.querySelector('.fcount');
+      const apply = () => {
+        const q = norm(input.value); AutoFilter.q.set(key, input.value); let shown = 0, total = 0, head = null, headShown = 0;
+        const flush = () => { if (head) head.hidden = !!q && headShown === 0; head = null; headShown = 0; };
+        [...c.children].forEach(r => {
+          const isRow = isT || r.matches('.card, a, button, label, li'), hit = !q || norm(r.textContent).includes(q);
+          if (!isRow) { flush(); head = r; return; }
+          total++; r.hidden = !hit; if (hit) { shown++; headShown++; }
+        });
+        flush(); cnt.textContent = q ? `${fmt(shown)}/${fmt(total)}` : `${fmt(total)}`;
+        let none = root.querySelector('.fnone'); if (q && !shown) { if (!none) { none = document.createElement('p'); none.className = 'mute fnone'; none.style.textAlign = 'center'; host.after(none); } none.textContent = 'ไม่พบรายการที่ตรงกับที่พิมพ์'; } else if (none) none.remove();
+      };
+      input.addEventListener('input', apply); input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); input.blur(); } });
+      const old = AutoFilter.q.get(key); if (old) input.value = old; apply();
+    });
+  }
+};
 
 /* =====================================================================
    14) หน้าจอ: ข้อมูลหลัก
@@ -7898,45 +7934,54 @@ async function practiceScreen() {
   const bar = (code, name) => code ? `<div class="card pbar"><div class="mute small wrap">${esc(name)}</div>${barSvg(code, 'class="pbar-svg"')}<div class="mono">${esc(code)}</div></div>` : '';
   const load = async () => {
     if (!API) return { off: true };
-    const [st, drill, list, locs, found, counts] = await Promise.all([Repo.practice('status', App.ctx), Repo.drillList(App.ctx), Repo.listIssue(App.ctx), Repo.listMaster('location', App.ctx), Repo.search('', App.ctx), Repo.listCounts(App.ctx)]);
+    const st = await Repo.practice('status', App.ctx), list = await Repo.listIssue(App.ctx), leftover = list.filter(o => /^DRILL-SO-/.test(o.issue_no) && ['OPEN', 'ALLOCATED'].includes(o.issue_status));
+    if (!st.active) return { st, leftover };
+    const [drill, locs, found, counts] = await Promise.all([Repo.drillList(App.ctx), Repo.listMaster('location', App.ctx), Repo.search('', App.ctx), Repo.listCounts(App.ctx)]);
     const orders = []; for (const o of list.filter(o => ['OPEN', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED'].includes(o.issue_status)).slice(0, 8)) orders.push(await Repo.getIssue(o.issue_order_id, App.ctx));
     const cts = []; for (const c of counts.slice(0, 4)) cts.push(await Repo.getCount(c.task_id, App.ctx));
-    return { st, drill, orders, locs, found, cts };
+    return { st, leftover, drill, orders, locs, found, cts };
   };
   S.d = await load();
-  const D = () => S.d, locCode = id => ((D().locs || []).find(l => l.location_id === id) || {}).loc_code || '';
+  const D = () => S.d, fh = () => (D().st && D().st.focus && D().st.focus.hash) || '';
+  const locCode = id => ((D().locs || []).find(l => l.location_id === id) || {}).loc_code || '';
   const bcOf = sku => { const p = (D().found.products || []).find(x => x.product.sku === sku); return p ? p.product.barcode : ''; };
   const unitTxt = p => p.base_label || p.base_uom;
-  const none = (icon, t) => empty(icon, t);
+  /** บาร์โค้ดขั้นถัดไปจะขึ้นก็ต่อเมื่อ PDA เข้าหน้านั้นแล้ว (เซิร์ฟเวอร์รู้หน้าที่ PDA เปิดอยู่) */
+  const at = re => re.test(fh());
+  const wait = t => `<div class="notice">${ic('clock')}<span>${t}</span></div>`;
   const view = {
     receive: () => { const rows = D().drill.rows.filter(p => p.lines.some(l => l.remain > 0));
-      return rows.length ? rows.map(p => `<div class="card"><div class="row"><b class="mono grow">${esc(p.po_no)}</b>${p.drill ? '<span class="pill warn">PO ซ้อม</span>' : ''}</div><div class="mute small">${esc(p.supplier)}</div>
-        <div class="pgrid">${bar(p.po_no, '1) หน้ารับเข้า: ยิงเลข PO')}${p.lines.filter(l => l.remain > 0).map(l => bar(l.barcode, `2) ยิงสินค้า ${l.name} · ค้างรับ ${fmt(l.remain)} ${l.uom}`)).join('')}${p.other ? bar(p.other.barcode, `ซ้อมปัญหา: ${p.other.name} ไม่อยู่ใน PO นี้ ระบบควรเตือน`) : ''}</div></div>`).join('') : none('inbox', 'ไม่มี PO ค้างรับ'); },
+      return rows.length ? rows.map(p => { const inside = at(new RegExp('^#/receive/' + p.po_id + '(/|$)'));
+        return `<div class="card"><div class="row"><b class="mono grow">${esc(p.po_no)}</b>${p.drill ? '<span class="pill warn">PO ซ้อม</span>' : ''}${inside ? '<span class="pill ok">PDA อยู่หน้านี้</span>' : ''}</div><div class="mute small">${esc(p.supplier)}</div>
+        <div class="pgrid">${bar(p.po_no, '1) หน้ารับเข้า: ยิงเลข PO เพื่อเปิดใบ')}${inside ? p.lines.filter(l => l.remain > 0).map(l => bar(l.barcode, `2) ยิงสินค้า ${l.name} · ค้างรับ ${fmt(l.remain)} ${l.uom}`)).join('') + (p.other ? bar(p.other.barcode, `ซ้อมปัญหา: ${p.other.name} ไม่อยู่ใน PO นี้ ระบบควรเตือน`) : '') : ''}</div>${inside ? '' : wait('ยิงเลข PO ด้วย PDA ก่อน บาร์โค้ดสินค้าจะขึ้นเมื่อ PDA เปิดใบนี้')}</div>`; }).join('') : empty('inbox', 'ไม่มี PO ค้างรับ'); },
     put: () => { const rows = []; (D().found.products || []).forEach(p => p.rows.filter(r => r.available_qty > 0).forEach(r => rows.push({ p, r, code: locCode(r.location_id) })));
-      const dest = src => (D().locs || []).find(l => l.loc_code !== src && !/^(RCV|DMG)/i.test(l.loc_code) && l.is_active !== 0);
-      const card = (x, t) => { const d = dest(x.code); return `<div class="card"><b>${t}: ${esc(x.p.product.product_name)}</b><div class="mute small">${esc(x.p.product.sku)} · อยู่ที่ ${esc(x.code)} ${fmt(x.r.available_qty)} ${esc(unitTxt(x.p.product))}</div><div class="pgrid">${bar(x.code, '1) ต้นทาง: ยิงป้ายช่อง')}${bar(x.p.product.barcode, '2) ยิงสินค้า')}${d ? bar(d.loc_code, '3) ปลายทาง: ยิงป้ายช่องที่จะวาง') : ''}</div></div>`; };
+      const dest = src => (D().locs || []).find(l => l.loc_code !== src && !/^(RCV|DMG)/i.test(l.loc_code) && l.is_active !== 0), inside = at(/^#\/move/);
+      const card = (x, t) => { const d = dest(x.code); return `<div class="card"><b>${t}: ${esc(x.p.product.product_name)}</b><div class="mute small">${esc(x.p.product.sku)} · อยู่ที่ ${esc(x.code)} ${fmt(x.r.available_qty)} ${esc(unitTxt(x.p.product))}</div><div class="pgrid">${bar(x.code, '1) ต้นทาง: ยิงป้ายช่อง')}${inside ? bar(x.p.product.barcode, '2) ยิงสินค้า') + (d ? bar(d.loc_code, '3) ปลายทาง: ยิงป้ายช่องที่จะวาง') : '') : ''}</div>${inside ? '' : wait('เปิดหน้า "ย้าย / จัดเก็บ" บน PDA แล้วบาร์โค้ดสินค้าและช่องปลายทางจะขึ้น')}</div>`; };
       const rcv = rows.filter(x => /^RCV/i.test(x.code)).slice(0, 3), mv = rows.filter(x => !/^(RCV|DMG)/i.test(x.code)).slice(0, 2);
-      return (rcv.length ? rcv.map(x => card(x, 'จัดเก็บ')).join('') : `<div class="notice">${ic('alert')}<span>ยังไม่มีของรอจัดเก็บ รับของจากแท็บ "รับเข้า" ก่อน แล้วของจะมาขึ้นที่นี่เอง</span></div>`) + mv.map(x => card(x, 'ย้ายช่อง')).join(''); },
+      return (rcv.length ? rcv.map(x => card(x, 'จัดเก็บ')).join('') : wait('ยังไม่มีของรอจัดเก็บ รับของจากแท็บ "รับเข้า" ก่อน ของจะมาขึ้นที่นี่เอง')) + mv.map(x => card(x, 'ย้ายช่อง')).join(''); },
     pick: () => { const os = D().orders.filter(d => ['OPEN', 'ALLOCATED', 'PICKING'].includes(d.order.issue_status));
-      return os.length ? os.map(d => { const locs = [...new Set(d.allocs.map(a => (a.stock && a.stock.location && a.stock.location.loc_code) || '').filter(Boolean))], lpns = [...new Set(d.allocs.map(a => a.stock && a.stock.pallet && a.stock.pallet.lpn).filter(Boolean))];
-        return `<div class="card"><div class="row"><b class="mono grow">${esc(d.order.issue_no)}</b>${stPill(d.order.issue_status)}</div><div class="mute small">${esc(d.order.customer_name || 'เบิกภายใน')}</div>
-          ${locs.length ? '' : `<div class="notice">${ic('alert')}<span>บน PDA เปิดใบนี้แล้วกด "หยิบ" ระบบจะจองของ แล้วป้ายช่องจะขึ้นที่นี่เอง</span></div>`}
-          <div class="pgrid">${locs.map(c => bar(c, '1) ยิงป้ายช่องที่ระบบพาไป')).join('')}${lpns.map(c => bar(c, 'พาเลท (ถ้าระบบให้ยิง)')).join('')}${d.lines.filter(l => l.open_base > 0).map(l => bar(l.product.barcode, `2) ยิงสินค้า ${l.product.product_name} · หยิบ ${fmt(l.open_base)} ${unitTxt(l.product)}`)).join('')}</div></div>`; }).join('') : none('hand', 'ไม่มีใบรอหยิบ'); },
+      return os.length ? os.map(d => { const id = d.order.issue_order_id, inside = at(new RegExp('^#/issue/(w[\\d-]*-)?' + id + '(-[\\d-]*)?/pick')), locs = [...new Set(d.allocs.map(a => (a.stock && a.stock.location && a.stock.location.loc_code) || '').filter(Boolean))], lpns = [...new Set(d.allocs.map(a => a.stock && a.stock.pallet && a.stock.pallet.lpn).filter(Boolean))];
+        return `<div class="card"><div class="row"><b class="mono grow">${esc(d.order.issue_no)}</b>${stPill(d.order.issue_status)}${inside ? '<span class="pill ok">PDA กำลังหยิบ</span>' : ''}</div><div class="mute small">${esc(d.order.customer_name || 'เบิกภายใน')}</div>
+          ${inside && locs.length ? `<div class="pgrid">${locs.map(c => bar(c, '1) ยิงป้ายช่องที่ระบบพาไป')).join('')}${lpns.map(c => bar(c, 'พาเลท (ถ้าระบบให้ยิง)')).join('')}${d.lines.filter(l => l.open_base > 0).map(l => bar(l.product.barcode, `2) ยิงสินค้า ${l.product.product_name} · หยิบ ${fmt(l.open_base)} ${unitTxt(l.product)}`)).join('')}</div>` : wait('บน PDA เปิดใบนี้แล้วกด "หยิบ" ป้ายช่องและสินค้าจะขึ้นที่นี่')}</div>`; }).join('') : empty('hand', 'ไม่มีใบรอหยิบ'); },
     pack: () => { const os = D().orders.filter(d => d.order.issue_status === 'PICKED');
-      return os.length ? os.map(d => `<div class="card"><div class="row"><b class="mono grow">${esc(d.order.issue_no)}</b>${stPill(d.order.issue_status)}</div><div class="mute small">บน PDA เปิดใบนี้ กด "แพ็ค" แล้วยิงสินค้าลงกล่อง ครบแล้วปิดกล่อง</div><div class="pgrid">${d.lines.filter(l => l.picked_base > 0).map(l => bar(l.product.barcode, `ยิงสินค้าลงกล่อง ${l.product.product_name} · ${fmt(l.picked_base)} ${unitTxt(l.product)}`)).join('')}</div></div>`).join('') : none('box', 'ไม่มีใบรอแพ็ค หยิบให้ครบจากแท็บ "หยิบ" ก่อน'); },
+      return os.length ? os.map(d => { const inside = at(new RegExp('^#/issue/' + d.order.issue_order_id + '/(pack|verify)'));
+        return `<div class="card"><div class="row"><b class="mono grow">${esc(d.order.issue_no)}</b>${stPill(d.order.issue_status)}${inside ? '<span class="pill ok">PDA อยู่หน้านี้</span>' : ''}</div>${inside ? `<div class="pgrid">${d.lines.filter(l => l.picked_base > 0).map(l => bar(l.product.barcode, `ยิงสินค้าลงกล่อง ${l.product.product_name} · ${fmt(l.picked_base)} ${unitTxt(l.product)}`)).join('')}</div>` : wait('บน PDA เปิดใบนี้แล้วกด "แพ็ค" บาร์โค้ดสินค้าจะขึ้นที่นี่')}</div>`; }).join('') : empty('box', 'ไม่มีใบรอแพ็ค หยิบให้ครบจากแท็บ "หยิบ" ก่อน'); },
     ship: () => { const os = D().orders.filter(d => d.order.issue_status === 'PACKED');
-      return os.length ? os.map(d => `<div class="card"><div class="row"><b class="mono grow">${esc(d.order.issue_no)}</b>${stPill(d.order.issue_status)}</div><div class="notice">${ic('truck')}<span>ขั้นนี้ไม่ต้องยิงบาร์โค้ด บน PDA เปิดใบนี้ กด "ส่งออก" กรอกผู้ขนส่ง/ทะเบียนรถ แล้วยืนยัน</span></div></div>`).join('') : none('truck', 'ไม่มีใบรอส่งออก แพ็คให้ครบจากแท็บ "แพ็ค" ก่อน'); },
-    count: () => D().cts.length ? D().cts.map(v => `<div class="card"><div class="row"><b class="mono grow">นับช่อง ${esc(v.location.loc_code)}</b><span class="pill">${fmt(v.done)}/${fmt(v.lines.length)}</span></div><div class="mute small">บน PDA ไปที่ งาน → นับ เลือกงานนี้ ยิงป้ายช่อง แล้วยิงสินค้าและกรอกจำนวนที่นับได้</div>
-        <div class="pgrid">${bar(v.location.loc_code, '1) ยิงป้ายช่อง')}${v.lines.map(l => bar(bcOf(l.sku), `2) ยิงสินค้า ${l.product_name}${l.counted_qty != null ? ' · นับแล้ว' : ''}`)).join('')}</div></div>`).join('') : none('clipboard', 'ไม่มีงานนับ')
+      return os.length ? os.map(d => `<div class="card"><div class="row"><b class="mono grow">${esc(d.order.issue_no)}</b>${stPill(d.order.issue_status)}</div>${wait('ขั้นนี้ไม่ต้องยิงบาร์โค้ด บน PDA เปิดใบนี้ กด "ส่งออก" กรอกผู้ขนส่ง/ทะเบียนรถ แล้วยืนยัน')}</div>`).join('') : empty('truck', 'ไม่มีใบรอส่งออก แพ็คให้ครบจากแท็บ "แพ็ค" ก่อน'); },
+    count: () => D().cts.length ? D().cts.map(v => { const inside = at(new RegExp('^#/count/' + v.task.task_id + '(/|$)'));
+      return `<div class="card"><div class="row"><b class="mono grow">นับช่อง ${esc(v.location.loc_code)}</b><span class="pill">${fmt(v.done)}/${fmt(v.lines.length)}</span>${inside ? '<span class="pill ok">PDA กำลังนับ</span>' : ''}</div>
+        <div class="pgrid">${bar(v.location.loc_code, '1) ยิงป้ายช่องเพื่อเปิดใบนับ')}${inside ? v.lines.map(l => bar(bcOf(l.sku), `2) ยิงสินค้า ${l.product_name}${l.counted_qty != null ? ' · นับแล้ว' : ''}`)).join('') : ''}</div>${inside ? '' : wait('ยิงป้ายช่องด้วย PDA ก่อน บาร์โค้ดสินค้าจะขึ้นเมื่อ PDA เปิดใบนับนี้')}</div>`; }).join('') : empty('clipboard', 'ไม่มีงานนับ')
   };
   const count = k => { const os = D().orders || [];
     return k === 'receive' ? D().drill.rows.filter(p => p.lines.some(l => l.remain > 0)).length : k === 'pick' ? os.filter(d => ['OPEN', 'ALLOCATED', 'PICKING'].includes(d.order.issue_status)).length : k === 'pack' ? os.filter(d => d.order.issue_status === 'PICKED').length : k === 'ship' ? os.filter(d => d.order.issue_status === 'PACKED').length : k === 'count' ? D().cts.length : ''; };
-  const head = () => { const st = D().st, boss = App.user && App.user.role === 'ADMIN';
-    return st.active ? `<div class="notice warn">${ic('flask')}<span><b>กำลังซ้อม</b> เริ่ม ${esc(String(st.at).slice(11, 16))} โดย ${esc(st.by)} · ทุกอย่างที่ทำตอนนี้จะย้อนกลับเมื่อจบซ้อม</span></div>${boss ? btn('end', 'reset', 'จบซ้อม คืนข้อมูลเดิม', { main: false, red: true }) : ''}`
-      : `<div class="card"><b>ยังไม่ได้เริ่มซ้อม</b><div class="mute small">กดเริ่มซ้อม ระบบจะเก็บข้อมูลตอนนี้ไว้ แล้วสร้างงานซ้อมครบทุกแบบ (PO รับเข้า, ใบเบิกรอหยิบ, ใบเบิกหยิบแล้วรอแพ็ค, งานนับ) จากสินค้าและช่องจริง ซ้อมเสร็จกด "จบซ้อม" ข้อมูลกลับเป็นเหมือนก่อนซ้อม</div></div>${boss ? btn('start', 'flask', 'เริ่มซ้อม') : '<p class="mute small">ให้ผู้ดูแลระบบกดเริ่มซ้อม</p>'}`; };
-  S.html = () => D().off ? `<div class="pane">${top_('ซ้อมยิงบาร์โค้ด')}${empty('flask', 'ใช้ได้เมื่อต่อเซิร์ฟเวอร์กลาง')}</div>` : `<div class="pane practice-pane">${top_('ซ้อมยิงบาร์โค้ด', 'เปิดหน้านี้บน PC แล้วเอา PDA ยิงจอ · อัปเดตเองตามที่ PDA ทำ')}${head()}
-    <div class="seg ptabs">${TABS.map(([k, i, l]) => { const n = count(k); return `<button data-act="tab" data-t="${k}" aria-pressed="${S.tab === k}">${ic(i)}<span>${l}${n ? ` (${n})` : ''}</span></button>`; }).join('')}</div>
+  S.html = () => {
+    if (D().off) return `<div class="pane">${top_('ซ้อมยิงบาร์โค้ด')}${empty('flask', 'ใช้ได้เมื่อต่อเซิร์ฟเวอร์กลาง')}</div>`;
+    const st = D().st, boss = App.user && App.user.role === 'ADMIN', lo = D().leftover || [];
+    if (!st.active) return `<div class="pane practice-pane">${top_('ซ้อมยิงบาร์โค้ด', 'เปิดหน้านี้บน PC แล้วเอา PDA ยิงจอ')}<div class="card"><b>ยังไม่ได้เริ่มซ้อม</b><div class="mute small">กดเริ่มซ้อม ระบบจะเก็บข้อมูลตอนนี้ไว้ แล้วสร้างงานซ้อมครบทุกแบบ (PO รับเข้า, ใบเบิกรอหยิบ, ใบเบิกหยิบแล้วรอแพ็ค, งานนับ) จากสินค้าและช่องจริง ซ้อมเสร็จกด "จบซ้อม" ข้อมูลกลับเป็นเหมือนก่อนซ้อม บาร์โค้ดจะแสดงตามขั้นที่ PDA ทำอยู่</div></div>${boss ? btn('start', 'flask', 'เริ่มซ้อม') : '<p class="mute small">ให้ผู้ดูแลระบบกดเริ่มซ้อม</p>'}${boss && lo.length ? `<div class="notice">${ic('alert')}<span>มีใบเบิกซ้อม DRILL-SO ค้างอยู่ ${fmt(lo.length)} ใบ ที่สร้างไว้ก่อนหน้า</span></div>${btn('clean', 'trash', `ยกเลิกใบ DRILL-SO ที่ค้าง (${fmt(lo.length)} ใบ)`, { main: false, red: true })}` : ''}</div>`;
+    return `<div class="pane practice-pane">${top_('ซ้อมยิงบาร์โค้ด', 'เปิดหน้านี้บน PC แล้วเอา PDA ยิงจอ · อัปเดตเองตามที่ PDA ทำ')}<div class="notice warn">${ic('flask')}<span><b>กำลังซ้อม</b> เริ่ม ${esc(String(st.at).slice(11, 16))} โดย ${esc(st.by)} · ทุกอย่างที่ทำตอนนี้จะย้อนกลับเมื่อจบซ้อม</span></div>${boss ? btn('end', 'reset', 'จบซ้อม คืนข้อมูลเดิม', { main: false, red: true }) : ''}
+    <div class="fbar"><div class="seg ptabs">${TABS.map(([k, i, l]) => { const n = count(k); return `<button data-act="tab" data-t="${k}" aria-pressed="${S.tab === k}">${ic(i)}<span>${l}${n ? ` (${n})` : ''}</span></button>`; }).join('')}</div></div>
     <div class="cards">${view[S.tab]()}</div></div>`;
+  };
   S.act = {
     tab(d) { S.tab = d.t; App.render(false); },
     async start() {
@@ -7948,6 +7993,12 @@ async function practiceScreen() {
     async end() {
       if (!await Sheet.confirm('จบซ้อม คืนข้อมูลเดิม?', '<div class="card">ข้อมูลทั้งหมดกลับเป็นเหมือนตอนกดเริ่มซ้อม ทุกอย่างที่บันทึกระหว่างซ้อมจะหาย</div>', 'คืนข้อมูลเดิม', 'reset', true)) return;
       await Repo.practice('end', App.ctx, newKey('PRACX')); document.body.classList.remove('practice'); Feedback.ok('จบซ้อมแล้ว ข้อมูลกลับเป็นแบบเดิม'); S.d = await load(); App.render(false);
+    },
+    async clean() {
+      const lo = D().leftover || []; if (!lo.length) return;
+      if (!await Sheet.confirm(`ยกเลิกใบ DRILL-SO ${fmt(lo.length)} ใบ?`, `<div class="card">${lo.map(o => `<div class="mono">${esc(o.issue_no)}</div>`).join('')}</div><p class="mute small">ใบที่จองของไว้ จะปลดจองให้</p>`, 'ยกเลิกใบ', 'trash', true)) return;
+      let n = 0; for (const o of lo) { await Repo.cancelDoc('issue_order', o.issue_order_id, App.ctx, newKey('DRILLSOX')); n++; }
+      Feedback.ok(`ยกเลิกแล้ว ${n} ใบ`); S.d = await load(); App.render(false);
     }
   };
   S.after = () => {
@@ -8050,6 +8101,7 @@ const Bars = {
   scroll(e) {
     const el = e.target; if (!el || !el.closest || !el.closest('#main')) return;
     const y = el.scrollTop, prev = this.last.has(el) ? this.last.get(el) : y; this.last.set(el, y);
+    if (y <= 8 || prev - y > 6) document.body.classList.remove('fbar-off'); else if (y - prev > 6 && y > 80) document.body.classList.add('fbar-off');   // ตัวกรอง: เลื่อนลงซ่อน เลื่อนขึ้นแสดง
     if (Date.now() < this.until || document.body.classList.contains('gate')) return;
     if (matchMedia('(min-width:768px)').matches) return this.show(); /* จอกว้างมีเมนูซ้ายค้างไว้เสมอ ไม่ซ่อนแถบ */
     if (y <= 8) return this.show();
