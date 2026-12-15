@@ -777,7 +777,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.283';
+const APP_VER = '2026.12.10.284';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4042,6 +4042,7 @@ EN_PAT.push(
 );
 /* v.265: ข้อความระบบที่ยังไม่ได้แปล (ติดตาม งาน สต็อก พาเลท ป้าย ประวัติใช้งาน ตั้งค่า ทดสอบยิง) */
 Object.assign(EN, {"ยิงป้ายแร็คถ้าเก็บเลย": "Scan a rack label to put away now", "เก็บเข้าแร็ค": "Put away to rack", "รับต่อ": "Keep receiving", "ของอยู่จุดพักรับ": "Goods are in receiving staging", "กลับไปรับรายการอื่น": "Back to receive more lines", "รับเข้าแล้ว": "Received"});
+Object.assign(EN, {"พาเลท?": "Pallet?", "ไม่มีพาเลท · รับเลย": "No pallet · receive now", "มีพาเลท · ยิง LPN": "Has pallet · scan LPN", "ของหลวม ย้ายขึ้นแร็คทีหลังได้": "Loose stock; put away to rack later", "ผูกของกับพาเลทก่อนรับ": "Link goods to the pallet before receiving"});
 Object.assign(EN, {"อื่น ๆ": "Other", "ยังไม่มีผู้รับ": "Unassigned", "เบิก / ส่งออก": "Issue / Ship", "ซื้อ (PO)": "Purchase (PO)", "ขาย (SALES)": "Sales (SALES)", "รอเก็บเข้าแร็ค": "Waiting to be put away", "อยู่คลัง": "In warehouse", "พาเลท (LPN)": "Pallets (LPN)", "ทรัพย์สิน": "Assets", "ไม่อยู่บนพาเลท": "Not on a pallet", "จุดพักรับ": "Receiving bay", "แตะรายการเพื่อย้ายหรือปรับยอด": "Tap an item to move or adjust it", "รูปสินค้า (ยังไม่มี แตะเพื่อถ่าย)": "Product photo (none yet, tap to take)", "ประวัติ": "History", "เลือกแร็ค": "Select rack", "ทุกแร็ค": "All racks", "รายละเอียด": "Details", "ส่งออกไฟล์ Excel": "Export to Excel", "＋ แร็ค / โซน": "+ Rack / Zone", "เข้า/ออก": "Sign-in/out", "ตั้งค่า": "Settings", "ถูกปฏิเสธ": "Denied", "ไม่มีนัดรถวันนี้": "No truck appointments today", "ไม่พบคำขอปรับยอด": "No adjustment requests found", "พรุ่งนี้": "Tomorrow", "ทดสอบยิงบาร์โค้ด": "Barcode scan test", "ยิงใส่ช่องด้านล่าง แล้วดูผลที่เครื่องอ่านได้": "Scan into the box below to see what the scanner reads", "ครั้งที่ยิง": "Scans", "ยังไม่มีการยิง": "No scans yet", "ล้างผล": "Clear results", "ยิงบาร์โค้ดที่นี่": "Scan a barcode here", "ช่วงเวลา": "Period", "เหตุการณ์": "Event", "กรองรายการ": "Filter list", "พิมพ์เพื่อค้นหา": "Type to search", "ซ้อนบน": "stacked on",
  "ส่วนต่างเกินกี่หน่วยให้ผู้จัดการอนุมัติ (ว่าง = 100)": "Difference over how many units needs manager approval (blank = 100)", "ปรับยอดหรือนับสต็อกแล้วต่างไม่เกินจำนวนนี้ (เท่ากับก็ได้) พนักงานทำเองได้ มากกว่านั้นต้องให้ผู้จัดการอนุมัติ": "If an adjustment or count differs by no more than this (equal is fine), staff can do it themselves; above it, a manager must approve", "ตัวอย่างให้ลูกค้า": "Sample for customer",
  "ไม่มีสิทธิ์: แก้ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า)": "No permission: edit master data (warehouse, location, product, partner)", "ไม่มีสิทธิ์: บาร์โค้ดในไฟล์ข้อมูลสินค้า": "No permission: barcodes in product data file", "ไม่มีสิทธิ์: ป้ายและ LPN ในไฟล์ข้อมูล": "No permission: labels and LPN in data file", "ไม่มีสิทธิ์: สร้าง/แก้ PO และใบงาน": "No permission: create/edit PO and work orders", "ไม่มีสิทธิ์: สร้างใบนับ/อนุมัติผลนับ": "No permission: create counts / approve count results", "ไม่มีสิทธิ์: ตรวจนับและแจ้งยอดไม่ตรง": "No permission: count and report mismatches", "ไม่มีสิทธิ์: ปรับยอด": "No permission: adjust stock", "ไม่มีสิทธิ์: จัดเก็บและโอนย้ายสต็อก": "No permission: put away and transfer stock", "ไม่มีสิทธิ์: รับคืน": "No permission: receive returns", "ไม่มีสิทธิ์: เบิก–จ่าย": "No permission: issue/pick", "ไม่มีสิทธิ์: ยกเลิกจอง": "No permission: cancel reservations", "ไม่มีสิทธิ์: ปิดยอด PO": "No permission: close PO", "ไม่มีสิทธิ์: ยกเลิกใบรับที่ยืนยันแล้ว": "No permission: cancel confirmed receipts", "ไม่มีสิทธิ์: รับสินค้าเข้า": "No permission: receive goods"});
@@ -4864,7 +4865,7 @@ async function receiveScreen([id]) {
     loc() {
       const R = S.R, q = R.product.is_serial_tracked ? R.serials.length : R.qty, u = R.product.is_serial_tracked ? R.product.base_uom : R.uom;
       return `${head('loc')}${storeNote(R.product)}${R.disposition === 'DAMAGE' ? `<div class="notice bad">${ic('broken')}<span>ของเสียไปช่อง DAMAGE และเบิกต่อไม่ได้</span></div>` : `<div class="row"><div class="ask grow">เก็บที่ไหน?</div>${R.loc && R.suggested ? `<span class="pill">${R.loc.is_hold ? 'ช่อง QC' : isRcv(R.loc) ? 'จุดพักรับ' : 'ที่เก็บล่าสุด'}</span>` : ''}</div>${Scanner.box('ยิงป้ายช่อง หรือ LPN')}${R.loc ? plate(R.loc.loc_code) : S.d.has_location ? '' : need_('คลังนี้ยังไม่มีช่องเก็บ', 'location')}${R.loc && R.suggested && isRcv(R.loc) ? '<p class="mute small">ยิงป้ายแร็คถ้าเก็บเลย</p>' : ''}`}
-        ${R.disposition === 'DAMAGE' ? '' : R.lpn ? `<div class="plate dim">${ic('pallet')}<b class="grow">${esc(R.lpn)}</b><button class="ico" data-act="lpnDel" aria-label="เอา LPN ออก">${ic('x')}</button></div>` : `<button class="btn thin" data-act="lpnAdd">${ic('pallet')}ใส่ LPN</button>`}
+        ${R.disposition === 'DAMAGE' ? '' : R.lpn ? `<div class="plate dim">${ic('pallet')}<b class="grow">${esc(R.lpn)}</b><button class="ico" data-act="lpnDel" aria-label="เอา LPN ออก">${ic('x')}</button></div>` : `<button class="btn thin" data-act="lpnAdd">${ic('pallet')}มีพาเลท · ยิง LPN</button>`}
         <div class="card">${kv([['จำนวน', `<span class="mid">${fmt(q)}</span> ${esc(u)}`], R.disposition === 'DAMAGE' && ['สภาพ', 'เสียหาย'], R.lot_no && ['Lot', `<span class="mono">${esc(R.lot_no)}</span>`], R.expiry && ['หมดอายุ', esc(R.expiry)]])}</div>${act(btn('add', 'plus', 'เพิ่ม', { dis: R.disposition !== 'DAMAGE' && !R.loc }))}`;
     },
     summary() {
@@ -4953,7 +4954,16 @@ async function receiveScreen([id]) {
     lpnDel: () => { S.R.lpn = ''; App.render(); },
     lpnAdd: () => Sheet.open({ title: 'ใส่ LPN', body: Scanner.box('ยิง LPN', { icon: 'pallet' }), scan: async c => { const r = await Repo.resolve(c, App.ctx, 'pallet'); setLpn(c, r); Sheet.close(); } }),
     async add() {
-      const R = S.R, epc = S.epc, o = await Repo.addReceiptLine({ po_id: poId, po_line_no: R.line.line_no || null, product_id: R.product.product_id, uom_code: R.uom, qty: R.qty, serials: R.serials, lot_no: R.lot_no, expiry_date: R.expiry || null, location_id: R.disposition === 'DAMAGE' ? null : R.loc.location_id, lpn: R.disposition === 'DAMAGE' ? '' : R.lpn, disposition: R.disposition || 'GOOD' }, App.ctx, S.key);
+      const R = S.R, epc = S.epc;
+      if (R.disposition !== 'DAMAGE' && !R.lpn) {
+        const v = await Sheet.choose('พาเลท?', [
+          { value: 'none', icon: 'inbox', label: 'ไม่มีพาเลท · รับเลย', sub: 'ของหลวม ย้ายขึ้นแร็คทีหลังได้' },
+          { value: 'lpn', icon: 'pallet', label: 'มีพาเลท · ยิง LPN', sub: 'ผูกของกับพาเลทก่อนรับ' }
+        ]);
+        if (v === 'lpn') return Sheet.open({ title: 'ใส่ LPN', body: Scanner.box('ยิง LPN', { icon: 'pallet' }), scan: async c => { const r = await Repo.resolve(c, App.ctx, 'pallet'); setLpn(c, r); Sheet.close(); } });
+        if (v !== 'none') return;
+      }
+      const o = await Repo.addReceiptLine({ po_id: poId, po_line_no: R.line.line_no || null, product_id: R.product.product_id, uom_code: R.uom, qty: R.qty, serials: R.serials, lot_no: R.lot_no, expiry_date: R.expiry || null, location_id: R.disposition === 'DAMAGE' ? null : R.loc.location_id, lpn: R.disposition === 'DAMAGE' ? '' : R.lpn, disposition: R.disposition || 'GOOD' }, App.ctx, S.key);
       if (epc && R.lpn && R.disposition !== 'DAMAGE') { const pal = await Repo.resolve(R.lpn, App.ctx, 'pallet'); if (pal && pal.type === 'pallet') await Repo.bindTag({ pallet_id: pal.pallet.pallet_id, epc }, App.ctx, newKey('TAG')); }
       S.epc = ''; Feedback.ok(`เพิ่มแล้ว ${fmt(o.qty)} ${o.uom_code}`); await App.rewind('scan'); await S.reload(); App.render();
     },
