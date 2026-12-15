@@ -687,7 +687,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.219';
+const APP_VER = '2026.12.10.220';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -7997,7 +7997,7 @@ async function practiceScreen() {
     async clean() {
       const lo = D().leftover || []; if (!lo.length) return;
       if (!await Sheet.confirm(`ยกเลิกใบ DRILL-SO ${fmt(lo.length)} ใบ?`, `<div class="card">${lo.map(o => `<div class="mono">${esc(o.issue_no)}</div>`).join('')}</div><p class="mute small">ใบที่จองของไว้ จะปลดจองให้</p>`, 'ยกเลิกใบ', 'trash', true)) return;
-      let n = 0; for (const o of lo) { await Repo.cancelDoc('issue_order', o.issue_order_id, App.ctx, newKey('DRILLSOX')); n++; }
+      let n = 0; for (const o of lo) { await Repo.cancelIssue({ issue_order_id: o.issue_order_id, note: 'ยกเลิกใบซ้อม' }, App.ctx, newKey('DRILLSOX')); n++; }
       Feedback.ok(`ยกเลิกแล้ว ${n} ใบ`); S.d = await load(); App.render(false);
     }
   };
@@ -8051,7 +8051,7 @@ async function drillOutScreen() {
       const o = await Repo.saveMaster('issue_order', { order_type: 'SALES', issue_no: `DRILL-SO-${ymd}-${n}`, customer_id: cust ? cust.customer_id : null, required_at: `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())} 10:00`, lines: ps.map(p => ({ product_id: p.product.product_id, uom_code: p.product.base_uom, required_qty: Math.max(1, Math.min(2, Math.floor(p.available))) })) }, App.ctx, newKey('DRILLSO'));
       Feedback.ok(`สร้าง DRILL-SO-${ymd}-${n} แล้ว`); await S.reload(); App.render(false);
     },
-    async cancel(d) { if (!await Sheet.confirm('ยกเลิกใบเบิกซ้อมนี้?', '<div class="card">ใบซ้อมที่ยังไม่ได้หยิบ ยกเลิกแล้วไม่กระทบสต็อก</div>', 'ยกเลิกใบ', 'trash', true)) return; await Repo.cancelDoc('issue_order', +d.id, App.ctx, newKey('DRILLSOX')); Feedback.ok('ยกเลิกแล้ว'); await S.reload(); App.render(false); }
+    async cancel(d) { if (!await Sheet.confirm('ยกเลิกใบเบิกซ้อมนี้?', '<div class="card">ใบซ้อมที่ยังไม่ได้หยิบ ยกเลิกแล้วไม่กระทบสต็อก</div>', 'ยกเลิกใบ', 'trash', true)) return; await Repo.cancelIssue({ issue_order_id: +d.id, note: 'ยกเลิกใบซ้อม' }, App.ctx, newKey('DRILLSOX')); Feedback.ok('ยกเลิกแล้ว'); await S.reload(); App.render(false); }
   };
   return S;
 }
