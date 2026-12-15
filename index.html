@@ -51,13 +51,6 @@ main{display:flex;flex-direction:column;outline:0}main>*{flex:1 0 auto;width:100
 .split.has-detail>.list{display:none}.split:not(.has-detail)>.detail{display:none}
 
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:block;width:100%;text-align:left}
-.card.stock-card{display:flex;flex-direction:column;gap:6px;padding:12px 14px;min-height:0}
-.card.stock-card .sc-main{display:flex;gap:12px;align-items:flex-start}
-.card.stock-card .sc-prod{flex:1;min-width:0}
-.card.stock-card .sc-stat{flex:none;align-self:center}
-.card.stock-card .sc-qty{flex:none;text-align:right}
-.card.stock-card .sc-meta{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
-.card.stock-card .sc-locs{font-size:14px;color:var(--mute);line-height:1.35}
 button.card,a.card{min-height:72px;color:inherit;text-decoration:none}
 @media (hover:hover){button.card:hover,a.card:hover{border-color:var(--c)}a.card.late:hover{border-left-color:var(--bad)}}
 .card.on{border:2px solid var(--c);padding:13px;background:var(--c-bg)}
@@ -262,12 +255,6 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
   .split:not(.has-detail)>.list{display:block;border-right:0}
   .split:not(.has-detail) .list .pane{max-width:760px;margin:0 auto}
   main:has(> .split.has-detail){overflow:hidden}
-  /* การ์ดสต็อกจอกว้าง: แถวเดียวแน่น เห็นครบ ไม่เลื่อนแนวนอน */
-  .card.stock-card{padding:10px 14px;gap:4px}
-  .card.stock-card .sc-main{align-items:center;gap:10px}
-  .card.stock-card .sc-qty .big{font-size:22px;line-height:1.1}
-  .card.stock-card .sc-meta{font-size:14px}
-  .card.stock-card .sc-locs{white-space:normal;overflow-wrap:anywhere}
   #app:has(#gfab:not([hidden])) main:has(> .split)::after{display:none}
   #app:has(#gfab:not([hidden])) .split>.list>.pane,#app:has(#gfab:not([hidden])) .split>.detail>.pane{padding-bottom:84px}
   .split.has-detail>.list,.split.has-detail>.detail{display:flex;overflow:auto;min-width:0;overscroll-behavior:contain}
@@ -800,7 +787,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.293';
+const APP_VER = '2026.12.10.294';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5922,22 +5909,9 @@ async function stockScreen([k, id]) {
   const results = () => {
     const r = S.r, P = r.products.filter(x => (!S.cat || x.cat === S.cat) && (!S.st || x.stock_state === S.st)), mini = (href, icon, t, sub) => `<a class="card" href="${href}"><div class="row">${ic(icon)}<div class="grow"><b class="mono wrap">${esc(t)}</b><div class="mute small cut">${esc(sub)}</div></div>${ic('next')}</div></a>`;
     const sec = (t, h) => h ? (t ? `<div class="cathd">${t}</div>` : '') + h : '';
-    const hits = sec('ช่องเก็บ', r.locations.map(l => mini('#/stock/l/' + l.location_id, 'pin', l.loc_code, locWords(l))).join('')) + sec('พาเลท (LPN)', r.pallets.map(p => mini('#/stock/t/' + p.pallet_id, 'pallet', p.lpn, p.status)).join('')) + sec('S/N', r.serials.map(s => mini('#/stock/s/' + s.serial_id, 'tag', s.serial_no, s.product.product_name + ' · ' + SN_ST[s.status][0])).join(''));
-    if (!P.length && !r.locations.length && !r.pallets.length && !r.serials.length)
-      return S.q || S.st || S.cat ? empty('search', 'ไม่พบ ลองล้างตัวกรอง') : empty('box', 'ยังไม่มีสินค้า') + link_('product', 'เพิ่มสินค้า');
-    const stPill = x => x.stock_state === 'OUT' ? `<span class="pill bad">${ic('x')}หมด</span>` : x.stock_state === 'LOW' ? `<span class="pill warn">${ic('alert')}ใกล้หมด</span>` : `<span class="pill ok">พร้อมใช้</span>`;
-    const locLine = x => { const rows = x.rows || []; if (!rows.length) return ''; const show = rows.slice(0, 3).map(i => `<span class="mono">${esc(i.location.loc_code)}</span> ${fmt(i.on_hand_qty)}${i.lot && i.lot.lot_no !== 'NO-LOT' ? ` · ${esc(i.lot.lot_no)}` : ''}${i.pallet ? ` · ${esc(i.pallet.lpn)}` : ''}`).join(' · '); return show + (rows.length > 3 ? ` <span class="mute">+${rows.length - 3}</span>` : ''); };
-    const cards = P.map((x, n, all) => {
-      const conv = convHint(x.on_hand, x.uoms, x.product), loc = locLine(x);
-      const meta = [
-        x.stock_state === 'OUT' ? `<span class="mute small">พร้อมใช้ 0</span>` : x.stock_state === 'LOW' ? `<span class="mute small">พร้อมใช้ ${fmt(x.available)} · จุดสั่ง ${fmt(x.reorder)}</span>` : `<span class="mute small">พร้อมใช้ ${fmt(x.available)}</span>`,
-        x.allocated ? `<span class="pill warn">${ic('mark')}จอง ${fmt(x.allocated)}</span>` : '',
-        conv ? `<span class="mute small">= ${esc(conv)}</span>` : ''
-      ].filter(Boolean).join('');
-      return (n === 0 || all[n - 1].cat !== x.cat ? `<div class="cathd" style="background:none;font-size:13px;color:#64748b;padding:8px 2px 2px">${esc(x.cat)} · ${P.filter(y => y.cat === x.cat).length}</div>` : '')
-        + `<a class="card stock-card ${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="sc-main"><div class="sc-prod">${prod(x.product)}</div><div class="sc-stat">${stPill(x)}</div><div class="sc-qty"><div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(baseName(x.product))}</div></div></div>${meta ? `<div class="sc-meta">${meta}</div>` : ''}${loc ? `<div class="sc-locs">${loc}</div>` : ''}</a>`;
-    }).join('') + catRows(r.products, S.cats || []);
-    return hits + (P.length ? cards : '');
+    const html = sec('ช่องเก็บ', r.locations.map(l => mini('#/stock/l/' + l.location_id, 'pin', l.loc_code, locWords(l))).join('')) + sec('พาเลท (LPN)', r.pallets.map(p => mini('#/stock/t/' + p.pallet_id, 'pallet', p.lpn, p.status)).join('')) + sec('S/N', r.serials.map(s => mini('#/stock/s/' + s.serial_id, 'tag', s.serial_no, s.product.product_name + ' · ' + SN_ST[s.status][0])).join(''))
+      + sec('', P.map((x, n, all) => (n === 0 || all[n - 1].cat !== x.cat ? `<div class="cathd" style="background:none;font-size:13px;color:#64748b;padding:8px 2px 2px">${esc(x.cat)} · ${P.filter(y => y.cat === x.cat).length}</div>` : '') + `<a class="card ${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div style="text-align:right"><div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(baseName(x.product))}</div></div></div>${convHint(x.on_hand, x.uoms, x.product) ? `<div class="mute small">= ${esc(convHint(x.on_hand, x.uoms, x.product))}</div>` : ''}<div class="pills">${x.stock_state === 'OUT' ? `<span class="pill bad">${ic('x')}หมด · พร้อมใช้ 0</span>` : x.stock_state === 'LOW' ? `<span class="pill warn">${ic('alert')}ใกล้หมด · พร้อมใช้ ${fmt(x.available)} (จุดสั่ง ${fmt(x.reorder)})</span>` : `<span class="pill ok">พร้อมใช้ ${fmt(x.available)}</span>`}${x.allocated ? `<span class="pill warn">${ic('mark')}จอง ${fmt(x.allocated)}</span>` : ''}</div>${x.rows.slice(0, 3).map(i => `<div class="row small mute" style="margin-top:6px"><span class="mono">${esc(i.location.loc_code)}</span><span class="grow mono wrapok">${esc([i.lot.lot_no !== 'NO-LOT' && i.lot.lot_no, i.pallet && i.pallet.lpn].filter(Boolean).join(' · '))}</span><b class="num">${fmt(i.on_hand_qty)}</b></div>`).join('')}${x.rows.length > 3 ? `<div class="small mute" style="margin-top:6px">อีก ${x.rows.length - 3} ที่</div>` : ''}</a>`).join('') + catRows(r.products, S.cats || []));
+    return html || (S.q || S.st || S.cat ? empty('search', 'ไม่พบ ลองล้างตัวกรอง') : empty('box', 'ยังไม่มีสินค้า') + link_('product', 'เพิ่มสินค้า'));
   };
   const ST_NAME = { '': 'ทั้งหมด', LOW: 'ใกล้หมด', OUT: 'หมด' };
   /* ตัวกรองแบบปุ่มเปิดรายการเลือก: หมวดกี่ร้อยหมวดก็ไม่ล้นจอ ข้อความไม่บีบ */
