@@ -466,8 +466,8 @@ body.fbar-off .fbar{transform:translateY(-130%);pointer-events:none}
 .fbtn.on{border-color:var(--pri);background:var(--pri-bg)}
 .fclr{flex:none;width:52px;border:2px solid var(--line);border-radius:var(--r);background:#fff;display:grid;place-items:center}
 /* v.238: การ์ดผู้ใช้หน้าเข้าระบบ เห็นขอบชัดขึ้น */
-#app .card[data-act=u], main .card[data-act=u]{border:1.5px solid #C9CFDB;box-shadow:0 2px 6px rgba(17,24,32,.14),0 0 0 1px rgba(17,24,32,.04)}
-#app .card[data-act=u]:hover, #app .card[data-act=u]:focus-visible{border-color:var(--pri);box-shadow:0 4px 12px rgba(47,75,219,.22)}
+#app .card[data-act=u], main .card[data-act=u]{border:1px solid #E3E7EE;box-shadow:0 1px 3px rgba(17,24,32,.07)}
+#app .card[data-act=u]:hover, #app .card[data-act=u]:focus-visible{border-color:var(--pri);box-shadow:0 2px 8px rgba(47,75,219,.14)}
 /* v.239: หน้า PIN บนจอแคบ ให้เป็นการ์ดกลางจอเหมือนจอกว้าง */
 body.gate main{display:flex;align-items:center;justify-content:center;overflow:auto}
 body.gate main>.pin{flex:none;height:auto;max-height:none;width:calc(100% - 24px);max-width:440px;margin:auto;justify-content:center;gap:16px;padding:20px 20px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);overflow:visible}
@@ -705,7 +705,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.239';
+const APP_VER = '2026.12.10.240';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
