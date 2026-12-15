@@ -453,8 +453,9 @@ body.practice::before{content:'โหมดซ้อม · ข้อมูลจ
 .pbar{text-align:center;box-shadow:none;border:1px solid var(--line)}.pbar .mono{font-size:18px;margin-top:4px}
 .pbar-svg{width:100%;max-width:520px;height:110px;fill:#000;background:#fff;padding:10px 0;display:block;margin:6px auto 0}
 /* v.218: แถบตัวกรองติดหัวหน้าจอ (เลื่อนลงซ่อน เลื่อนขึ้นแสดง) */
-.fbar{position:sticky;top:0;z-index:4;background:var(--bg);padding:6px 0;margin:0;max-height:260px;overflow:hidden;transition:max-height .2s ease,padding .2s ease,opacity .2s ease,box-shadow .2s ease}
-body.fbar-off .fbar{max-height:0;padding-top:0;padding-bottom:0;opacity:0;pointer-events:none;visibility:hidden}
+.fbar{position:sticky;top:0;z-index:4;background:var(--bg);padding:6px 0;margin:0;transition:transform .2s ease,visibility .2s}
+/* ซ่อนด้วย transform + ติดลบ margin เท่าความสูง: ไม่เปลี่ยนความสูงรวม จึงไม่ทำให้หน้าสั่น */
+body.fbar-off .fbar{transform:translateY(calc(-100% - 8px));visibility:hidden;pointer-events:none;margin-bottom:calc(var(--fh,0px) * -1)}
 .fsearch{display:flex;align-items:center;gap:8px;background:#fff;border-radius:999px;padding:0 16px;min-height:48px;box-shadow:var(--sh1)}
 .fsearch svg.i{width:22px;height:22px;color:var(--pri)}
 .fsearch input{border:0!important;box-shadow:none!important;background:none!important;flex:1;min-width:0;height:44px;font-size:18px;padding:0}
@@ -709,7 +710,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.242';
+const APP_VER = '2026.12.10.243';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -8212,10 +8213,10 @@ const Bars = {
     const el = e.target; if (!el || !el.closest || !el.closest('#main')) return;
     const y = el.scrollTop, prev = this.last.has(el) ? this.last.get(el) : y; this.last.set(el, y);
     /* ตัวกรอง: เลื่อนลงซ่อน เลื่อนขึ้นแสดง (สะสมระยะจากจุดอ้างอิง ไม่พึ่งก้าวเดียว เพราะ smooth scroll ก้าวเล็ก) */
-    { const cl = document.body.classList, hid = cl.contains('fbar-off'); if (this.fa == null) this.fa = y;
-      if (y <= 8) { cl.remove('fbar-off'); this.fa = y; }
-      else if (hid) { if (y > this.fa) this.fa = y; else if (this.fa - y > 12) { cl.remove('fbar-off'); this.fa = y; } }
-      else { if (y < this.fa) this.fa = y; else if (y - this.fa > 12 && y > 80) { cl.add('fbar-off'); this.fa = y; } } }
+    { const cl = document.body.classList, hid = cl.contains('fbar-off'), fb = off => { if (off) document.querySelectorAll('.fbar').forEach(b => b.style.setProperty('--fh', b.offsetHeight + 'px')); cl.toggle('fbar-off', off); }; if (this.fa == null) this.fa = y;
+      if (y <= 8) { fb(false); this.fa = y; }
+      else if (hid) { if (y > this.fa) this.fa = y; else if (this.fa - y > 12) { fb(false); this.fa = y; } }
+      else { if (y < this.fa) this.fa = y; else if (y - this.fa > 12 && y > 80) { fb(true); this.fa = y; } } }
     if (Date.now() < this.until || document.body.classList.contains('gate')) return;
     if (matchMedia('(min-width:768px)').matches) return this.show(); /* จอกว้างมีเมนูซ้ายค้างไว้เสมอ ไม่ซ่อนแถบ */
     if (y <= 8) return this.show();
