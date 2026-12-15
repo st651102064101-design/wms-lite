@@ -468,7 +468,7 @@ const COL_DEFAULTS = {
   lot: { expiry_date: null },
   pallet: { pallet_type_id: null },   // pallet_type_id INT FK -> pallet_type NULL (ยังไม่ระบุชนิด)
   product: { names: null, pick_rule: 'FIFO', require_qc: 0, store_note: null, photo_key: null, weight_kg: null, volume_l: null, unit_cost: null, reorder_qty: null, owner_id: null, category_id: null },   // owner_id INT FK -> owner NULL; category_id INT FK -> category NULL
-  location: { is_hold: 0, max_weight_kg: null, max_volume_l: null, max_pallet: null, span: 1 },
+  location: { is_hold: 0, length_mm: null, width_mm: null, height_mm: null, max_weight_kg: null, max_volume_l: null, max_pallet: null, span: 1 },
   supplier: { over_receive_pct: null, names: null },
   purchase_order: { assigned_to: null, po_type: 'PO', customer_id: null, ref_issue_id: null },
   po_line: { unit_cost: null, lot_id: null },
@@ -506,7 +506,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.177';
+const APP_VER = '2026.12.10.178';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -618,6 +618,7 @@ const ENT = {
     { n: 'loc_code', l: 'รหัสช่อง', max: 30, req: 1, code: 1 }, { n: 'zone', l: 'โซน (RCV = จุดพักรับ)', max: 10, code: 1 },
     { n: 'storage_mode', l: 'แบบจัดเก็บ', req: 1, opts: [['RACK', 'RACK'], ['FLOOR', 'FLOOR'], ['BULK', 'BULK']], def: 'RACK' },
     { n: 'max_pallet', l: 'วางได้กี่พาเลท', int: 1, count: 1 }, { n: 'max_weight_kg', l: 'รับน้ำหนักได้ (กก.)', num: 1 }, { n: 'max_volume_l', l: 'ปริมาตร (ลิตร)', num: 1 },
+    { n: 'length_mm', l: 'ยาวช่อง (มม.) ว่าง = ไม่เช็กขนาด', int: 1 }, { n: 'width_mm', l: 'กว้างช่อง (มม.)', int: 1 }, { n: 'height_mm', l: 'สูงช่องถึงคานบน (มม.)', int: 1 },
     { n: 'is_hold', l: 'ช่องกักกัน / QC (ห้ามจอง)', bit: 1 }] },   // เพิ่มจาก rev.2: INT NULL, NULL = ไม่จำกัด (ใช้เตือนและแนะนำช่อง ไม่ได้ห้าม)
   product: { title: 'สินค้า', icon: 'box', pk: 'product_id', name: r => nm(r, 'product_name'), sub: r => r.sku + (r._cat ? ' · ' + r._cat : '') + (r._owner ? ' · ' + r._owner : ''), active: true, fields: [
     { n: 'sku', l: 'SKU', max: 40, req: 1, code: 1 }, { n: 'product_name', l: 'ชื่อสินค้า', max: 200, req: 1 }, { n: 'name_en', l: 'ชื่อ (English)', max: 200, en: 1, of: 'product_name' },
@@ -2484,6 +2485,11 @@ function createRepo(store) {
       if (lots.length) out.push(`มีสินค้าเดียวกันคนละ Lot: ${lots.slice(0, 3).join(', ')}`);
       const pal = new Set(rows.filter(i => i.pallet_id).map(i => palletRoot(db, i.pallet_id))), ids = d.pallet_ids || [], add = d.on_pallet ? 0 : (ids.length && !pal.has(ids[0]) ? 1 : 0) + (d.new_pallet ? 1 : 0);   // ซ้อนบนพาเลทอื่น = ไม่ใช้ที่วางเพิ่ม
       if (l.max_pallet && add && pal.size + add > l.max_pallet) out.push(`เกินที่ตั้งไว้ ${l.max_pallet} พาเลท (มีแล้ว ${pal.size})`);
+      /* ขนาดพาเลท (ตามชนิด) เทียบกับขนาดช่อง; ช่องหรือชนิดที่ไม่ได้ตั้งขนาดจะข้าม */
+      if (l.length_mm && l.width_mm) for (const pid of ids) { const p = get(db, 'pallet', 'pallet_id', pid); const t = p && p.pallet_type_id ? get(db, 'pallet_type', 'pallet_type_id', p.pallet_type_id) : null; if (!t || !t.length_mm || !t.width_mm) continue;
+        const fits = (Number(t.length_mm) <= Number(l.length_mm) && Number(t.width_mm) <= Number(l.width_mm)) || (Number(t.width_mm) <= Number(l.length_mm) && Number(t.length_mm) <= Number(l.width_mm));
+        if (!fits) out.push(`LPN ${p.lpn} ขนาด ${t.length_mm}×${t.width_mm} มม. ใหญ่กว่าช่อง ${l.length_mm}×${l.width_mm} มม.`);
+        else if (l.height_mm && t.height_mm && Number(t.height_mm) > Number(l.height_mm)) out.push(`LPN ${p.lpn} สูง ${t.height_mm} มม. เกินความสูงช่อง ${l.height_mm} มม.`); }
       /* ชนิดพาเลท: ใบที่ชำรุดหรือรอซ่อมไม่ควรเก็บในแร็คปกติ */
       for (const pid of ids) { const p = get(db, 'pallet', 'pallet_id', pid); const t = p && p.pallet_type_id ? get(db, 'pallet_type', 'pallet_type_id', p.pallet_type_id) : null; if (t && t.condition !== 'GOOD') out.push(`LPN ${p.lpn} ชนิด ${t.code} สภาพ${PALLET_CONDITIONS[t.condition] || t.condition} ควรส่งซ่อมก่อนเก็บ`); }
       const incoming = d.from_location_id === l.location_id ? [] : (d.adds || []);
@@ -6431,6 +6437,16 @@ async function runSelfTest() {
     const r = await t.R.suggestSlots({ product_ids: [1036], from_location_id: 202, pallets: 0 }, ADM);
     is(Array.isArray(r) && r.length > 0, true, 'มีช่องแนะนำ');
     is(r.some(x => x.why === 'ช่องว่าง' && t.db().location.find(l => l.location_id === x.location.location_id).max_pallet), true, 'ช่องว่างรวมช่องที่กำหนดความจุ');
+  });
+  await T('PalletFit', 'พาเลทใหญ่กว่าช่องมีคำเตือน ช่องไม่ตั้งขนาดไม่เตือน', async t => {
+    const ty = await t.R.palletTypeSave({ code: 'PT-BIG', name: 'ใหญ่', length_mm: '1200', width_mm: '1000', height_mm: 150, condition: 'GOOD' }, ADM, 'PF1');
+    const l = await t.R.newLpns(1, ADM, 'PF2'), pid = t.db().pallet.find(p => p.lpn === l.lpns[0]).pallet_id; await t.R.palletSetType({ pallet_id: pid, pallet_type_id: ty.pallet_type_id }, ADM, 'PF3');
+    const d1 = t.db(); const loc = d1.location.find(x => x.location_id === 101); loc.length_mm = 800; loc.width_mm = 600; loc.height_mm = null; t.store.save(d1);
+    const w = await t.R.destWarnings({ location_id: 101, product_ids: [], lot_ids: [], pallet_ids: [pid], on_pallet: false, new_pallet: false, from_location_id: null, adds: [] }, ADM);
+    is(w.some(x => x.includes('ใหญ่กว่าช่อง')), true, 'เตือนพาเลทใหญ่กว่าช่อง');
+    const d2 = t.db(); const l2 = d2.location.find(x => x.location_id === 101); l2.length_mm = null; l2.width_mm = null; t.store.save(d2);
+    const w2 = await t.R.destWarnings({ location_id: 101, product_ids: [], lot_ids: [], pallet_ids: [pid], on_pallet: false, new_pallet: false, from_location_id: null, adds: [] }, ADM);
+    is(w2.some(x => x.includes('ใหญ่กว่าช่อง')), false, 'ช่องไม่ตั้งขนาดไม่เตือน');
   });
   await T('PalletCond', 'พาเลทที่ชำรุดหรือรอซ่อมมีคำเตือนก่อนวาง', async t => {
     const ty = await t.R.palletTypeSave({ code: 'PT-BAD', name: 'ชำรุด', condition: 'DAMAGED' }, ADM, 'PC1');
