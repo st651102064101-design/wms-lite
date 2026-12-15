@@ -503,7 +503,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.155';
+const APP_VER = '2026.12.10.156';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5923,7 +5923,7 @@ const lblNum = v => /^\d+$/.test(v) ? String(Number(v)) : v;
 /** ป้ายของหน้านี้: โซนตามคอลัมน์ zone ของช่องเอง (พื้นก็มีโซนของมัน เช่น โซน F); floor = ช่องที่ไม่ได้วางบนแร็ค */
 const lpLabel = l => { const p = lpParts(l); return p.zone === LP_FLOOR || l.storage_mode !== 'RACK' ? { zone: l.zone || LP_FLOOR, rack: '', level: '', slot: l.loc_code, floor: true } : { ...p, floor: false }; };
 function labelItems(all, sel, inc) {
-  const xs = all.filter(x => LP.every(([k]) => !sel[k] || x.p[k] === sel[k])), out = [], uq = (a, k) => [...new Set(a.map(x => x.p[k]).filter(v => v !== ''))];
+  const xs = all.filter(x => LP.every(([k]) => !sel[k] || x.p[k] === sel[k]) && (sel.kind === undefined || x.p.floor === (sel.kind === 'floor'))), out = [], uq = (a, k) => [...new Set(a.map(x => x.p[k]).filter(v => v !== ''))];
   const sub = x => x.p.floor ? (isRcv(x.l) ? 'จุดพักรับ' : x.l.storage_mode) : `แร็ค ${x.p.rack} · ชั้น ${lblNum(x.p.level)}${x.p.slot ? ' · ช่อง ' + lblNum(x.p.slot) : ''}`;
   if (inc.sign) uq(xs.filter(x => !x.p.floor), 'rack').forEach(rk => { if (!sel.level) out.push({ label_type: 'SIGN', code: '', title: `แร็ค ${rk}`, rack: rk }); uq(xs.filter(x => x.p.rack === rk), 'level').sort().forEach(lv => out.push({ label_type: 'SIGN', code: '', title: `${rk} · ชั้น ${lblNum(lv)}`, rack: rk, level: lv })); });
   if (inc.loc) xs.forEach(x => out.push({ ...locItem(x.l), title: 'Location', sub: sub(x) }));
@@ -5932,22 +5932,22 @@ function labelItems(all, sel, inc) {
 async function labelsScreen([g]) {
   const mode = g === 'lpn' ? 'lpn' : 'loc';
   const all = (await Repo.listLocations(App.ctx)).map(l => ({ l, p: lpLabel(l) })).sort((a, b) => a.l.loc_code.localeCompare(b.l.loc_code, 'en', { numeric: true }));
-  const uq = (a, k) => [...new Set(a.map(x => x.p[k]).filter(v => v !== ''))], isFz = z => { const xs = all.filter(x => x.p.zone === z); return xs.length > 0 && xs.every(x => x.p.floor); }, zones = uq(all, 'zone').sort((a, b) => isFz(a) - isFz(b) || a.localeCompare(b, 'en', { numeric: true }));
-  const S = { parent: '#/master/location', n: 10, sel: { zone: zones[0] || '' }, inc: { loc: g !== 'sign', sign: g === 'sign' } };
+  const uq = (a, k) => [...new Set(a.map(x => x.p[k]).filter(v => v !== ''))], isFz = z => { const xs = all.filter(x => x.p.zone === z); return xs.length > 0 && xs.every(x => x.p.floor); }, zones = uq(all, 'zone').sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+  const S = { parent: '#/master/location', n: 10, sel: {}, inc: { loc: g !== 'sign', sign: g === 'sign' } };
   const tabs = `<div class="seg"><button data-act="m" data-m="loc" aria-pressed="${mode === 'loc'}">เลือกป้าย</button><button data-act="m" data-m="lpn" aria-pressed="${mode === 'lpn'}">LPN ใหม่</button></div>`;
-  const zname = z => z === LP_FLOOR ? 'พื้น / จุดพัก' : isFz(z) ? (z === 'RCV' ? 'จุดพักรับ' : `โซน ${z} · พื้น`) : `โซน ${z}`, path = () => [App.wh.wh_name, S.sel.zone && zname(S.sel.zone), S.sel.rack && `แร็ค ${S.sel.rack}`, S.sel.level && `ชั้น ${lblNum(S.sel.level)}`, S.sel.slot && (isFz(S.sel.zone) ? S.sel.slot : `ช่อง ${lblNum(S.sel.slot)}`)].filter(Boolean);
+  const zname = z => z === LP_FLOOR ? 'พื้น / จุดพัก' : `โซน ${z}`, path = () => [App.wh.wh_name, effKind() === 'floor' ? 'พื้น / จุดพัก' : S.sel.rack ? `แร็ค ${S.sel.rack}` : 'ทุกแร็ค', S.sel.level && `ชั้น ${lblNum(S.sel.level)}`, S.sel.slot && (effKind() === 'floor' ? S.sel.slot : `ช่อง ${lblNum(S.sel.slot)}`)].filter(Boolean);
   const chip = (k, v, html) => `<button data-act="pk" data-k="${k}" data-v="${esc(v)}" aria-pressed="${(S.sel[k] || '') === v}">${html}</button>`;
-  const picker = () => { const s = S.sel, out = [], z = all.filter(x => x.p.zone === s.zone), r = z.filter(x => x.p.rack === s.rack), lv = r.filter(x => x.p.level === s.level);    const sub = t => `<small class="zsub">${t}</small>`, zc = v => isFz(v) ? `${fmt(uq(all.filter(x => x.p.zone === v), 'slot').length)} จุดพัก` : `${fmt(uq(all.filter(x => x.p.zone === v), 'rack').length)} แร็ค`;
-    const zc2 = v => zones.includes(v) ? chip('zone', v, ic(isFz(v) ? 'pallet' : 'pin') + '<span>' + esc(zname(v)) + '</span>' + sub(zc(v))) : '';
-    const rackZ = zones.filter(v => !isFz(v)), floorZ = zones.filter(isFz);
-    out.push(`<p class="lpk">บนแร็ค</p><div class="seg pk">${rackZ.map(v => zc2(v)).join('')}</div>`);
-    if (floorZ.length) out.push(`<p class="lpk">พื้น / จุดพัก (ไม่มีแร็ค)</p><div class="seg pk">${floorZ.map(v => zc2(v)).join('')}</div>`);
-    if (zones.length > 1) out.push(`<div class="seg pk">${chip('zone', '', ic('box') + '<span>ทุกโซน</span>' + sub(`${fmt(all.length)} ช่อง`))}</div>`);
-    if (s.zone && !isFz(s.zone)) out.push(`<p class="lpk">แร็คในโซน ${esc(s.zone)}</p><div class="cards">${uq(z, 'rack').map(rk => { const n = z.filter(x => x.p.rack === rk); return `<button class="card rk ${s.rack === rk ? 'on' : ''}" data-act="pk" data-k="rack" data-v="${esc(rk)}" aria-pressed="${s.rack === rk}"><div class="row"><span class="rki">${ic('rack')}</span><div class="grow"><b>แร็ค ${esc(rk)}</b><div class="mute small">${uq(n, 'level').length} ชั้น · ${n.length} ช่อง</div></div>${ic('next')}</div></button>`; }).join('')}</div>`);
-    if (s.rack) out.push(`<p class="lpk">เลือกชั้นในแร็ค ${esc(s.rack)}</p><div class="seg pk">${uq(r, 'level').sort().map(v => chip('level', v, ic('rack') + `ชั้น ${lblNum(v)}`)).join('')}</div>`);
-    if (s.level && uq(lv, 'slot').length) out.push(`<p class="lpk">เลือกช่องในชั้น ${lblNum(s.level)}</p><div class="seg pk">${uq(lv, 'slot').map(v => chip('slot', v, ic('scan') + `ช่อง ${lblNum(v)}`)).join('')}</div>`);
-    if (isFz(s.zone)) out.push(`<p class="lpk">เลือกช่องพื้น / จุดพัก</p><div class="seg pk">${z.map(x => chip('slot', x.p.slot, ic('pin') + esc(x.p.slot))).join('')}</div>`);    return out.join(''); };
-  const items = () => labelItems(all, S.sel, S.inc), cnt = k => labelItems(all, S.sel, { [k]: true }).length;
+  const picker = () => {
+    const s = S.sel, out = [], kind = effKind(), rackRows = all.filter(x => !x.p.floor), racks = uq(rackRows, 'rack'), fl = all.filter(x => x.p.floor);
+    const sub = t => `<small class="zsub">${t}</small>`, r = rackRows.filter(x => x.p.rack === s.rack), lv = r.filter(x => x.p.level === s.level);
+    out.push(`<p class="lpk">${kind === 'floor' && !hasRack ? 'พื้น / จุดพัก' : 'เลือกแร็ค'}</p><div class="seg pk">${hasRack ? `<button data-act="all" aria-pressed="${kind === 'rack' && !s.rack}">${ic('rack')}<span>ทุกแร็ค</span>${sub(`${fmt(racks.length)} แร็ค`)}</button>${racks.map(rk => chip('rack', rk, esc(rk))).join('')}` : ''}${fl.length && hasRack ? `<button data-act="kd" data-v="floor" aria-pressed="${kind === 'floor'}">${ic('pallet')}<span>พื้น / จุดพัก</span>${sub(`${fmt(fl.length)} จุด`)}</button>` : ''}</div>`);
+    if (s.rack && kind === 'rack') out.push(`<p class="lpk">ชั้นในแร็ค ${esc(s.rack)}</p><div class="seg pk">${uq(r, 'level').sort().map(v => chip('level', v, ic('rack') + `ชั้น ${lblNum(v)}`)).join('')}</div>`);
+    if (s.level && kind === 'rack' && uq(lv, 'slot').length) out.push(`<p class="lpk">ช่องในชั้น ${lblNum(s.level)}</p><div class="seg pk">${uq(lv, 'slot').map(v => chip('slot', v, ic('scan') + `ช่อง ${lblNum(v)}`)).join('')}</div>`);
+    if (kind === 'floor') out.push(`<p class="lpk">ช่องพื้น / จุดพัก</p><div class="seg pk">${fl.map(x => chip('slot', x.p.slot, ic('pin') + esc(x.p.slot))).join('')}</div>`);
+    return out.join(''); };
+  const hasRack = all.some(x => !x.p.floor), effKind = () => S.sel.kind === 'floor' || !hasRack ? 'floor' : 'rack';
+  const withKind = () => ({ ...S.sel, kind: effKind() });
+  const items = () => labelItems(all, withKind(), S.inc), cnt = k => labelItems(all, withKind(), { [k]: true }).length;
   const kinds = () => `<p class="lpk">ป้ายที่จะพิมพ์</p><div class="seg pk">${[['loc', 'scan', 'ป้ายช่อง'], ['sign', 'rack', 'หัวแร็ค/ชั้น']].map(([k, i, t]) => `<button data-act="inc" data-k="${k}" aria-pressed="${!!S.inc[k]}">${ic(i)}${t} ${fmt(cnt(k))}</button>`).join('')}</div>`;
   S.html = () => { const xs = mode === 'loc' ? items() : [];
     return `<div class="pane"><div>${top_('ข้อมูลป้าย', mode === 'loc' ? `${fmt(xs.length)} ป้าย` : 'พาเลทใหม่')}${tabs}</div>
@@ -5956,8 +5956,8 @@ async function labelsScreen([g]) {
       : `${picker()}<p class="lpath">${path().map(esc).join(' › ')}</p>${kinds()}${xs.length ? labelList(xs) : empty('printer', 'ไม่มีป้ายในขอบเขตนี้')}<div class="actions">${btn('csvSel', 'download', 'ส่งออกไฟล์ Excel')}</div>`}</div>`; };
   S.live = () => { const q = readQty(); if (q >= 1) S.n = q; };
   const picked = () => { const xs = items(); if (!xs.length) fail('REQUIRED', 'ไม่มีป้ายในขอบเขตนี้'); const ks = [...new Set(xs.map(x => x.label_type))]; return { xs, kind: ks.length === 1 ? ks[0] : 'LABEL', name: path().slice(1).join(' ') || 'ทั้งคลัง' }; };
-  S.act = { m: d => App.go('#/labels/' + (d.m === 'loc' ? '' : d.m)),
-    pk: d => { const ks = LP.map(x => x[0]), v = S.sel[d.k] === d.v ? '' : d.v; ks.slice(ks.indexOf(d.k)).forEach(k => delete S.sel[k]); if (v) S.sel[d.k] = v; App.render(false); },
+  S.act = { kd: d => { S.sel.kind = d.v; ['rack', 'level', 'slot'].forEach(k => delete S.sel[k]); App.render(false); }, all: () => { ['kind', 'rack', 'level', 'slot'].forEach(k => delete S.sel[k]); App.render(false); }, m: d => App.go('#/labels/' + (d.m === 'loc' ? '' : d.m)),
+    pk: d => { if (d.k === 'rack') delete S.sel.kind; const ks = LP.map(x => x[0]), v = S.sel[d.k] === d.v ? '' : d.v; ks.slice(ks.indexOf(d.k)).forEach(k => delete S.sel[k]); if (v) S.sel[d.k] = v; App.render(false); },
     inc: d => { S.inc[d.k] = !S.inc[d.k]; App.render(false); },
     csvSel: () => { const o = picked(); return exportLabels(o.name.replace(/\s+/g, '_'), o.xs); },
     async mk() { const q = readQty(); if (!Number.isInteger(q) || q < 1) fail('BAD_QTY', 'จำนวนต้องเป็นจำนวนเต็ม'); const o = await Repo.newLpns(q, App.ctx, newKey('LPN'));
