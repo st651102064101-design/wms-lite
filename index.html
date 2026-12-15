@@ -9,8 +9,8 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23166534' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10'/%3E%3C/svg%3E">
 <style>
 /* สีประจำงาน: รับเข้า=น้ำเงิน เบิก=ส้ม สต็อก=เขียว ตั้งค่า=เทา (ตัวอักษรขาวบนทุกสีผ่าน WCAG AA) */
-:root{--bg:#EEF1F4;--card:#fff;--ink:#111820;--mute:#4A5663;--line:#C9D1D9;--soft:#E3E8ED;--ok:#12693A;--ok-bg:#DDF3E5;--bad:#B3151B;--bad-bg:#FCE4E4;--warn:#7A4300;--warn-bg:#FFEBC8;
-  --c:#475569;--c-bg:#E6EAEF;--r:12px;--sab:env(safe-area-inset-bottom,0px);--mono:ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;--nav:76px;--head:68px}
+:root{--bg:#EAF3F6;--card:#fff;--ink:#111820;--mute:#4A5663;--line:#C9D1D9;--soft:#E3E8ED;--ok:#12693A;--ok-bg:#DDF3E5;--bad:#B3151B;--bad-bg:#FCE4E4;--warn:#7A4300;--warn-bg:#FFEBC8;
+  --c:#0B6E8A;--c-bg:#D8EEF4;--r:12px;--sab:env(safe-area-inset-bottom,0px);--mono:ui-monospace,"Roboto Mono",Menlo,Consolas,monospace;--nav:76px;--head:68px}
 [data-sec=receive]{--c:#1849B8;--c-bg:#E2EBFD}[data-sec=issue]{--c:#B04400;--c-bg:#FDEBDD}[data-sec=move]{--c:#6A2BB0;--c-bg:#EFE5FB}[data-sec=report]{--c:#0B5A6B;--c-bg:#DCEFF3}[data-sec=stock]{--c:#12693A;--c-bg:#DDF3E5}[data-sec=count]{--c:#8A4B08;--c-bg:#F8EBD8}[data-sec=rfid]{--c:#5B21B6;--c-bg:#EDE9FE}[data-sec=master]{--c:#475569;--c-bg:#E6EAEF}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
@@ -35,7 +35,7 @@ body.bars-off:not(.gate) #app{grid-template-rows:0px minmax(0,1fr) 0px}
 body.bars-off:not(.gate) header,body.bars-off:not(.gate) nav{border-color:transparent}
 body.bars-off:not(.gate) header>*{transform:translateY(-100%);opacity:0}body.bars-off:not(.gate) nav>*{transform:translateY(100%);opacity:0}
 @media (min-width:768px),(orientation:landscape) and (max-height:500px){body.bars-off:not(.gate) #app{grid-template-rows:0 minmax(0,1fr)}body.bars-off:not(.gate) nav{border-color:var(--line)}body.bars-off:not(.gate) nav>*{transform:none;opacity:1}}
-header{grid-area:head;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 8px}
+header{grid-area:head;background:#fff;border-bottom:3px solid var(--c);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 8px}
 header button{min-height:56px;min-width:56px;border:0;background:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--r);min-width:0;font-weight:700;font-size:18px}
 header button:hover{background:var(--soft)}header #btnSet{display:grid;place-items:center;width:56px;height:56px;flex:none;color:inherit;border-radius:var(--r);margin-left:auto}header #btnUser{flex:none;min-width:56px;justify-content:center;font-weight:600;font-size:16px}
 nav{grid-area:nav;background:#fff;border-top:1px solid var(--line);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding-bottom:env(safe-area-inset-bottom)}
@@ -54,13 +54,13 @@ main{display:flex;flex-direction:column;outline:0}main>*{flex:1 0 auto;width:100
 button.card,a.card{min-height:72px;color:inherit;text-decoration:none}
 @media (hover:hover){button.card:hover,a.card:hover{border-color:var(--c)}a.card.late:hover{border-left-color:var(--bad)}}
 .card.on{border:2px solid var(--c);padding:13px;background:var(--c-bg)}
-.card.on .pill{background:#fff}.card.off{opacity:.62}.sxo{position:fixed;inset:0;background:rgba(17,24,32,.45);z-index:1000;display:flex;align-items:flex-end;justify-content:center}.sxw{background:#fff;width:100%;max-width:640px;max-height:85vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;padding:12px;box-sizing:border-box}.sxq{min-height:52px;font-size:20px;border:2px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:10px;width:100%;box-sizing:border-box}.sxw ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}.sxw li button{width:100%;min-height:52px;text-align:left;font-size:19px;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;color:var(--ink)}.sxw li button[aria-selected=true]{background:var(--soft);font-weight:700}.sxw .none{padding:16px;color:var(--mute)}.sxw li.cathd,.cathd{font-weight:700;color:var(--mute);background:var(--soft);padding:6px 12px;font-size:16px;margin-top:6px;border-radius:6px}.card.stk-out{background:var(--bad-bg);border:2px solid var(--bad);border-left-width:10px}.card.stk-low{background:var(--warn-bg);border:2px solid #D97706;border-left-width:10px}.card.stk-out .big,.card.stk-low .big{color:inherit}.card.late{border-left:8px solid var(--bad);padding-left:7px}
+.card svg.i{color:var(--c)}.card svg.i:last-child:not(:first-child){color:var(--mute)}header svg.i,nav a svg.i{color:var(--c)}nav a[aria-current]{font-weight:800}.card.on .pill{background:#fff}.card.off{opacity:.62}.sxo{position:fixed;inset:0;background:rgba(17,24,32,.45);z-index:1000;display:flex;align-items:flex-end;justify-content:center}.sxw{background:#fff;width:100%;max-width:640px;max-height:85vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;padding:12px;box-sizing:border-box}.sxq{min-height:52px;font-size:20px;border:2px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:10px;width:100%;box-sizing:border-box}.sxw ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}.sxw li button{width:100%;min-height:52px;text-align:left;font-size:19px;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;color:var(--ink)}.sxw li button[aria-selected=true]{background:var(--soft);font-weight:700}.sxw .none{padding:16px;color:var(--mute)}.sxw li.cathd,.cathd{font-weight:700;color:var(--mute);background:var(--soft);padding:6px 12px;font-size:16px;margin-top:6px;border-radius:6px}.card.stk-out{background:var(--bad-bg);border:2px solid var(--bad);border-left-width:10px}.card.stk-low{background:var(--warn-bg);border:2px solid #D97706;border-left-width:10px}.card.stk-out .big,.card.stk-low .big{color:inherit}.card.late{border-left:8px solid var(--bad);padding-left:7px}
 .cards{display:flex;flex-direction:column;gap:10px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;font-size:16px;font-weight:600;background:var(--soft);white-space:nowrap}
 :root{--info:#0B4A9C;--info-bg:#DCEAFE}.pill.info{background:var(--info-bg);color:var(--info)}.notice.info{background:var(--info-bg);color:var(--info)}
 .t-ok{color:var(--ok)}.t-warn{color:var(--warn)}.t-bad{color:var(--bad)}.t-info{color:var(--info)}
 .card.t-ok,.card.t-warn,.card.t-bad,.card.t-info{border-left-width:6px;border-left-style:solid}.card.t-ok{border-left-color:var(--ok)}.card.t-warn{border-left-color:var(--warn)}.card.t-bad{border-left-color:var(--bad)}.card.t-info{border-left-color:var(--info)}
-.card.t-ok>.row>svg.i:first-child{color:var(--ok)}.card.t-warn>.row>svg.i:first-child{color:var(--warn)}.card.t-bad>.row>svg.i:first-child{color:var(--bad)}.card.t-info>.row>svg.i:first-child{color:var(--info)}
+.card.t-ok svg.i:first-child{color:var(--ok)}.card.t-ok>.row>svg.i:first-child{color:var(--ok)}.card.t-warn>.row>svg.i:first-child{color:var(--warn)}.card.t-bad>.row>svg.i:first-child{color:var(--bad)}.card.t-info>.row>svg.i:first-child{color:var(--info)}
 .pill svg.i{width:18px;height:18px}.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.bad{background:var(--bad-bg);color:var(--bad)}.pill.warn{background:var(--warn-bg);color:var(--warn)}.pill.c{background:var(--c-bg);color:var(--c)}
 .pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .pwrap{display:flex;gap:10px;align-items:center}.pth{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:none;background:var(--soft)}.thumbs .main{position:absolute;left:4px;top:4px;background:var(--ok);color:#fff;font-size:11px;padding:1px 6px;border-radius:8px}.thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
@@ -512,7 +512,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.193';
+const APP_VER = '2026.12.10.194';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
