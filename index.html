@@ -503,7 +503,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.158';
+const APP_VER = '2026.12.10.159';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5913,14 +5913,16 @@ const labelSvg = x => { const t = s => esc(String(s || '').slice(0, 44)), code =
   if (!code) return `<svg class="lsvg" viewBox="0 0 400 200" role="img" aria-label="${t(big)}"><rect width="400" height="200" rx="8"/><text x="200" y="112" text-anchor="middle" font-size="${Math.min(64, 640 / Math.max(1, big.length))}" font-weight="700">${t(big)}</text></svg>`;
   return `<svg class="lsvg" viewBox="0 0 400 200" role="img" aria-label="ป้าย ${t(code)}"><rect width="400" height="200" rx="8"/><text x="20" y="32" font-size="18" font-weight="700">${t(x.title && x.title !== 'Location' ? x.title : LBL_KIND[x.label_type] || '')}</text>${barSvg(code, 'x="20" y="44" width="360" height="86"') || `<text x="200" y="96" text-anchor="middle" font-size="14">พิมพ์บาร์โค้ดไม่ได้ (มีอักษรนอก ASCII)</text>`}<text class="c" x="200" y="164" text-anchor="middle" font-size="${Math.min(32, 600 / Math.max(1, code.length))}" font-weight="700">${t(code)}</text>${x.sub ? `<text x="200" y="190" text-anchor="middle" font-size="15">${t(x.sub)}</text>` : ''}</svg>`; };
 /** รายการป้ายที่จะส่งออก แสดงเป็นตารางข้อความ (ไม่มีภาพป้าย: ออกแบบป้ายในโปรแกรมบาร์โค้ด) */
-const labelList = xs => { const shown = xs.slice(0, 100), key = x => x.rack ? `แร็ค ${x.rack}` : x.zone ? `โซน ${x.zone} · พื้น` : 'อื่น ๆ', groups = [...new Set(shown.map(key))].sort((g, h) => g.includes('· พื้น') - h.includes('· พื้น'));
-  /* ในแร็ค แยกตามชั้น: หัวแร็คก่อน แล้วชั้น 1, 2, 3 ... */
-  const subOf = x => x.rack && x.level ? `ชั้น ${lblNum(x.level)}` : x.rack ? 'หัวแร็ค' : '';
-  return groups.map(g => { const rows = shown.filter(x => key(x) === g).sort((p, q) => (Number(p.level) || 0) - (Number(q.level) || 0)), n = xs.filter(x => key(x) === g).length; let last = null;
-    const body = rows.map(x => { const sb = subOf(x), head = sb && sb !== last ? `<tr><td colspan="3" style="background:var(--soft);font-weight:600">${sb} · ${fmt(rows.filter(y => subOf(y) === sb).length)} ป้าย</td></tr>` : ''; last = sb || last;
-      return head + `<tr><td>${esc((LABEL_TYPES.find(t => t[0] === x.label_type) || [])[1] || x.label_type)}</td><td class="mono">${esc(x.code || '')}</td><td>${esc(x.title || '')}${x.sub ? ' · ' + esc(x.sub) : ''}</td></tr>`; }).join('');
-    return `<p class="lpk">${esc(g)} · ${fmt(n)} ป้าย</p><div class="repwrap"><table class="rep"><thead><tr><th>ชนิด</th><th>รหัส</th><th>รายละเอียด</th></tr></thead><tbody>${body}</tbody></table></div>`; }).join('')
-    + (xs.length > 100 ? `<p class="mute">แสดง 100 จาก ${fmt(xs.length)} ป้าย ไฟล์ Excel มีครบ</p>` : ''); };
+const labelList = (xs, lvs, on) => { const shown = xs.slice(0, 100), typeName = x => (LABEL_TYPES.find(t => t[0] === x.label_type) || [])[1] || x.label_type;
+  const row = x => `<tr><td>${esc(typeName(x))}</td><td class="mono">${esc(x.code || '')}</td><td>${esc(x.title || '')}${x.sub ? ' · ' + esc(x.sub) : ''}</td></tr>`;
+  const tbl = (title, n, body) => `<p class="lpk">${esc(title)} · ${fmt(n)} ป้าย</p><div class="repwrap"><table class="rep"><thead><tr><th>ชนิด</th><th>รหัส</th><th>รายละเอียด</th></tr></thead><tbody>${body}</tbody></table></div>`;
+  let html = [...lvs.keys()].map(r => { const rows = shown.filter(x => x.rack === r), n = xs.filter(x => x.rack === r).length;
+    const heads = rows.filter(x => !x.level).map(row).join('');
+    const lv = [...lvs.get(r)].sort((a, b) => Number(a) - Number(b)).map(L => { const k = `${r}|${L}`, lr = rows.filter(x => x.level && Number(x.level) === Number(L)), isOn = on(k);
+      return `<tr><td colspan="3" style="padding:0"><button class="lvb" data-act="lvk" data-k="${esc(k)}" aria-pressed="${isOn}" style="width:100%;text-align:left;padding:10px 12px;border:0;background:${isOn ? 'var(--c)' : 'var(--soft)'};color:${isOn ? '#fff' : 'inherit'};font-weight:600">ชั้น ${esc(lblNum(L))} · ${isOn ? 'มีหัวชั้น' : 'ไม่มีหัวชั้น'} · ${fmt(lr.length)} ช่อง</button></td></tr>` + lr.map(row).join(''); }).join('');
+    return tbl(`แร็ค ${r}`, n, heads + lv); }).join('');
+  const floor = shown.filter(x => !x.rack); if (floor.length) html += tbl('พื้น / จุดพัก', xs.filter(x => !x.rack).length, floor.map(row).join(''));
+  return html + (xs.length > 100 ? `<p class="mute">แสดง 100 จาก ${fmt(xs.length)} ป้าย ไฟล์ Excel มีครบ</p>` : ''); };
 /* ป้ายของที่ติดตั้งถาวรตามขอบเขตที่เลือก โซน > แร็ค > ชั้น > ช่อง: ป้ายช่อง และป้ายหัวแร็ค/ชั้น (ตัวใหญ่ไว้มองหาจากทางเดิน ไม่ใช้ยิง)
    พาเลทย้ายได้และมากับของรับเข้า จึงไม่แสดงที่นี่ (ป้าย LPN ใหม่อยู่แท็บ LPN ใหม่) */
 const lblNum = v => /^\d+$/.test(v) ? String(Number(v)) : v;
@@ -5929,7 +5931,7 @@ const lpLabel = l => { const p = lpParts(l); return p.zone === LP_FLOOR || l.sto
 function labelItems(all, sel, inc) {
   const xs = all.filter(x => LP.every(([k]) => !sel[k] || x.p[k] === sel[k]) && (sel.kind === undefined || x.p.floor === (sel.kind === 'floor'))), out = [], uq = (a, k) => [...new Set(a.map(x => x.p[k]).filter(v => v !== ''))];
   const sub = x => x.p.floor ? (isRcv(x.l) ? 'จุดพักรับ' : x.l.storage_mode) : `แร็ค ${x.p.rack} · ชั้น ${lblNum(x.p.level)}${x.p.slot ? ' · ช่อง ' + lblNum(x.p.slot) : ''}`;
-  uq(xs.filter(x => !x.p.floor), 'rack').forEach(rk => { if (inc.rsign && !sel.level) out.push({ label_type: 'SIGN', code: '', title: `แร็ค ${rk}`, rack: rk }); if (inc.lsign) uq(xs.filter(x => x.p.rack === rk), 'level').sort().forEach(lv => out.push({ label_type: 'SIGN', code: '', title: `${rk} · ชั้น ${lblNum(lv)}`, rack: rk, level: lv })); });
+  uq(xs.filter(x => !x.p.floor), 'rack').forEach(rk => { if (inc.rsign && !sel.level) out.push({ label_type: 'SIGN', code: '', title: `แร็ค ${rk}`, rack: rk }); uq(xs.filter(x => x.p.rack === rk), 'level').sort().forEach(lv => (inc.lsign || (inc.lvOn || {})[`${rk}|${lv}`]) && out.push({ label_type: 'SIGN', code: '', title: `${rk} · ชั้น ${lblNum(lv)}`, rack: rk, level: lv })); });
   if (inc.loc) xs.forEach(x => out.push({ ...locItem(x.l), title: 'Location', sub: sub(x) }));
   return out;
 }
@@ -5937,7 +5939,7 @@ async function labelsScreen([g]) {
   const mode = g === 'lpn' ? 'lpn' : 'loc';
   const all = (await Repo.listLocations(App.ctx)).map(l => ({ l, p: lpLabel(l) })).sort((a, b) => a.l.loc_code.localeCompare(b.l.loc_code, 'en', { numeric: true }));
   const uq = (a, k) => [...new Set(a.map(x => x.p[k]).filter(v => v !== ''))], isFz = z => { const xs = all.filter(x => x.p.zone === z); return xs.length > 0 && xs.every(x => x.p.floor); }, zones = uq(all, 'zone').sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
-  const S = { parent: '#/master/location', n: 10, sel: {}, inc: { loc: g !== 'sign', rsign: g === 'sign', lsign: g === 'sign' } };
+  const S = { parent: '#/master/location', n: 10, sel: {}, lvOn: {}, inc: { loc: g !== 'sign', rsign: g === 'sign', lsign: g === 'sign' } };
   const tabs = `<div class="seg"><button data-act="m" data-m="loc" aria-pressed="${mode === 'loc'}">เลือกป้าย</button><button data-act="m" data-m="lpn" aria-pressed="${mode === 'lpn'}">LPN ใหม่</button></div>`;
   const zname = z => z === LP_FLOOR ? 'พื้น / จุดพัก' : `โซน ${z}`, path = () => [App.wh.wh_name, effKind() === 'floor' ? 'พื้น / จุดพัก' : S.sel.rack ? `แร็ค ${S.sel.rack}` : 'ทุกแร็ค', S.sel.level && `ชั้น ${lblNum(S.sel.level)}`, S.sel.slot && (effKind() === 'floor' ? S.sel.slot : `ช่อง ${lblNum(S.sel.slot)}`)].filter(Boolean);
   const chip = (k, v, html) => `<button data-act="pk" data-k="${k}" data-v="${esc(v)}" aria-pressed="${(S.sel[k] || '') === v}">${html}</button>`;
@@ -5951,18 +5953,19 @@ async function labelsScreen([g]) {
     return out.join(''); };
   const hasRack = all.some(x => !x.p.floor), effKind = () => S.sel.kind === 'floor' || !hasRack ? 'floor' : 'rack';
   const withKind = () => ({ ...S.sel, kind: effKind() });
-  const items = () => labelItems(all, withKind(), S.inc), cnt = k => labelItems(all, withKind(), { [k]: true }).length;
+  const items = () => labelItems(all, withKind(), { ...S.inc, lvOn: S.lvOn }), cnt = k => labelItems(all, withKind(), { [k]: true }).length;
   const kinds = () => { const rk = labelItems(all, withKind(), { rsign: true }).length, lv = labelItems(all, withKind(), { lsign: true }).length;
     const b = (k, i, t) => `<button data-act="inc" data-k="${k}" aria-pressed="${!!S.inc[k]}">${ic(i)}${t}</button>`;
     return `<p class="lpk">ป้ายที่จะพิมพ์</p><div class="seg pk">${b('loc', 'scan', `ป้ายช่อง ${fmt(cnt('loc'))}`)}${b('rsign', 'rack', `หัวแร็ค ${fmt(rk)}`)}${b('lsign', 'rack', `หัวชั้น ${fmt(lv)}`)}</div>`; };
+  const lvKeys = () => { const m = new Map(); all.forEach(x => { if (x.p.floor || !x.p.rack) return; if (!LP.every(([k]) => !S.sel[k] || x.p[k] === S.sel[k])) return; if (!m.has(x.p.rack)) m.set(x.p.rack, new Set()); m.get(x.p.rack).add(x.p.level); }); return m; };
   S.html = () => { const xs = mode === 'loc' ? items() : [];
     return `<div class="pane"><div>${top_('ข้อมูลป้าย', mode === 'loc' ? `${fmt(xs.length)} ป้าย` : 'พาเลทใหม่')}${tabs}</div>
     ${mode === 'lpn' ? `<div class="ask">สร้าง LPN ใหม่กี่ใบ?</div>${stepper(S.n, { min: 1, max: 500 })}<p class="mute">ระบบรันเลขต่อจากเดิม ไม่ซ้ำ แปะที่พาเลทแล้วยิงตอนรับของหรือย้ายของ</p>${act(btn('mk', 'plus', 'สร้างเลข LPN'))}`
       : !all.length ? need_('คลังนี้ยังไม่มีช่องเก็บ', 'location')
-      : `${picker()}<p class="lpath">${path().map(esc).join(' › ')}</p>${kinds()}${xs.length ? labelList(xs) : empty('printer', 'ไม่มีป้ายในขอบเขตนี้')}<div class="actions">${btn('csvSel', 'download', 'ส่งออกไฟล์ Excel')}</div>`}</div>`; };
+      : `${picker()}<p class="lpath">${path().map(esc).join(' › ')}</p>${kinds()}${xs.length ? labelList(xs, lvKeys(), k => !!S.lvOn[k] || !!S.inc.lsign) : empty('printer', 'ไม่มีป้ายในขอบเขตนี้')}<div class="actions">${btn('csvSel', 'download', 'ส่งออกไฟล์ Excel')}</div>`}</div>`; };
   S.live = () => { const q = readQty(); if (q >= 1) S.n = q; };
   const picked = () => { const xs = items(); if (!xs.length) fail('REQUIRED', 'ไม่มีป้ายในขอบเขตนี้'); const ks = [...new Set(xs.map(x => x.label_type))]; return { xs, kind: ks.length === 1 ? ks[0] : 'LABEL', name: path().slice(1).join(' ') || 'ทั้งคลัง' }; };
-  S.act = { kd: d => { S.sel.kind = d.v; ['rack', 'level', 'slot'].forEach(k => delete S.sel[k]); App.render(false); }, all: () => { ['kind', 'rack', 'level', 'slot'].forEach(k => delete S.sel[k]); App.render(false); }, m: d => App.go('#/labels/' + (d.m === 'loc' ? '' : d.m)),
+  S.act = { lvk: d => { S.lvOn[d.k] = !S.lvOn[d.k]; App.render(false); }, kd: d => { S.sel.kind = d.v; ['rack', 'level', 'slot'].forEach(k => delete S.sel[k]); App.render(false); }, all: () => { ['kind', 'rack', 'level', 'slot'].forEach(k => delete S.sel[k]); App.render(false); }, m: d => App.go('#/labels/' + (d.m === 'loc' ? '' : d.m)),
     pk: d => { if (d.k === 'rack') delete S.sel.kind; const ks = LP.map(x => x[0]), v = S.sel[d.k] === d.v ? '' : d.v; ks.slice(ks.indexOf(d.k)).forEach(k => delete S.sel[k]); if (v) S.sel[d.k] = v; App.render(false); },
     inc: d => { S.inc[d.k] = !S.inc[d.k]; App.render(false); },
     csvSel: () => { const o = picked(); return exportLabels(o.name.replace(/\s+/g, '_'), o.xs); },
