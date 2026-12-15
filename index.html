@@ -772,7 +772,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.264';
+const APP_VER = '2026.12.10.265';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4031,6 +4031,44 @@ EN_PAT.push(
   [/^(.+) ค่า$/, '$1 values'],
   [/^(.+) งาน$/, '$1 tasks'],
 );
+/* v.265: ข้อความระบบที่ยังไม่ได้แปล (ติดตาม งาน สต็อก พาเลท ป้าย ประวัติใช้งาน ตั้งค่า ทดสอบยิง) */
+Object.assign(EN, {"อื่น ๆ": "Other", "ยังไม่มีผู้รับ": "Unassigned", "เบิก / ส่งออก": "Issue / Ship", "ซื้อ (PO)": "Purchase (PO)", "ขาย (SALES)": "Sales (SALES)", "รอเก็บเข้าแร็ค": "Waiting to be put away", "อยู่คลัง": "In warehouse", "พาเลท (LPN)": "Pallets (LPN)", "ทรัพย์สิน": "Assets", "ไม่อยู่บนพาเลท": "Not on a pallet", "จุดพักรับ": "Receiving bay", "แตะรายการเพื่อย้ายหรือปรับยอด": "Tap an item to move or adjust it", "รูปสินค้า (ยังไม่มี แตะเพื่อถ่าย)": "Product photo (none yet, tap to take)", "ประวัติ": "History", "เลือกแร็ค": "Select rack", "ทุกแร็ค": "All racks", "รายละเอียด": "Details", "ส่งออกไฟล์ Excel": "Export to Excel", "＋ แร็ค / โซน": "+ Rack / Zone", "เข้า/ออก": "Sign-in/out", "ตั้งค่า": "Settings", "ถูกปฏิเสธ": "Denied", "ไม่มีนัดรถวันนี้": "No truck appointments today", "ไม่พบคำขอปรับยอด": "No adjustment requests found", "พรุ่งนี้": "Tomorrow", "ทดสอบยิงบาร์โค้ด": "Barcode scan test", "ยิงใส่ช่องด้านล่าง แล้วดูผลที่เครื่องอ่านได้": "Scan into the box below to see what the scanner reads", "ครั้งที่ยิง": "Scans", "ยังไม่มีการยิง": "No scans yet", "ล้างผล": "Clear results", "ยิงบาร์โค้ดที่นี่": "Scan a barcode here", "ช่วงเวลา": "Period", "เหตุการณ์": "Event", "กรองรายการ": "Filter list", "พิมพ์เพื่อค้นหา": "Type to search", "ซ้อนบน": "stacked on",
+ "ส่วนต่างเกินกี่หน่วยให้ผู้จัดการอนุมัติ (ว่าง = 100)": "Difference over how many units needs manager approval (blank = 100)", "ปรับยอดหรือนับสต็อกแล้วต่างไม่เกินจำนวนนี้ (เท่ากับก็ได้) พนักงานทำเองได้ มากกว่านั้นต้องให้ผู้จัดการอนุมัติ": "If an adjustment or count differs by no more than this (equal is fine), staff can do it themselves; above it, a manager must approve", "ตัวอย่างให้ลูกค้า": "Sample for customer",
+ "ไม่มีสิทธิ์: แก้ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า)": "No permission: edit master data (warehouse, location, product, partner)", "ไม่มีสิทธิ์: บาร์โค้ดในไฟล์ข้อมูลสินค้า": "No permission: barcodes in product data file", "ไม่มีสิทธิ์: ป้ายและ LPN ในไฟล์ข้อมูล": "No permission: labels and LPN in data file", "ไม่มีสิทธิ์: สร้าง/แก้ PO และใบงาน": "No permission: create/edit PO and work orders", "ไม่มีสิทธิ์: สร้างใบนับ/อนุมัติผลนับ": "No permission: create counts / approve count results", "ไม่มีสิทธิ์: ตรวจนับและแจ้งยอดไม่ตรง": "No permission: count and report mismatches", "ไม่มีสิทธิ์: ปรับยอด": "No permission: adjust stock", "ไม่มีสิทธิ์: จัดเก็บและโอนย้ายสต็อก": "No permission: put away and transfer stock", "ไม่มีสิทธิ์: รับคืน": "No permission: receive returns", "ไม่มีสิทธิ์: เบิก–จ่าย": "No permission: issue/pick", "ไม่มีสิทธิ์: ยกเลิกจอง": "No permission: cancel reservations", "ไม่มีสิทธิ์: ปิดยอด PO": "No permission: close PO", "ไม่มีสิทธิ์: ยกเลิกใบรับที่ยืนยันแล้ว": "No permission: cancel confirmed receipts", "ไม่มีสิทธิ์: รับสินค้าเข้า": "No permission: receive goods"});
+EN_PAT.push(
+  [/^แจ้งปัญหาใหม่ (\d+) เรื่อง$/, '$1 new problem report(s)'],
+  [/^(\d+) เรื่องยังไม่ปิด$/, '$1 open problem report(s)'],
+  [/^(.+) · ค้าง (\d+) รายการ$/, '$1 · $2 pending lines'],
+  [/^ค้าง (\d+) รายการ$/, '$1 pending lines'],
+  [/^รอเก็บเข้าแร็ค \((\d+)\)$/, 'Waiting to be put away ($1)'],
+  [/^(\d+) ใบ · ถูกยืม (\d+)$/, '$1 pallets · $2 on loan'],
+  [/^มีของ (\d+) รายการ$/, '$1 items stored'],
+  [/^(\d+) รายการของ$/, '$1 item lines'],
+  [/^อีก (\d+) ที่$/, '$1 more places'],
+  [/^(\d+) จุด$/, '$1 points'],
+  [/^หัวแร็ค (\d+)$/, 'Rack heads $1'],
+  [/^หัวชั้น (\d+)$/, 'Level heads $1'],
+  [/^คงเหลือ (\S+)$/, 'On hand $1'],
+  [/^ร่างใบรับค้าง (.+)$/, 'Pending receipt draft $1'],
+  [/^สั่งโดย (.+)$/, 'Ordered by $1'],
+  [/^(.+) กำลังรับอยู่ (\d+) รายการ$/, '$1 is receiving $2 lines'],
+  [/^ทิ้งร่างของ (.+)$/, 'Discard draft of $1'],
+  [/^รับจาก (.+)$/, 'Received from $1'],
+  [/^เก็บ (\d+) วัน$/, 'kept $1 days'],
+  [/^แสดง (\d+) ล่าสุด$/, 'showing latest $1'],
+  [/^เปิดดูประวัติการใช้งาน (\d+) วันล่าสุด$/, 'Viewed activity history, last $1 days'],
+  [/^PIN ผิด \(เหลืออีก (\d+) ครั้ง\)$/, 'Wrong PIN ($1 tries left)'],
+  [/^เพิ่มข้อมูล (.+?): (.+)$/, (m, a, b) => 'Added ' + (EN[a] || a) + ': ' + b],
+  [/^แก้ข้อมูล (.+?): (.+)$/, (m, a, b) => 'Edited ' + (EN[a] || a) + ': ' + b],
+  [/^สร้าง PO ซ้อมรับของ (.+)$/, 'Created practice PO $1'],
+  [/^เพิ่มหน่วย (.+) ให้ (.+)$/, 'Added unit $1 to $2'],
+  [/^ลบ LPN (.+)$/, 'Deleted LPN $1'],
+  [/^ตั้งขนาดช่องแร็ค (\S+) (?:ล้างขนาด )?(.*)\((\d+) ช่อง\)$/, (m, a, d, n) => 'Set slot size of rack ' + a + (d ? ' ' + d : ' (cleared)') + ' (' + n + ' slots)'],
+  [/^ทรัพย์สิน (\d+) (.+)$/, 'Asset $1 $2'],
+  [/^ชนิดพาเลท (.+)$/, 'Pallet type $1'],
+  [/^ระบุของบนช่อง (\S+) ว่าอยู่บน LPN (\S+)$/, 'Marked items on slot $1 as on LPN $2'],
+);
+Object.assign(EN, {"คลัง": "Warehouse", "ผู้จำหน่าย": "Supplier", "ลูกค้า": "Customer", "สินค้า": "Product", "PO": "PO", "ล้าง": "Clear"});
 const I18N = {
   lang: 'th',
   init() { try { this.lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'th'; } catch (e) { this.lang = 'th'; } document.documentElement.lang = this.lang; if (this.lang === 'en') this.watch(); },
