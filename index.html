@@ -404,6 +404,8 @@ body.gate .kbhint kbd{border-color:var(--line);border-radius:8px}
 #sheet>section::before{content:'';position:absolute;top:8px;left:50%;width:40px;height:4px;margin-left:-20px;border-radius:9px;background:#C9CDD2}
 /* v.209: จอเตี้ย (TC52/MC3390R แนวตั้ง สูงไม่เกิน 620) ใช้เมนูลิ้นชักเดิม ไม่ใช้แคปซูลลอย; ลิ้นชักขาวมุมขวาโค้ง เมนูที่เลือกเป็นแคปซูลดำ */
 @media (orientation:portrait) and (max-width:767px) and (max-height:620px){#nav{border-radius:0 24px 24px 0;box-shadow:0 10px 40px rgba(16,24,40,.18);border-right:0;padding:12px 10px}#nav a{border-radius:999px;border-left-color:transparent!important;margin:2px 0}#nav a[aria-current]{background:var(--ink);color:#fff}}
+/* v.211: จอกว้างหน้าต่างอยู่กลางจอ ต้องโค้งครบสี่มุม ไม่มีแถบจับ (ชิดล่างเฉพาะจอเล็ก) */
+@media (min-width:768px){#sheet>section{border-radius:28px;padding-top:0}#sheet>section::before{display:none}}
 </style>
 </head>
 <body data-sec="receive">
@@ -636,7 +638,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.210';
+const APP_VER = '2026.12.10.211';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
