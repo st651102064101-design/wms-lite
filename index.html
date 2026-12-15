@@ -532,6 +532,8 @@ header svg.i,.top svg.i,.card svg.i,.tile svg.i,.btn svg.i,.ico svg.i,.seg svg.i
 .kpi>a b{color:var(--pri)}
 /* v.256: จอกว้าง ฝั่งรายละเอียดใช้พื้นที่ที่เหลือ (ตารางรายงานไม่ถูกบีบจนต้องเลื่อนซ้ายขวา) */
 @media (min-width:768px){.split>.detail .pane{max-width:1280px;width:100%}.split>.detail .repwrap{overflow-x:auto}.split>.detail .rep{width:100%}}
+/* v.258: ปุ่มสั่งเพิ่มในตารางรายงานถึงจุดสั่งซื้อ */
+.rep .btn.thin{min-height:44px;font-size:16px;padding:0 14px;white-space:nowrap;gap:6px}
 </style>
 </head>
 <body data-sec="receive">
@@ -764,7 +766,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.257';
+const APP_VER = '2026.12.10.258';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3367,7 +3369,7 @@ function createRepo(store) {
           const inv = db.inventory.filter(i => i.product_id === pr.product_id && here(i)), on = r3(sum(inv, i => i.on_hand_qty)), av = r3(sum(inv, i => i.available_qty));
           const coming = r3(sum(db.purchase_order.filter(o => o.wh_id === ctx.wh_id && ['OPEN', 'PARTIAL'].includes(o.po_status)), o => sum(poLines(db, o.po_id).filter(l => l.product_id === pr.product_id), l => Math.max(0, l.ordered_base - l.received_base))));
           const min = reorderOf(db, pr, ctx.wh_id), need = r3(min - av - coming);
-          return { sku: pr.sku, name: nm(pr, 'product_name'), on, av, coming, min, need: need > 0 ? need : 0, uom: pr.base_uom, late: av < min };
+          return { pid: pr.product_id, sku: pr.sku, name: nm(pr, 'product_name'), on, av, coming, min, need: need > 0 ? need : 0, uom: pr.base_uom, late: av < min };
         }).filter(x => x.late).sort((a, b) => b.need - a.need || a.sku.localeCompare(b.sku));
         return { kpi: [['ต่ำกว่าจุดสั่ง', rows.length], ['ต้องสั่งเพิ่ม', rows.filter(x => x.need > 0).length]], cols: [c('sku', 'SKU'), c('name', 'สินค้า'), c('av', 'พร้อมใช้', 1), c('min', 'จุดสั่งซื้อ', 1), c('coming', 'สั่งแล้วรอรับ', 1), c('need', 'ควรสั่งอีก', 1), c('uom', 'หน่วย')], rows,
           need: db.product.some(pr => reorderOf(db, pr, ctx.wh_id) != null) ? '' : 'ยังไม่ได้ตั้งจุดสั่งซื้อ: ไปที่ ข้อมูลหลัก → สินค้า → "จุดสั่งซื้อ"' };
@@ -5774,14 +5776,7 @@ async function stockScreen([k, id]) {
     move: () => { back_ = location.hash; App.go(k === 's' ? '#/move/s/' + id : '#/move/r/' + S.sel); }, pal: () => { back_ = location.hash; App.go('#/move/t/' + id); },
     adj: () => { if (!App.can('adjust')) fail('FORBIDDEN', 'ไม่มีสิทธิ์ปรับยอด'); back_ = location.hash; App.go('#/stock/adj/' + S.sel); },
     /* สั่งเพิ่ม: เปิดแผ่นเดียว จำนวนกับซัพพลายเออร์ใส่ให้แล้ว กดสั่งซื้อครั้งเดียวได้ PO */
-    reorder() {
-      const ro = S.ro, p = S.v.product, key = newKey('POR'); if (!ro) return;
-      Sheet.open({ title: 'สั่งเพิ่ม', body: `<div class="card"><div class="grow">${prod(p)}</div></div><label class="fld"><span>จำนวนที่สั่ง (${esc(ro.base_uom)})</span><input name="qty" inputmode="decimal" value="${ro.need}" autocomplete="off"></label><label class="fld"><span>ซัพพลายเออร์</span><select name="supplier_id">${ro.supplier_id ? '' : '<option value="">เลือกซัพพลายเออร์</option>'}${ro.suppliers.map(x => `<option value="${x.supplier_id}" ${x.supplier_id === ro.supplier_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`,
-        foot: `<div class="btns">${btn('go', 'check', 'สั่งซื้อ')}</div>`,
-        act: { async go() { const q = Number(String(sheetEl.querySelector('[name=qty]').value).replace(/,/g, '')), sid = Number(sheetEl.querySelector('[name=supplier_id]').value);
-          if (!(q > 0)) fail('BAD_QTY', 'ใส่จำนวนที่สั่ง'); if (!sid) fail('REQUIRED', 'เลือกซัพพลายเออร์');
-          const o = await Repo.reorderCreate({ product_id: id, qty: q, supplier_id: sid }, App.ctx, key); Sheet.close(); Feedback.ok(`สั่งแล้ว ${o.name}`); await S.reload(); App.render(false); } } });
-    }
+    reorder() { return reorderSheet(id, { sku: S.v.product.sku, name: S.v.product.product_name }, async () => { await S.reload(); App.render(false); }); }
   };
   return S;
 }
@@ -6437,8 +6432,9 @@ async function reportScreen([name, pid]) {
   const fcols = () => name === 'rack' || !S.d.cols ? [] : S.d.cols.filter(c => !c.num && c.k !== 'at').map(c => ({ c, vs: [...new Set(S.d.rows.map(x => String(x[c.k] == null ? '' : x[c.k])).filter(Boolean))] })).filter(o => o.vs.length >= 2 && o.vs.length <= 60);
   const rfBar = () => { const fc = fcols(); if (!fc.length && !S.fk) return ''; const c = S.d.cols.find(x => x.k === S.fk);
     return `<div class="fbar"><div class="frow"><button class="fbtn ${S.fk ? 'on' : ''}" data-act="rfc"><span class="mute small">กรองตาม</span><b class="cut">${esc(c ? c.l : 'เลือกคอลัมน์')}</b>${ic('down')}</button>${S.fk ? `<button class="fbtn on" data-act="rfv"><span class="mute small">ค่า</span><b class="cut">${esc(S.fv || 'ทั้งหมด')}</b>${ic('down')}</button><button class="fclr" data-act="rfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`; };
+  const ro_ = () => name === 'reorder' && App.can('doc');
   const rows = () => S.d.rows.filter(x => (!S.fk || !S.fv || String(x[S.fk] == null ? '' : x[S.fk]) === S.fv) && (!S.q || S.d.cols.some(c => norm(x[c.k]).includes(norm(S.q))))), cell = (c, v) => v === '' || v == null ? '' : c.num ? fmt(v) : c.k === 'at' ? when(v) : esc(v);
-  const table = () => { const l = rows(), z = l.slice(0, 200); return l.length ? `<div class="repwrap"><table class="rep"><thead><tr>${S.d.cols.map(c => `<th class="${c.num ? 'n' : ''}">${c.l}</th>`).join('')}</tr></thead><tbody>${z.map(x => `<tr class="${x.late ? 'late' : ''}">${S.d.cols.map(c => `<td data-l="${c.l}" class="${c.num ? 'n' : ''}">${cell(c, x[c.k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div>${l.length > 200 ? `<p class="mute">แสดง 200 จาก ${fmt(l.length)} รายการ ไฟล์ CSV มีครบ</p>` : ''}` : empty('chart', S.d.need || (S.q ? 'ไม่พบ' : 'ไม่มีรายการ')); };
+  const table = () => { const l = rows(), z = l.slice(0, 200); return l.length ? `<div class="repwrap"><table class="rep"><thead><tr>${S.d.cols.map(c => `<th class="${c.num ? 'n' : ''}">${c.l}</th>`).join('')}${ro_() ? '<th></th>' : ''}</tr></thead><tbody>${z.map(x => `<tr class="${x.late ? 'late' : ''}">${S.d.cols.map(c => `<td data-l="${c.l}" class="${c.num ? 'n' : ''}">${cell(c, x[c.k])}</td>`).join('')}${ro_() ? `<td class="n">${x.need > 0 ? `<button class="btn thin" data-act="rreorder" data-id="${x.pid}" data-sku="${esc(x.sku)}" data-name="${esc(x.name)}">${ic('plus')}สั่งเพิ่ม</button>` : '<span class="mute small">สั่งแล้ว</span>'}</td>` : ''}</tr>`).join('')}</tbody></table></div>${l.length > 200 ? `<p class="mute">แสดง 200 จาก ${fmt(l.length)} รายการ ไฟล์ CSV มีครบ</p>` : ''}` : empty('chart', S.d.need || (S.q ? 'ไม่พบ' : 'ไม่มีรายการ')); };
   /* ผังแร็ค: ช่องว่างเป็นกรอบประจาง ช่องมีของบอกสินค้าเลย ไม่ต้องมีคำอธิบายสี */
   const hit = x => !S.q || [x.code, ...x.skus, ...x.names].some(s => norm(s).includes(norm(S.q)));
   const what = x => { if (x.st === 'off') return 'ปิด'; if (x.st === 'empty') return ''; const i = Math.max(0, S.q ? x.skus.findIndex((s, k) => [s, x.names[k]].some(v => norm(v).includes(norm(S.q)))) : 0); return `${x.skus[i].replace(/^SKU-/i, '')}${x.skus.length > 1 ? ` +${x.skus.length - 1}` : ''}`; };
@@ -6459,7 +6455,7 @@ async function reportScreen([name, pid]) {
   S.after = () => { const i = $('#rq'); if (i) i.dataset.keep = 1; };
   S.live = async e => { if (!e) return; if (e.target.id === 'rq') { S.q = e.target.value; if (name === 'rack') findIn(); else $('#rt').innerHTML = table(); } if (e.target.id === 'rp') { S.pid = Number(e.target.value) || null; await S.reload(); App.render(false); } };
   S.scan = async code => { if (name === 'card') { const x = await Repo.resolve(code, App.ctx, 'product'); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่รู้จักสินค้า ${code}`); S.pid = x.product.product_id; Feedback.tick(); await S.reload(); return App.render(false); } S.q = code; const i = $('#rq'); if (i) i.value = code; if (name === 'rack') findIn(); else { const rt = $('#rt'); if (rt) rt.innerHTML = table(); } if (i) i.select(); };
-  S.act = { slot: d => peek(+d.id), async days(d) { S.days = +d.n; await S.reload(); App.render(false); }, csv() { saveFile(`${name}_${App.wh.wh_code}_${stamp()}.csv`, toCsv(S.d.cols, name === 'rack' ? S.d.rows : rows()), 'text/csv;charset=utf-8'); Feedback.ok('ส่งออกแล้ว'); } };
+  S.act = { rreorder: d => reorderSheet(+d.id, { sku: d.sku, name: d.name }, async () => { await S.reload(); App.render(false); }), slot: d => peek(+d.id), async days(d) { S.days = +d.n; await S.reload(); App.render(false); }, csv() { saveFile(`${name}_${App.wh.wh_code}_${stamp()}.csv`, toCsv(S.d.cols, name === 'rack' ? S.d.rows : rows()), 'text/csv;charset=utf-8'); Feedback.ok('ส่งออกแล้ว'); } };
   S.act = { ...S.act,
     async rfc() { const fc = fcols(); const v = await Sheet.choose('กรองตามคอลัมน์', fc.map(o => ({ label: o.c.l, sub: `${fmt(o.vs.length)} ค่า${S.fk === o.c.k ? ' · เลือกอยู่' : ''}`, icon: 'search', value: { k: o.c.k } }))); if (v) { S.fk = v.k; S.fv = ''; App.render(false); } },
     async rfv() { const o = fcols().find(x => x.c.k === S.fk); if (!o) return; const cnt = x => S.d.rows.filter(r => String(r[S.fk] == null ? '' : r[S.fk]) === x).length; const v = await Sheet.choose(o.c.l, [{ label: 'ทั้งหมด', sub: S.fv ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...o.vs.sort((a, b) => a.localeCompare(b, 'th', { numeric: true })).map(x => ({ label: x, sub: `${fmt(cnt(x))} แถว${S.fv === x ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k: x } }))]); if (v) { S.fv = v.k; App.render(false); } },
@@ -6566,6 +6562,15 @@ async function typesSheet(reload) {
   const list = await Repo.palletTypeList(App.ctx);
   Sheet.open({ title: 'ชนิดพาเลท', body: `<div class="cards">${list.map(t => `<button class="card" data-act="ed" data-id="${t.pallet_type_id}" style="text-align:left;width:100%"><div class="row"><b class="mono grow cut">${esc(t.code)} · ${esc(t.name)}</b><span class="pill">${fmt(t.count)} ใบ</span></div><div class="mute small">${[t.length_mm && `${t.length_mm}×${t.width_mm || '?'}×${t.height_mm || '?'} มม.`, t.owner_name || 'ของบริษัท', PALLET_CONDITIONS[t.condition]].filter(Boolean).map(esc).join(' · ')}</div></button>`).join('') || '<p class="mute">ยังไม่มีชนิด</p>'}</div>`,
     foot: btn('new', 'plus', 'เพิ่มชนิด'), act: { new: () => { Sheet.close(); typeForm(null, reload); }, ed: d => { const t = list.find(x => String(x.pallet_type_id) === String(d.id)); Sheet.close(); typeForm(t, reload); } } });
+}
+/** แผ่นสั่งเพิ่ม (ใช้ทั้งหน้าสินค้าและรายงานถึงจุดสั่งซื้อ): จำนวนที่ควรสั่ง + ซัพพลายเออร์ล่าสุดใส่ให้ กดสั่งซื้อทีเดียวได้ PO */
+async function reorderSheet(product_id, p, after) {
+  const ro = await Repo.reorderInfo({ product_id }, App.ctx), key = newKey('POR');
+  Sheet.open({ title: 'สั่งเพิ่ม', body: `<div class="card"><b class="wrap">${esc(p.name)}</b><div class="mono small mute">${esc(p.sku)}</div></div><label class="fld"><span>จำนวนที่สั่ง (${esc(ro.base_uom)})</span><input name="qty" inputmode="decimal" value="${ro.need || ''}" autocomplete="off"></label><label class="fld"><span>ซัพพลายเออร์</span><select name="supplier_id">${ro.supplier_id ? '' : '<option value="">เลือกซัพพลายเออร์</option>'}${ro.suppliers.map(x => `<option value="${x.supplier_id}" ${x.supplier_id === ro.supplier_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`,
+    foot: `<div class="btns">${btn('go', 'check', 'สั่งซื้อ')}</div>`,
+    act: { async go() { const q = Number(String(sheetEl.querySelector('[name=qty]').value).replace(/,/g, '')), sid = Number(sheetEl.querySelector('[name=supplier_id]').value);
+      if (!(q > 0)) fail('BAD_QTY', 'ใส่จำนวนที่สั่ง'); if (!sid) fail('REQUIRED', 'เลือกซัพพลายเออร์');
+      const o = await Repo.reorderCreate({ product_id, qty: q, supplier_id: sid }, App.ctx, key); Sheet.close(); Feedback.ok(`สั่งแล้ว ${o.name}`); if (after) await after(); } } });
 }
 async function setSupCode(r, reload) {
   const key = newKey('SUPC');
