@@ -506,7 +506,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.174';
+const APP_VER = '2026.12.10.175';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5399,7 +5399,8 @@ async function moveScreen([k, id]) {
   }
   async function loadRow(sid, code, sn) {
     const v = await Repo.stockView('r', sid, App.ctx), x = v.rows[0]; if (!(x.available_qty > 0)) fail('OVER_AVAILABLE', x.on_hand_qty > 0 ? `${x.product.sku} ถูกจองไว้ทั้งหมด ย้ายไม่ได้` : 'ไม่มีของ'); const c = S.c; clear(); S.c = c;
-    S.t = 'row'; S.v = v; S.r = x; S.sn = !!x.product.is_serial_tracked; S.serials = sn ? [sn] : []; const u = x.product.uoms.find(y => y.uom_code === code); S.uom = u && u.qty_per_base <= x.available_qty ? code : x.product.base_uom; S.qty = defQty(); return enter('qty');
+    S.t = 'row'; S.v = v; S.r = x; S.sn = !!x.product.is_serial_tracked; S.serials = sn ? [sn] : []; const u = x.product.uoms.find(y => y.uom_code === code); S.uom = u && u.qty_per_base <= x.available_qty ? code : x.product.base_uom; S.qty = defQty();
+    S.hint = (await Repo.suggestSlots({ product_ids: [x.product_id], from_location_id: x.location_id, pallets: 0 }, App.ctx).catch(() => []))[0] || null; return enter('qty');
   }
   async function toDest() { S.to = null; S.lpn = ''; S.onPal = null; S.sug = await Repo.suggestSlots({ product_ids: uniq(x => x.product_id), from_location_id: here().location_id, pallets: S.t === 'pallet' ? 1 : 0 }, App.ctx); return enter('dest'); }
   async function toSum(loc) {
@@ -5429,7 +5430,7 @@ async function moveScreen([k, id]) {
     qty: () => { const us = S.r.product.uoms.slice().sort((a, b) => a.qty_per_base - b.qty_per_base);
       const card = `<div class="card">${prod(S.r.product)}<div class="pills">${lotTxt(S.r.lot)}${palTxt(S.r.pallet)}</div></div>`;
       return `${head(0)}${S.sn ? card : ''}${S.sn ? `<div class="row"><div class="ask grow">เลือก S/N</div><div class="big num">${S.serials.length}<span class="mute"> / ${fmt(S.r.available_qty)}</span></div></div>${Scanner.box('S/N')}<div class="sn">${S.v.serials.map(x => `<button class="${S.serials.includes(x) ? 'on' : ''}" data-act="sn" data-s="${esc(x)}" aria-pressed="${S.serials.includes(x)}">${S.serials.includes(x) ? ic('check') : ''}${esc(x)}</button>`).join('')}</div>`
-        : `<div class="ask">ย้ายกี่ ${esc(S.uom)}?</div>${us.length > 1 ? `<div class="seg">${us.map(u => `<button data-act="uom" data-u="${esc(u.uom_code)}" aria-pressed="${u.uom_code === S.uom}" ${u.qty_per_base > S.r.available_qty ? 'disabled' : ''}>${esc(u.uom_code)}</button>`).join('')}</div>` : ''}${stepper(S.qty, { max: defQty() })}<div class="row"><span id="base" class="mute grow"></span><span class="mute">พร้อมใช้ ${fmt(S.r.available_qty)} ${esc(S.r.product.base_uom)}</span></div>${card}`}${!S.sn && S.t === 'row' && !S.r.pallet ? `<button class="btn thin" data-act="attach">${ic('pallet')}ระบุพาเลทที่มีของนี้อยู่แล้ว</button>` : ''}${act(btn('next', 'check', 'ถัดไป', { id: 'ok', dis: S.sn && !S.serials.length }))}`; },
+        : `<div class="ask">ย้ายกี่ ${esc(S.uom)}?</div>${us.length > 1 ? `<div class="seg">${us.map(u => `<button data-act="uom" data-u="${esc(u.uom_code)}" aria-pressed="${u.uom_code === S.uom}" ${u.qty_per_base > S.r.available_qty ? 'disabled' : ''}>${esc(u.uom_code)}</button>`).join('')}</div>` : ''}${stepper(S.qty, { max: defQty() })}<div class="row"><span id="base" class="mute grow"></span><span class="mute">พร้อมใช้ ${fmt(S.r.available_qty)} ${esc(S.r.product.base_uom)}</span></div>${card}`}${S.hint && S.t === 'row' ? `<div class="notice">${ic('pin')}<span>แนะนำให้เก็บที่ <b class="mono">${esc(S.hint.location.loc_code)}</b> · ${esc(S.hint.why)}</span></div>` : ''}${!S.sn && S.t === 'row' && !S.r.pallet ? `<button class="btn thin" data-act="attach">${ic('pallet')}ระบุพาเลทที่มีของนี้อยู่แล้ว</button>` : ''}${act(btn('next', 'check', 'ถัดไป', { id: 'ok', dis: S.sn && !S.serials.length }))}`; },
     dest: () => `${head(1)}<div class="ask">${S.lpn ? 'วางพาเลทนี้ที่ช่องไหน?' : 'เก็บที่ไหน?'}</div>${Scanner.box(S.t === 'row' ? 'ยิงช่อง หรือ LPN' : 'ยิงช่อง หรือ LPN ที่จะซ้อน')}${S.lpn ? `<div class="plate dim">${ic('pallet')}<b class="grow">${esc(S.lpn)}</b><button class="ico" data-act="lpnDel" aria-label="เอา LPN ออก">${ic('x')}</button></div>` : ''}
       ${S.t === 'row' ? (S.lpn ? '' : `<button class="btn thin" data-act="lpnAdd">${ic('pallet')}ขึ้นพาเลท (LPN)</button>`) : `<button class="btn thin" data-act="part">${ic('box')}แบ่งบางส่วน</button>`}
       ${S.sug.length ? `<div class="cards">${S.sug.map((x, i) => `<button class="card" data-act="sug" data-i="${i}"><div class="row">${ic('pin')}<b class="mono grow wrap" style="font-size:22px">${esc(x.location.loc_code)}</b><span class="pill ${x.same ? 'ok' : ''}">${x.why}</span></div></button>`).join('')}</div>` : ''}${what()}`,
