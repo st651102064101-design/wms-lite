@@ -724,6 +724,8 @@ const nameLang = (r, lang) => { const x = namesOf(r).find(n => n.lang === lang);
 /** ชื่อตามภาษาที่เลือกอยู่ (ไม่มีชื่อภาษานั้นก็ใช้ชื่อหลัก) */
 let NAME_LANG = 'th';   // ฝั่งเซิร์ฟเวอร์: ตั้งตาม ctx.lang ของคำขอที่กำลังทำ · ฝั่งเบราว์เซอร์ใช้ I18N.lang
 const nm = (r, base) => ((NAME_LANG === 'en' || (typeof I18N !== 'undefined' && I18N.lang === 'en')) && r && nameLang(r, 'en')) || (r ? r[base] : undefined);
+/** สำเนาแถวสินค้าที่ product_name เป็นชื่อตามภาษาที่เลือก (ใช้กับแถวที่ส่งไปแสดงผล ไม่ใช่เพื่อบันทึก) */
+const lprod = p => p ? { ...p, product_name: nm(p, 'product_name') } : p;
 const COL_DEFAULTS = {
   warehouse: { names: null },
   category: { names: null },
@@ -772,7 +774,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.268';
+const APP_VER = '2026.12.10.269';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1409,7 +1411,7 @@ function createRepo(store) {
   const reqOf = (db, id, ctx) => { const r = need(db, 'adjust_request', 'req_id', Number(id), 'คำขอปรับยอด'); if (r.wh_id !== ctx.wh_id) fail('WRONG_WH', 'คำขอนี้อยู่คนละคลัง'); return r; };
   const reqView = (db, r) => {
     const p = get(db, 'product', 'product_id', r.product_id), row = db.inventory.find(i => i.stock_id === r.stock_id), name = id => (get(db, 'app_user', 'user_id', id) || {}).full_name || '';
-    return { ...r, product: p, location: get(db, 'location', 'location_id', r.location_id), lot: row ? get(db, 'lot', 'lot_id', row.lot_id) : null, pallet: row && row.pallet_id ? get(db, 'pallet', 'pallet_id', row.pallet_id) : null,
+    return { ...r, product: lprod(p), location: get(db, 'location', 'location_id', r.location_id), lot: row ? get(db, 'lot', 'lot_id', row.lot_id) : null, pallet: row && row.pallet_id ? get(db, 'pallet', 'pallet_id', row.pallet_id) : null,
       now_qty: row ? row.on_hand_qty : null, stale: !row || row.version !== r.version, value: r3(Math.abs(r.delta) * (Number(p.unit_cost) || 0)), by: name(r.requested_by), decided: name(r.decided_by) };
   };
   /** เอกสารที่แนบไฟล์ได้: เลขเอกสาร ชื่อคู่ค้า และสิทธิ์ที่ใช้แนบ (ดูได้ทุกคนในคลัง) */
@@ -1537,7 +1539,7 @@ function createRepo(store) {
     return db.po_line.filter(l => l.po_id === po_id).sort((a, b) => a.line_no - b.line_no).map(l => {
       const qpb = uomOf(db, l.product_id, l.uom_code).qty_per_base, ordered_base = r3(l.ordered_qty * qpb);
       const received_base = grSum(db, po_id, l.line_no, ['POSTED']), draft_base = grSum(db, po_id, l.line_no, ['DRAFT']), tol_base = r3(ordered_base * pct / 100);
-      return { ...l, qty_per_base: qpb, ordered_base, received_base, draft_base, tol_base, remain_base: r3(ordered_base - received_base - draft_base), lot: l.lot_id ? get(db, 'lot', 'lot_id', l.lot_id) : null, product: get(db, 'product', 'product_id', l.product_id) };
+      return { ...l, qty_per_base: qpb, ordered_base, received_base, draft_base, tol_base, remain_base: r3(ordered_base - received_base - draft_base), lot: l.lot_id ? get(db, 'lot', 'lot_id', l.lot_id) : null, product: lprod(get(db, 'product', 'product_id', l.product_id)) };
     });
   }
   const isAdhoc = po => po.po_type === 'NOPO' || po.po_type === 'RETURN';
@@ -1688,9 +1690,9 @@ function createRepo(store) {
   /** want = ชนิดที่ขั้นตอนนั้นคาดหวัง ให้ชนะเมื่อรหัสเดียวกันถูกใช้มากกว่า 1 ชนิด */
   function resolve(db, code, ctx, want) {
     const byCode = c => {
-      const p = db.product.find(x => eq(x.barcode, c)); if (p) return { type: 'product', product: p, uom_code: p.base_uom };
-      const u = db.product_uom.find(x => eq(x.barcode, c)); if (u) return { type: 'product', product: get(db, 'product', 'product_id', u.product_id), uom_code: u.uom_code };
-      const b = db.product_barcode.find(x => x.is_active && eq(x.barcode, c)); return b ? { type: 'product', product: get(db, 'product', 'product_id', b.product_id), uom_code: b.uom_code } : null;
+      const p = db.product.find(x => eq(x.barcode, c)); if (p) return { type: 'product', product: lprod(p), uom_code: p.base_uom };
+      const u = db.product_uom.find(x => eq(x.barcode, c)); if (u) return { type: 'product', product: lprod(get(db, 'product', 'product_id', u.product_id)), uom_code: u.uom_code };
+      const b = db.product_barcode.find(x => x.is_active && eq(x.barcode, c)); return b ? { type: 'product', product: lprod(get(db, 'product', 'product_id', b.product_id)), uom_code: b.uom_code } : null;
     };
     const find = {
       product() {
@@ -1742,7 +1744,7 @@ function createRepo(store) {
       const qpb = uomOf(db, l.product_id, l.uom_code).qty_per_base, al = db.issue_allocation.filter(a => a.issue_order_id === o.issue_order_id && a.line_no === l.line_no);
       const required_base = r3(l.required_qty * qpb), picked_base = sum(al, a => a.picked_qty_base);
       const open_base = sum(al.filter(a => a.alloc_status === 'OPEN'), a => a.alloc_qty_base - a.picked_qty_base);
-      return { ...l, qty_per_base: qpb, required_base, picked_base, open_base, short_base: r3(required_base - picked_base - open_base), product: get(db, 'product', 'product_id', l.product_id),
+      return { ...l, qty_per_base: qpb, required_base, picked_base, open_base, short_base: r3(required_base - picked_base - open_base), product: lprod(get(db, 'product', 'product_id', l.product_id)),
         available_base: sum(fifoRows(db, l.product_id, here), i => i.on_hand_qty - i.allocated_qty) };
     });
   }
@@ -1961,7 +1963,7 @@ function createRepo(store) {
       const pids = new Set(isAdhoc(po) ? db.product.map(p => p.product_id) : lines.map(l => l.product_id)), here = inWh(db, ctx);
       const others = db.goods_receipt.filter(g => g.po_id === po_id && g.gr_status === 'DRAFT' && g !== gr).map(g => ({ gr_id: g.gr_id, gr_no: g.gr_no, by: get(db, 'app_user', 'user_id', g.received_by).full_name, lines: db.goods_receipt_line.filter(l => l.gr_id === g.gr_id).length }));
       return { po: { ...po, adhoc: isAdhoc(po), supplier_name: docLabel(db, po), ordered_by_name: (get(db, 'app_user', 'user_id', po.ordered_by) || {}).full_name || '', assigned_name: po.assigned_to ? (get(db, 'app_user', 'user_id', po.assigned_to) || {}).full_name || '' : '', att_count: attCount(db, 'PO', po_id) }, lines, gr: gr || null, others, has_location: db.location.some(l => l.wh_id === ctx.wh_id && l.is_active),
-        draft: gr ? db.goods_receipt_line.filter(l => l.gr_id === gr.gr_id).map(l => ({ ...l, product: get(db, 'product', 'product_id', l.product_id), lot: get(db, 'lot', 'lot_id', l.lot_id),
+        draft: gr ? db.goods_receipt_line.filter(l => l.gr_id === gr.gr_id).map(l => ({ ...l, product: lprod(get(db, 'product', 'product_id', l.product_id)), lot: get(db, 'lot', 'lot_id', l.lot_id),
           location: get(db, 'location', 'location_id', l.to_location_id), pallet: l.pallet_id ? get(db, 'pallet', 'pallet_id', l.pallet_id) : null,
           serials: db._draft_serial.filter(s => s.gr_id === gr.gr_id && s.line_no === l.line_no).map(s => s.serial_no) })) : [],
         uoms: isAdhoc(po) ? db.product_uom : db.product_uom.filter(u => pids.has(u.product_id)), versions: versionsOf(db.inventory.filter(i => pids.has(i.product_id) && here(i))),
@@ -2520,7 +2522,7 @@ function createRepo(store) {
     async listGR(ctx) {
       const db = read();
       return db.goods_receipt.filter(g => g.wh_id === ctx.wh_id && g.gr_status === 'POSTED').slice(-50).reverse().map(g => { const po = get(db, 'purchase_order', 'po_id', g.po_id); return { ...g, po_no: po.po_no, label: docLabel(db, po), by: (get(db, 'app_user', 'user_id', g.received_by) || {}).full_name,
-        lines: db.goods_receipt_line.filter(l => l.gr_id === g.gr_id).map(l => ({ ...l, product: get(db, 'product', 'product_id', l.product_id), lot: get(db, 'lot', 'lot_id', l.lot_id), loc: get(db, 'location', 'location_id', l.to_location_id).loc_code })) }; });
+        lines: db.goods_receipt_line.filter(l => l.gr_id === g.gr_id).map(l => ({ ...l, product: lprod(get(db, 'product', 'product_id', l.product_id)), lot: get(db, 'lot', 'lot_id', l.lot_id), loc: get(db, 'location', 'location_id', l.to_location_id).loc_code })) }; });
     },
     /** ยกเลิกใบรับที่ยืนยันแล้ว: ได้เมื่อของยังอยู่ครบที่เดิมและยังไม่ถูกจอง (เขียน ADJUST ติดลบ reason GR_REV) */
     async reverseGR(gr_id, ctx, key) {
@@ -3694,7 +3696,7 @@ function createRepo(store) {
       const k = [t.txn_type, t.created_at, t.product_id, t.lot_id, t.from_location_id, t.to_location_id, t.from_pallet_id, t.to_pallet_id, t.ref_doc_type, t.ref_doc_id, t.reason_code, t.serial_id ? 's' : t.txn_id, Math.sign(t.qty_base)].join('|');
       const g = groups.get(k); if (g) { g.qty = r3(g.qty + t.qty_base); g.n++; return; }
       const ref = t.ref_doc_type === 'GR' ? get(db, 'goods_receipt', 'gr_id', t.ref_doc_id) : t.ref_doc_type === 'ISSUE' ? get(db, 'issue_order', 'issue_order_id', t.ref_doc_id) : null;
-      groups.set(k, { id: t.txn_id, type: t.txn_type, at: t.created_at, qty: t.qty_base, n: 1, product: get(db, 'product', 'product_id', t.product_id), lot_no: get(db, 'lot', 'lot_id', t.lot_id).lot_no,
+      groups.set(k, { id: t.txn_id, type: t.txn_type, at: t.created_at, qty: t.qty_base, n: 1, product: lprod(get(db, 'product', 'product_id', t.product_id)), lot_no: get(db, 'lot', 'lot_id', t.lot_id).lot_no,
         from: at(t.from_location_id, t.from_pallet_id), to: at(t.to_location_id, t.to_pallet_id), reason: t.reason_code, ref: ref ? ref.gr_no || ref.issue_no : t.ref_doc_type, by: get(db, 'app_user', 'user_id', t.created_by).full_name });
     });
     return [...groups.values()].map(g => ({ ...g, pack: packs(Math.abs(g.qty), db.product_uom.filter(u => u.product_id === g.product.product_id)) })).sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
@@ -4070,6 +4072,9 @@ EN_PAT.push(
   [/^ระบุของบนช่อง (\S+) ว่าอยู่บน LPN (\S+)$/, 'Marked items on slot $1 as on LPN $2'],
 );
 Object.assign(EN, {"คลัง": "Warehouse", "ผู้จำหน่าย": "Supplier", "ลูกค้า": "Customer", "สินค้า": "Product", "PO": "PO", "ล้าง": "Clear"});
+/* v.269: หน่วยนับไทยที่พิมพ์เอง + คำเบ็ดเตล็ด (เติมเฉพาะคีย์ที่ยังไม่มี) */
+(() => { const W = {"ขวด": "Bottle", "หลอด": "Tube", "ม้วน": "Roll", "ถุง": "Bag", "เครื่อง": "Unit", "กล่อง": "Box", "ซอง": "Sachet", "ก้อน": "Piece", "เล่ม": "Book", "กระป๋อง": "Can", "แท่ง": "Stick", "แผง": "Tray", "ถ้วย": "Cup", "ลูก": "Piece", "ชิ้น": "Piece", "แพ็ก": "Pack", "แพ็ค": "Pack", "พรุ่งนี้": "Tomorrow", "ไม่มีงานนับ": "No count tasks", "ความเคลื่อนไหวทั้งคลัง": "Warehouse-wide activity", "ลัง": "Case", "ถาด": "Tray"}; for (const k in W) if (EN[k] === undefined) EN[k] = W[k]; })();
+EN_PAT.push([/^พรุ่งนี้ (\d{1,2}:\d{2})$/, 'Tomorrow $1'], [/^ซ้อนบน (.+)$/, 'stacked on $1'], [/^รถคลัง (\d+)$/, 'Warehouse truck $1'], [/^(\d+) ใบ$/, '$1 pcs']);
 const I18N = {
   lang: 'th',
   init() { try { this.lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'th'; } catch (e) { this.lang = 'th'; } document.documentElement.lang = this.lang; if (this.lang === 'en') this.watch(); },
