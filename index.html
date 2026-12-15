@@ -504,7 +504,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.170';
+const APP_VER = '2026.12.10.171';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3216,11 +3216,12 @@ function createRepo(store) {
         return { deleted: p.lpn };
       });
     },
-    async newLpns(n, ctx, key) {
+    async newLpns(n, ctx, key, ptype) {
       return tx(key, db => {
-        const { wh } = begin(db, ctx, 'label'); n = Number(n); if (!Number.isInteger(n) || n < 1 || n > 500) fail('BAD_QTY', 'สร้างได้ครั้งละ 1 ถึง 500 ใบ');
+        const { wh } = begin(db, ctx, 'label'); n = Number(n);
+        const tid = ptype ? +ptype : null; if (tid) { const t = need(db, 'pallet_type', 'pallet_type_id', tid, ' ชนิดพาเลท'); if (t.wh_id !== ctx.wh_id) fail('WRONG_WH', 'ชนิดนี้ไม่ใช่ของคลังนี้'); } if (!Number.isInteger(n) || n < 1 || n > 500) fail('BAD_QTY', 'สร้างได้ครั้งละ 1 ถึง 500 ใบ');
         const head = `LPN-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`; let seq = db.pallet.reduce((m, p) => norm(p.lpn).startsWith(head) ? Math.max(m, parseInt(p.lpn.slice(head.length), 10) || 0) : m, 0);
-        const out = []; for (let i = 0; i < n; i++) { let lpn; do { lpn = head + pad(++seq, 6); } while (db.pallet.some(p => eq(p.lpn, lpn))); db.pallet.push({ pallet_id: nextId(db, 'pallet', 'pallet_id'), lpn, location_id: null, parent_pallet_id: null, status: 'EMPTY', is_active: 1 }); out.push(lpn); }
+        const out = []; for (let i = 0; i < n; i++) { let lpn; do { lpn = head + pad(++seq, 6); } while (db.pallet.some(p => eq(p.lpn, lpn))); db.pallet.push({ pallet_id: nextId(db, 'pallet', 'pallet_id'), lpn, location_id: null, parent_pallet_id: null, status: 'EMPTY', is_active: 1, pallet_type_id: tid }); out.push(lpn); }
         return { lpns: out };
       });
     },
@@ -6096,9 +6097,9 @@ async function assetsScreen() {
           async ret() { if (!await Sheet.confirm(`รับคืน ${r.code}?`, `<p>คืนจาก ${esc(r.loan.borrower)}</p>`, 'รับคืน', 'check')) return; await Repo.assetReturn({ kind: r.kind, ref_id: r.ref_id }, App.ctx, newKey('RET')); Feedback.ok('รับคืนแล้ว'); await S.load(); App.render(false); },
           async del() { const gone = r.can_delete; if (!await Sheet.confirm(`${gone ? 'ลบ' : 'เลิกใช้'} ${r.code}?`, gone ? '<p>ลบแล้วกู้คืนไม่ได้</p>' : '<p>เคยมีประวัติยืม จึงซ่อนจากรายการ ประวัติยังอยู่</p>', gone ? 'ลบ' : 'เลิกใช้', 'trash', true)) return;
             if (r.kind === 'PALLET') await Repo.palletDelete({ pallet_id: r.ref_id }, App.ctx, newKey('PAL')); else await Repo.assetDelete({ ref_id: r.ref_id }, App.ctx, newKey('ASTD')); Feedback.ok(gone ? 'ลบแล้ว' : 'เลิกใช้แล้ว'); await S.load(); App.render(false); } } }); },
-    mk() { const key = newKey('LPN');
-      Sheet.open({ title: 'สร้างเลข LPN ใหม่', body: `<label class="fld"><span>กี่ใบ</span><input name="n" type="number" inputmode="numeric" min="1" max="500" value="10"></label><p class="mute">ระบบรันเลขต่อจากเดิม ไม่ซ้ำ แปะที่พาเลทแล้วยิงตอนรับของหรือย้ายของ</p>`, foot: btn('save', 'check', 'สร้างและไปพิมพ์'),
-        act: { async save() { const q = Number(val('n')); if (!Number.isInteger(q) || q < 1) fail('BAD_QTY', 'จำนวนต้องเป็นจำนวนเต็ม'); const o = await Repo.newLpns(q, App.ctx, key); Sheet.close();
+    async mk() { const key = newKey('LPN'), types = await Repo.palletTypeList(App.ctx);
+      Sheet.open({ title: 'สร้างเลข LPN ใหม่', body: `<label class="fld"><span>กี่ใบ</span><input name="n" type="number" inputmode="numeric" min="1" max="500" value="10"></label><label class="fld"><span>ชนิดพาเลท <span class="mute">(ไม่บังคับ)</span></span><select name="pallet_type_id"><option value="">ไม่ระบุ</option>${types.map(t => `<option value="${t.pallet_type_id}">${esc(t.code)} · ${esc(t.name)}</option>`).join('')}</select></label><p class="mute">ระบบรันเลขต่อจากเดิม ไม่ซ้ำ แปะที่พาเลทแล้วยิงตอนรับของหรือย้ายของ</p>`, foot: btn('save', 'check', 'สร้างและไปพิมพ์'),
+        act: { async save() { const q = Number(val('n')), tid = val('pallet_type_id'); if (!Number.isInteger(q) || q < 1) fail('BAD_QTY', 'จำนวนต้องเป็นจำนวนเต็ม'); const o = await Repo.newLpns(q, App.ctx, key, tid || null); Sheet.close();
           App.printJob = { title: `LPN ใหม่ ${o.lpns.length} ใบ`, back: '#/assets', items: o.lpns.map(code => ({ label_type: 'LPN', code, lpn: code, title: 'พาเลท', sub: App.wh.wh_name })), kind: 'lpn', note: `${o.lpns[0]} ถึง ${o.lpns[o.lpns.length - 1]}` }; App.go('#/print'); } } }); } };
   return S;
 }
