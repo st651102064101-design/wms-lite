@@ -506,7 +506,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.182';
+const APP_VER = '2026.12.10.183';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2917,6 +2917,31 @@ function createRepo(store) {
         return { rack: rackName, made };
       });
     },
+    /* ===== ซ้อมรับของ: PO ทดสอบแยกจาก PO จริง (เลขขึ้นต้น DRILL-) ไว้ซ้อมยิงรับของเหมือนหน้างาน ===== */
+    async drillList(ctx) {
+      const db = read();
+      const bc = p => { const u = db.product_uom.find(x => x.product_id === p.product_id && x.barcode && x.uom_code === p.base_uom) || db.product_uom.find(x => x.product_id === p.product_id && x.barcode); const b = u ? null : db.product_barcode.find(x => x.product_id === p.product_id && x.is_active); return u ? u.barcode : b ? b.barcode : ''; };
+      const rows = db.purchase_order.filter(p => p.wh_id === ctx.wh_id && String(p.po_no).startsWith('DRILL-')).sort((a, b) => b.po_id - a.po_id).map(po => ({ po_id: po.po_id, po_no: po.po_no, status: po.po_status,
+        lines: db.po_line.filter(l => l.po_id === po.po_id).map(l => { const p = get(db, 'product', 'product_id', l.product_id); return { sku: p.sku, name: p.product_name, uom: l.uom_code, ordered: l.ordered_qty, received: l.received_qty, barcode: bc(p) }; }) }));
+      const other = db.product.find(p => p.sku === '711-PEPSI-1L');
+      return { rows, other: other ? { name: other.product_name, barcode: bc(other) } : null };
+    },
+    async drillStart(ctx, key) {
+      return tx(key, db => {
+        begin(db, ctx, 'doc');
+        const spec = [['711-COKE-1L', 48], ['711-WATER-600', 120], ['711-CHIPS-ORIG-48', 60], ['711-TISSUE-ROLL', 24]], hasBc = p => db.product_uom.some(u => u.product_id === p.product_id && u.barcode) || db.product_barcode.some(b => b.product_id === p.product_id && b.is_active);
+        let ps = spec.map(([sku, q]) => [db.product.find(p => p.sku === sku && p.is_active !== 0), q]).filter(([p]) => p && hasBc(p));
+        if (ps.length < 2) ps = db.product.filter(p => p.is_active !== 0 && hasBc(p)).slice(0, 3).map(p => [p, 24]);   // คลังที่ไม่มีสินค้าตัวอย่าง ใช้สินค้าที่มีบาร์โค้ดแทน
+        if (ps.length < 2) fail('NO_PRODUCT', 'ไม่พบสินค้าตัวอย่างสำหรับซ้อม');
+        const sup = db.supplier.find(s => s.supplier_code === 'SUP-001') || db.supplier.find(s => s.is_active !== 0); if (!sup) fail('NO_SUPPLIER', 'ไม่มีผู้จำหน่ายให้ใช้ซ้อม');
+        const d = now().slice(2, 10).replace(/-/g, ''), n = db.purchase_order.filter(p => String(p.po_no).startsWith('DRILL-' + d)).length + 1, po_no = `DRILL-${d}-${n}`;
+        const po = { po_id: nextId(db, 'purchase_order', 'po_id'), supplier_id: sup.supplier_id, wh_id: ctx.wh_id, po_no, po_status: 'OPEN', ordered_at: now(), ordered_by: ctx.user_id, po_type: 'PO', customer_id: null, ref_issue_id: null };
+        db.purchase_order.push(po);
+        ps.forEach(([p, q], i) => db.po_line.push({ po_id: po.po_id, line_no: i + 1, product_id: p.product_id, uom_code: p.base_uom, ordered_qty: q, received_qty: 0, unit_cost: null, lot_id: null }));
+        audit(db, { user_id: ctx.user_id, wh_id: ctx.wh_id, action: 'MASTER_ADD', entity: 'purchase_order', entity_id: po.po_id, summary: `สร้าง PO ซ้อมรับของ ${po_no}` });
+        return { po_id: po.po_id, po_no };
+      });
+    },
     async cancelDoc(ent, id, ctx, key) {
       return tx(key, db => {
         begin(db, ctx, 'doc'); const E = ENT[ent], r = need(db, ent, E.pk, id, E.title);
@@ -4292,7 +4317,7 @@ async function startReceiveReturn() {
 }
 function receiveExtra() {
   const S = { parent: '#/receive' };
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'รับเข้า')}<div class="cards"><a class="card" href="#/dock"><span class="row">${ic('truck')}<span class="grow"><b>นัดรถเข้าส่ง</b><br><span class="mute small">ตารางรถเข้า เช็กอินรถถึง</span></span></span></a><a class="card" href="#/grlist"><span class="row">${ic('clipboard')}<span class="grow"><b>ใบรับที่ยืนยันแล้ว</b><br><span class="mute small">ดูหรือยกเลิกใบที่รับไปแล้ว</span></span></span></a><a class="card" href="#/scantest"><span class="row">${ic('scan')}<span class="grow"><b>ทดสอบยิงบาร์โค้ด</b><br><span class="mute small">ดูว่าเครื่องอ่านรหัสได้อะไรบ้าง</span></span></span></a></div></div>`;
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'รับเข้า')}<div class="cards"><a class="card" href="#/dock"><span class="row">${ic('truck')}<span class="grow"><b>นัดรถเข้าส่ง</b><br><span class="mute small">ตารางรถเข้า เช็กอินรถถึง</span></span></span></a><a class="card" href="#/grlist"><span class="row">${ic('clipboard')}<span class="grow"><b>ใบรับที่ยืนยันแล้ว</b><br><span class="mute small">ดูหรือยกเลิกใบที่รับไปแล้ว</span></span></span></a><a class="card" href="#/drill"><span class="row">${ic('scan')}<span class="grow"><b>ซ้อมรับของ</b><br><span class="mute small">PO ทดสอบ พร้อมบาร์โค้ดให้ยิงจริง</span></span></span></a><a class="card" href="#/scantest"><span class="row">${ic('scan')}<span class="grow"><b>ทดสอบยิงบาร์โค้ด</b><br><span class="mute small">ดูว่าเครื่องอ่านรหัสได้อะไรบ้าง</span></span></span></a></div></div>`;
   return S;
 }
 const RETURN_FAB = () => App.can('adhoc') ? [{ l: 'รับคืนจากลูกค้า', i: 'reset', run: () => startReceiveReturn() }, { l: 'รับคืนจากใบเบิก', i: 'hand', run: () => startIssueReturn() }] : [];
@@ -6449,6 +6474,12 @@ async function runSelfTest() {
     const w2 = await t.R.destWarnings({ location_id: 101, product_ids: [], lot_ids: [], pallet_ids: [pid], on_pallet: false, new_pallet: false, from_location_id: null, adds: [] }, ADM);
     is(w2.some(x => x.includes('ใหญ่กว่าช่อง')), false, 'ช่องไม่ตั้งขนาดไม่เตือน');
   });
+  await T('Drill', 'ซ้อมรับของ สร้าง PO ทดสอบแยกและยกเลิกได้', async t => {
+    const o = await t.R.drillStart(ADM, 'DR1'), l = await t.R.drillList(ADM), p = l.rows.find(x => x.po_no === o.po_no);
+    is([!!p, p && p.lines.length >= 2, p && p.lines.every(x => !!x.barcode), o.po_no.startsWith('DRILL-')], [true, true, true, true], 'PO ซ้อมมีรายการและบาร์โค้ด');
+    await t.R.cancelDoc('purchase_order', o.po_id, ADM, 'DR2');
+    is(t.db().purchase_order.find(x => x.po_id === o.po_id).po_status, 'CANCELLED', 'ยกเลิกได้');
+  });
   await T('PalletCond', 'พาเลทที่ชำรุดหรือรอซ่อมมีคำเตือนก่อนวาง', async t => {
     const ty = await t.R.palletTypeSave({ code: 'PT-BAD', name: 'ชำรุด', condition: 'DAMAGED' }, ADM, 'PC1');
     const l = await t.R.newLpns(1, ADM, 'PC2'), pid = t.db().pallet.find(p => p.lpn === l.lpns[0]).pallet_id; await t.R.palletSetType({ pallet_id: pid, pallet_type_id: ty.pallet_type_id }, ADM, 'PC3');
@@ -7610,8 +7641,8 @@ function scanFormat(code) {
 }
 async function scanTestScreen() {
   const S = { parent: '#/receive', log: [], t0: 0 };
-  S.html = () => `<div class="pane">${top_('ทดสอบยิงบาร์โค้ด', 'ยิงใส่ช่องด้านล่าง แล้วดูผลที่เครื่องอ่านได้')}${Scanner.field('ยิงบาร์โค้ดที่นี่', { id: 'stIn' })}
-    <div class="row"><div class="grow"><b class="num">${S.log.length}</b> <span class="mute">ครั้งที่ยิง</span></div>${S.log.length ? `<button class="btn thin" data-act="clear">${ic('trash')}ล้างผล</button>` : ''}</div>
+  S.html = () => `<div class="pane">${top_('ทดสอบยิงบาร์โค้ด', 'ยิงใส่ช่องด้านล่าง แล้วดูผลที่เครื่องอ่านได้')}${Scanner.field('ยิงบาร์โค้ดที่นี่', { id: 'stIn' }).replace('<label class="scanbox"', '<label class="scanbox" style="flex:none;height:64px"')}
+    <div class="row" style="flex:none"><div class="grow"><b class="num">${S.log.length}</b> <span class="mute">ครั้งที่ยิง</span></div>${S.log.length ? `<button class="btn thin" data-act="clear">${ic('trash')}ล้างผล</button>` : ''}</div>
     ${S.log.length ? `<div class="cards">${S.log.map(x => `<div class="card"><div class="row">${ic('check')}<b class="mono grow wrap">${esc(x.code)}</b></div><div class="pills"><span class="pill">${esc(x.fmt)}</span><span class="pill">${x.len} ตัว</span><span class="pill">${x.ms} ms</span>${x.gs1 ? Object.entries(x.gs1).filter(([, v]) => v != null && v !== '').map(([k, v]) => `<span class="pill">${esc(k)}: <span class="mono">${esc(String(v))}</span></span>`).join('') : ''}</div></div>`).join('')}</div>` : empty('scan', 'ยังไม่มีการยิง')}</div>`;
   S.act = { clear() { S.log = []; App.render(false); } };
   S.after = () => {
@@ -7629,7 +7660,30 @@ async function scanTestScreen() {
   return S;
 }
 
-const ROUTES = { scantest: scanTestScreen, assets: assetsScreen, pallets: palletsScreen, audit: auditScreen, problems: problemsScreen, help: helpScreen, work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, files: filesScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
+/** ซ้อมรับของ: สร้าง PO ทดสอบ (DRILL-) พร้อมใบรหัสบาร์โค้ดให้ยิงจริง แล้วไปรับที่หน้ารับเข้าตามปกติ */
+async function drillScreen() {
+  const S = { parent: '#/receive' };
+  S.reload = async () => { S.d = await Repo.drillList(App.ctx); };
+  await S.reload();
+  const bar = (code, name) => code ? `<div class="card" style="text-align:center"><div class="mute small wrap" style="margin-bottom:6px">${esc(name)}</div>${barSvg(code, 'style="width:100%;max-width:360px;height:64px;fill:#000;background:#fff;padding:6px 0"')}<div class="mono" style="margin-top:4px">${esc(code)}</div></div>` : '';
+  const poCard = p => `<div class="card"><div class="row"><b class="mono grow">${esc(p.po_no)}</b><span class="pill ${p.status === 'CLOSED' ? 'ok' : ''}">${esc(p.status)}</span></div>
+    <div class="mute small" style="margin:6px 0">ต้องรับ: ${p.lines.map(l => `${esc(l.name)} ${fmt(l.ordered)} ${esc(l.uom)} (รับแล้ว ${fmt(l.received)})`).join(' · ')}</div>
+    <div class="row" style="gap:8px"><a class="btn thin" href="#/receive/${p.po_id}">${ic('inbox')}ไปรับของ PO นี้</a>${p.status === 'OPEN' && p.lines.every(l => !l.received) ? `<button class="btn thin" data-act="cancel" data-id="${p.po_id}">${ic('trash')}ยกเลิก PO ซ้อม</button>` : ''}</div>
+    <h3 style="margin:14px 0 6px">1) ยิงเลข PO ที่หน้ารับเข้า</h3>${bar(p.po_no, 'เลข PO')}
+    <h3 style="margin:14px 0 6px">2) ยิงสินค้าตามที่มาส่ง</h3>${p.lines.map(l => bar(l.barcode, `${l.name} · ต้องรับ ${fmt(l.ordered)} ${l.uom}`)).join('')}</div>`;
+  S.html = () => `<div class="pane">${top_('ซ้อมรับของ', 'PO ทดสอบแยกจาก PO จริง ใช้ยิงจากหน้าจอหรือพิมพ์ใบนี้')}
+    <div class="notice">${ic('alert')}<span>สร้าง PO ซ้อมแล้วไปที่หน้ารับเข้า ยิงเลข PO ตามด้วยสินค้าทีละชิ้นเหมือนรถมาส่งจริง ระบบจะรับเข้าสต็อกจริง ถ้าไม่ต้องการ ให้ยกเลิก PO ก่อนรับ หรือยกเลิกใบรับที่ ใบรับที่ยืนยันแล้ว</span></div>
+    ${btn('start', 'plus', 'เริ่มซ้อม สร้าง PO ทดสอบ', { main: true })}
+    ${S.d.rows.length ? `<div class="cards">${S.d.rows.map(poCard).join('')}</div>` : empty('inbox', 'ยังไม่มี PO ซ้อม กดเริ่มซ้อมด้านบน')}
+    ${S.d.other ? `<h2>3) ซ้อมกรณีปัญหา</h2><div class="cards"><div class="card"><b>ของที่ไม่อยู่ใน PO</b><div class="mute small">ยิงแล้วระบบควรเตือนว่าไม่อยู่ใน PO นี้</div></div>${bar(S.d.other.barcode, S.d.other.name + ' (ไม่อยู่ใน PO)')}${bar('9999999999994', 'รหัสที่ระบบไม่รู้จัก')}<div class="card"><b>ยิงซ้ำ / เกินจำนวน</b><div class="mute small">ลองยิงสินค้าเดิมเกินจำนวนที่ต้องรับ แล้วดูว่าระบบเตือนหรือไม่</div></div></div>` : ''}</div>`;
+  S.act = {
+    async start() { const o = await Repo.drillStart(App.ctx, newKey('DRILL')); Feedback.ok(`สร้าง ${o.po_no} แล้ว`); await S.reload(); App.render(false); },
+    async cancel(d) { if (!await Sheet.confirm('ยกเลิก PO ซ้อมนี้?', '<div class="card">PO ซ้อมที่ยังไม่ได้รับของ ยกเลิกแล้วไม่กระทบสต็อก</div>', 'ยกเลิก PO', 'trash', true)) return; await Repo.cancelDoc('purchase_order', +d.id, App.ctx, newKey('DRILLX')); Feedback.ok('ยกเลิกแล้ว'); await S.reload(); App.render(false); }
+  };
+  return S;
+}
+
+const ROUTES = { drill: drillScreen, scantest: scanTestScreen, assets: assetsScreen, pallets: palletsScreen, audit: auditScreen, problems: problemsScreen, help: helpScreen, work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, files: filesScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
 /* Chrome บน MC3390R ไม่รู้จัก dvh และ 100vh รวมพื้นที่ใต้แถบปุ่มระบบ ทำให้เมนูล่างถูกบัง */
 function fitScreen() {
   try {
