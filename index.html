@@ -455,6 +455,12 @@ body.fbar-off .fbar{transform:translateY(-130%);pointer-events:none}
 .fsearch svg.i{width:22px;height:22px;color:var(--pri)}
 .fsearch input{border:0!important;box-shadow:none!important;background:none!important;flex:1;min-width:0;height:44px;font-size:18px;padding:0}
 .fsearch input:focus{outline:none}.fcount{white-space:nowrap}
+/* v.223: ตัวกรองแบบปุ่มเลือก */
+.frow{display:flex;gap:8px;align-items:stretch}
+.fbtn{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:52px;padding:6px 14px;border:2px solid var(--line);border-radius:var(--r);background:#fff;text-align:left}
+.fbtn>span{flex:none}.fbtn>b{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fbtn.on{border-color:var(--pri);background:var(--pri-bg)}
+.fclr{flex:none;width:52px;border:2px solid var(--line);border-radius:var(--r);background:#fff;display:grid;place-items:center}
 </style>
 </head>
 <body data-sec="receive">
@@ -687,7 +693,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.222';
+const APP_VER = '2026.12.10.223';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5590,9 +5596,11 @@ async function stockScreen([k, id]) {
       + sec('', P.map((x, n, all) => (n === 0 || all[n - 1].cat !== x.cat ? `<div class="cathd" style="background:none;font-size:13px;color:#64748b;padding:8px 2px 2px">${esc(x.cat)} · ${P.filter(y => y.cat === x.cat).length}</div>` : '') + `<a class="card ${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div style="text-align:right"><div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(baseName(x.product))}</div></div></div>${convHint(x.on_hand, x.uoms, x.product) ? `<div class="mute small">= ${esc(convHint(x.on_hand, x.uoms, x.product))}</div>` : ''}<div class="pills">${x.stock_state === 'OUT' ? `<span class="pill bad">${ic('x')}หมด · พร้อมใช้ 0</span>` : x.stock_state === 'LOW' ? `<span class="pill warn">${ic('alert')}ใกล้หมด · พร้อมใช้ ${fmt(x.available)} (จุดสั่ง ${fmt(x.reorder)})</span>` : `<span class="pill ok">พร้อมใช้ ${fmt(x.available)}</span>`}${x.allocated ? `<span class="pill warn">${ic('mark')}จอง ${fmt(x.allocated)}</span>` : ''}</div>${x.rows.slice(0, 3).map(i => `<div class="row small mute" style="margin-top:6px"><span class="mono">${esc(i.location.loc_code)}</span><span class="grow mono wrapok">${esc([i.lot.lot_no !== 'NO-LOT' && i.lot.lot_no, i.pallet && i.pallet.lpn].filter(Boolean).join(' · '))}</span><b class="num">${fmt(i.on_hand_qty)}</b></div>`).join('')}${x.rows.length > 3 ? `<div class="small mute" style="margin-top:6px">อีก ${x.rows.length - 3} ที่</div>` : ''}</a>`).join('') + catRows(r.products, S.cats || []));
     return html || (S.q || S.st || S.cat ? empty('search', 'ไม่พบ ลองล้างตัวกรอง') : empty('box', 'ยังไม่มีสินค้า') + link_('product', 'เพิ่มสินค้า'));
   };
-  const chips = () => { const ps = S.r.products, cats = [...new Set(ps.map(x => x.cat))], b = (act, v, l, on) => `<button data-act="${act}" data-v="${esc(v)}" aria-pressed="${on}">${esc(l)}</button>`;
-    if (ps.length < 3 && !S.st && !S.cat) return '';
-    return `<div class="fbar"><div class="seg" role="group" aria-label="สถานะ" style="flex-wrap:nowrap">${[['', 'ทั้งหมด'], ['LOW', 'ใกล้หมด'], ['OUT', 'หมด']].map(([v, l]) => b('fst', v, l, S.st === v)).join('')}</div>${cats.length > 1 ? `<div class="seg" role="group" aria-label="หมวด" style="margin-top:6px;overflow-x:auto;flex-wrap:nowrap">${b('fcat', '', 'ทุกหมวด', !S.cat)}${cats.map(c => b('fcat', c, c, S.cat === c)).join('')}</div>` : ''}</div>`; };
+  const ST_NAME = { '': 'ทั้งหมด', LOW: 'ใกล้หมด', OUT: 'หมด' };
+  /* ตัวกรองแบบปุ่มเปิดรายการเลือก: หมวดกี่ร้อยหมวดก็ไม่ล้นจอ ข้อความไม่บีบ */
+  const chips = () => { const ps = S.r.products; if (ps.length < 3 && !S.st && !S.cat) return '';
+    const f = (act, label, val, on) => `<button class="fbtn ${on ? 'on' : ''}" data-act="${act}"><span class="mute small">${label}</span><b class="cut">${esc(val)}</b>${ic('down')}</button>`;
+    return `<div class="fbar"><div class="frow">${f('fst', 'สถานะ', ST_NAME[S.st], !!S.st)}${f('fcat', 'หมวด', S.cat || 'ทุกหมวด', !!S.cat)}${S.st || S.cat ? `<button class="fclr" data-act="fclr" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`; };
   const listHtml = () => `<h1>สต็อก</h1>${methodSeg('stock', false)}${Scanner.box('ยิงหรือค้นหา', { icon: 'search', value: S.q, id: 'q' })}<div id="chips">${chips()}</div><div class="cards" id="res">${results()}</div>${App.can('count') ? moreCard('#/stock/extra', Rfid.ready ? 'นับสต็อก · เขียนแท็ก · เรดาร์' : 'นับสต็อก') : ''}`;
   const rowCard = i => `<button class="card ${S.sel === i.stock_id ? 'on' : ''} ${i.on_hand_qty ? '' : 'off'}" data-act="sel" data-id="${i.stock_id}" aria-pressed="${S.sel === i.stock_id}"><div class="row"><div class="grow">${k === 'p' || k === 's' ? `<b class="mono" style="font-size:22px">${esc(i.location.loc_code)}</b><div class="mute small">${esc(locWords(i.location))}</div>` : prod(i.product)}</div><div style="text-align:right"><span class="mid">${fmt(i.on_hand_qty)}</span> <span class="unit">${esc(baseName(i.product))}</span></div></div><div class="pills"><span class="pill ok">พร้อมใช้ ${fmt(i.available_qty)}</span>${i.allocated_qty ? `<span class="pill warn">${ic('mark')}จอง ${fmt(i.allocated_qty)}</span>` : ''}${holdPill(i.location)}${expPill(i.lot)}${packTxt(i.on_hand_qty, i.product)}${k === 't' ? '' : i.pallet ? palTxt(i.pallet) : noPal}${lotTxt(i.lot)}${k === 'l' || k === 'p' || k === 's' ? '' : `<span class="pill">${ic('pin')}${esc(i.location.loc_code)}</span>`}${i.src ? `<div class="mute small" style="width:100%">รับจาก ${esc(i.src.supplier || '-')} · PO ${esc(i.src.po_no || '-')} · ${esc(i.src.gr_no || '')}</div>` : ''}</div></button>`;
   const detail = () => {
@@ -5616,7 +5624,9 @@ async function stockScreen([k, id]) {
     await find(code); const t = S.r; if (!t.products.length && !t.locations.length && !t.pallets.length && !t.serials.length) { const q = $('#q'); if (q) q.select(); fail('NOT_FOUND', `ไม่พบ ${code}`); } if (t.products.length === 1 && !t.locations.length && !t.pallets.length && !t.serials.length) App.go('#/stock/p/' + t.products[0].product.product_id);
   };
   S.act = {
-    fst: d => { S.st = d.v; App.render(false); }, fcat: d => { S.cat = d.v; App.render(false); },
+    async fst() { const v = await Sheet.choose('สถานะสต็อก', Object.entries(ST_NAME).map(([k, l]) => ({ label: l, sub: S.st === k ? 'เลือกอยู่' : '', icon: 'filter', value: { k } }))); if (v) { S.st = v.k; App.render(false); } },
+    async fcat() { const cs = [...new Set(S.r.products.map(x => x.cat))].sort((a, b) => String(a).localeCompare(String(b), 'th')); const v = await Sheet.choose('หมวดสินค้า', [{ label: 'ทุกหมวด', sub: S.cat ? '' : 'เลือกอยู่', icon: 'filter', value: { k: '' } }, ...cs.map(c => ({ label: c, sub: `${fmt(S.r.products.filter(x => x.cat === c).length)} รายการ${S.cat === c ? ' · เลือกอยู่' : ''}`, icon: 'box', value: { k: c } }))]); if (v) { S.cat = v.k; App.render(false); } },
+    fclr() { S.st = ''; S.cat = ''; App.render(false); },
     tab: d => { S.tab = d.t; App.render(); }, sel: d => { S.sel = +d.id === S.sel ? null : +d.id; const p = [mainEl, mainEl.querySelector('.detail')], y = p.map(x => x.scrollTop); App.render(false); [mainEl, mainEl.querySelector('.detail')].forEach((x, i) => { x.scrollTop = y[i]; }); },
     move: () => { back_ = location.hash; App.go(k === 's' ? '#/move/s/' + id : '#/move/r/' + S.sel); }, pal: () => { back_ = location.hash; App.go('#/move/t/' + id); },
     adj: () => { if (!App.can('adjust')) fail('FORBIDDEN', 'ไม่มีสิทธิ์ปรับยอด'); back_ = location.hash; App.go('#/stock/adj/' + S.sel); }
