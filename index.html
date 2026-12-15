@@ -778,7 +778,7 @@ const APP_VER = '2026.12.10.275';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
-const roleName = r => ROLE_TH[r] ? (I18N.lang === 'en' ? ROLE_EN[r] : `${ROLE_TH[r]} / ${ROLE_EN[r]}`) : r;
+const roleName = r => ROLE_TH[r] ? (typeof I18N !== 'undefined' && I18N.lang === 'en' ? ROLE_EN[r] : `${ROLE_TH[r]} / ${ROLE_EN[r]}`) : r;
 /** แบ่งผู้ใช้ตามคลัง (มี work_whs = ขึ้นทุกคลังที่ทำงานได้ ไม่มี = คลังเริ่มต้น) คลัง first ขึ้นก่อน ในกลุ่มเรียงตามตำแหน่งแล้วชื่อ; คลังที่ปิดหรือไม่ระบุรวมไว้ท้าย */
 const roleGroups = users => ROLES.map(r => [r, users.filter(u => u.role === r).sort((a, b) => a.full_name.localeCompare(b.full_name, 'th'))]).filter(([, us]) => us.length);
 const usersByWh = (users, whs, first) => {
