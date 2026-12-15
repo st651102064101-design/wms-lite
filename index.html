@@ -697,7 +697,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.236';
+const APP_VER = '2026.12.10.237';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1623,7 +1623,7 @@ function createRepo(store) {
         return byCode(code) || (() => { const s = db.product.find(x => eq(x.sku, code)); return s ? { type: 'product', product: s, uom_code: null } : null; })();
       },
       location() { const l = ctx && db.location.find(x => x.wh_id === ctx.wh_id && eq(x.loc_code, code)); if (l) return { type: 'location', location: l }; const a = ctx && (db.location_alias || []).find(x => x.wh_id === ctx.wh_id && eq(x.alias_code, code)), al = a && get(db, 'location', 'location_id', a.location_id); return al && al.wh_id === ctx.wh_id ? { type: 'location', location: al, alias: code } : null; },
-      pallet() { const g = gs1(code), c = g && g.sscc ? g.sscc : code, t = ctx && (db.pallet.find(x => eq(x.lpn, c)) || db.pallet.find(x => x.old_lpn && eq(x.old_lpn, c)) || db.pallet.find(x => x.supplier_code && eq(x.supplier_code, c) && (get(db, 'location', 'location_id', x.location_id) || {}).wh_id === ctx.wh_id)); return t ? { type: 'pallet', pallet: t, location: get(db, 'location', 'location_id', t.location_id) || null } : null; },
+      pallet() { const g = gs1(code), c = g && g.sscc ? g.sscc : code, t = ctx && (db.pallet.find(x => eq(x.lpn, c)) || db.pallet.find(x => x.old_lpn && eq(x.old_lpn, c)) || db.pallet.find(x => x.supplier_code && eq(x.supplier_code, c) && (!x.location_id || (get(db, 'location', 'location_id', x.location_id) || {}).wh_id === ctx.wh_id))); return t ? { type: 'pallet', pallet: t, location: get(db, 'location', 'location_id', t.location_id) || null } : null; },
       // S/N เดียวกันซ้ำข้ามสินค้าได้ (UK = product_id + serial_no) จึงบอกจำนวนที่พบในคลังนี้ด้วย
       serial() { const n = ctx ? db.serial.filter(x => eq(x.serial_no, code)) : [], h = n.filter(x => serialWh(db, x) === ctx.wh_id); return n.length ? { type: 'serial', serial: h[0] || n[0], count: h.length } : null; },
       epc() {
