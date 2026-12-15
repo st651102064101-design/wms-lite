@@ -494,6 +494,42 @@ body.gate .pad .btn{font-size:26px}
 .scanwrap .btn[data-act=kbd]{flex:none;white-space:nowrap}
 .scanwrap{container-type:inline-size}
 @container (max-width:320px){.scanwrap .btn[data-act=kbd]{padding:0 12px}.scanwrap .btn[data-act=kbd] .kbdtxt{display:none}}
+/* ===== v.255 Minimal: เรียบ ไร้เงา สีเน้นเฉพาะสิ่งที่เลือก/ปุ่มหลัก ===== */
+/* 1) สี เงา กรอบ */
+.card,.kpi>a,.kpi>div,.lstats>div,.ln,.btn:not(.main),.seg button,.seg a,.stepper button,.stepper input,#btnUser,.fsearch,.rep,.pad .btn,.fld input,.fld select,.fld textarea,.ln input,.ln select,.scanwrap:not(:has(.scanbox:not([hidden]))){box-shadow:none}
+.btn.main{box-shadow:none}
+@media (hover:hover){button.card:hover,a.card:hover{box-shadow:none;background:#FAFBFC}}
+h1{font-weight:700}.tile{font-weight:600}
+header svg.i,.top svg.i,.card svg.i,.tile svg.i,.btn svg.i,.ico svg.i,.seg svg.i,.plate svg.i{color:var(--ink)}
+.empty svg.i{color:#9CA3AF}
+.card svg.i:last-child:not(:first-child){color:#B4BAC2}
+.card.t-ok>.row>svg.i:first-child{color:var(--ok)}.card.t-warn>.row>svg.i:first-child{color:var(--warn)}.card.t-bad>.row>svg.i:first-child{color:var(--bad)}.card.t-info>.row>svg.i:first-child{color:var(--info)}
+.card .wk svg.i,.wk svg.i{color:var(--c)}
+.btn.red svg.i{color:var(--bad)}
+.btn.main svg.i,.fab svg.i,.tile.on svg.i,.seg [aria-pressed=true] svg.i,.seg [aria-selected=true] svg.i{color:#fff}
+.fbtn,.fclr{border:0;border-radius:999px;background:#fff}
+.fbtn.on{background:var(--pri-bg);color:var(--pri)}.fbtn.on>b{color:var(--pri)}
+/* 2) จอกว้าง: เมนูแคปซูลเข้มลอยกลางล่าง แทนแถบซ้าย (เหลือ 2 คอลัมน์) */
+@media (min-width:768px) and (min-height:501px){
+  #app,body.bars-off:not(.gate) #app{grid-template:var(--head) minmax(0,1fr) 78px/minmax(0,1fr);grid-template-areas:"head" "main" "nav"}
+  #nav{grid-area:nav;justify-self:center;align-self:center;display:flex;gap:4px;background:#1E2023;border:0;border-radius:999px;padding:6px;box-shadow:0 8px 24px rgba(16,24,40,.18);overflow:visible;height:auto}
+  #nav a{height:52px;min-width:56px;padding:0 16px;flex-direction:row;gap:8px;border:0!important;border-radius:999px;color:#A3A8AF;background:none;font-size:16px}
+  #nav a svg.i,#nav a[aria-current] svg.i{color:currentColor;width:24px;height:24px}
+  #nav a:not([aria-current]) span{display:none}
+  #nav a[aria-current]{background:var(--pri);color:#fff}
+  @media (hover:hover){#nav a:not([aria-current]):hover{color:#fff}}
+  .split>.list{border-right:0}
+  body.gate #nav{display:none}
+}
+/* 3) เมนูรายงาน/ข้อมูลหลัก: รายการเรียบในแผ่นขาวเดียว + ตัวเลขสรุปเป็นแผ่นเดียว */
+.grid:has(>a.card.tile){grid-template-columns:1fr;gap:2px;background:#fff;border-radius:var(--r);padding:6px}
+.grid>a.card.tile{min-height:56px;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px;font-size:17px;padding:8px 12px;border:0;border-radius:14px;background:none}
+.grid>a.card.tile svg.i{width:22px;height:22px;color:var(--mute)}
+.grid>a.card.tile.on{background:var(--pri-bg);color:var(--pri)}.grid>a.card.tile.on svg.i{color:var(--pri)}
+@media (hover:hover){.grid>a.card.tile:not(.on):hover{background:var(--soft)}}
+.kpi{gap:0;background:#fff;border-radius:var(--r);padding:4px}
+.kpi>a,.kpi>div{background:none;border:0;border-radius:12px;padding:8px 10px}
+.kpi>a b{color:var(--pri)}
 </style>
 </head>
 <body data-sec="receive">
@@ -726,7 +762,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.254';
+const APP_VER = '2026.12.10.255';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
