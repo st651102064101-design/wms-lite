@@ -506,7 +506,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.186';
+const APP_VER = '2026.12.10.187';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2898,6 +2898,18 @@ function createRepo(store) {
         cur.forEach(l => { delete l._old; });
         audit(db, { user_id: ctx.user_id, wh_id: ctx.wh_id, action: 'MASTER_EDIT', entity: 'location', entity_id: null, summary: `จัดช่องแร็ค ${rack}`, detail: changed });
         return { changed: changed.filter(x => x[0] && x[1] && x[0] !== x[1]), closed: changed.filter(x => x[0] && !x[1]).map(x => x[0]) };
+      });
+    },
+    async setRackSize(d, ctx, key) {
+      return tx(key, db => {
+        begin(db, ctx, 'master');
+        const pat = setting(db, 'loc_pattern', ctx.wh_id) || 'ZRLS', zone = String(d.zone || ''), rack = String(d.rack || ''), locs = rackLocs(db, ctx, zone, rack, pat);
+        if (!locs.length) fail('NOT_FOUND', `ไม่พบแร็ค ${rack}`);
+        const dim = v => { if (v === '' || v == null) return null; const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 20000) fail('BAD_VALUE', 'ขนาดต้องเป็นจำนวนเต็ม 1–20000 มม.'); return n; };
+        const L = dim(d.length_mm), W = dim(d.width_mm), H = dim(d.height_mm); if ((L == null) !== (W == null)) fail('BAD_VALUE', 'ใส่ทั้งยาวและกว้าง หรือเว้นว่างทั้งคู่');
+        locs.forEach(l => { l.length_mm = L; l.width_mm = W; l.height_mm = H; });
+        audit(db, { user_id: ctx.user_id, wh_id: ctx.wh_id, action: 'MASTER_EDIT', entity: 'location', summary: `ตั้งขนาดช่องแร็ค ${rack} ${L == null ? 'ล้างขนาด' : `${L}×${W}${H ? '×' + H : ''} มม.`} (${locs.length} ช่อง)` });
+        return { n: locs.length };
       });
     },
     async copyRack(d, ctx, key) {
@@ -5840,7 +5852,7 @@ async function rackEditScreen(zone, rack) {
       <section class="rack">${S.levels.map((slots, li) => ({ slots, li })).reverse().map(({ slots, li }) => `<div class="lv"><b>ชั้น ${li + 1}</b>${slots.map((s, si) => slotBtn(s, li, si)).join('')}</div>${zrl ? '' : `<div class="tools"><button class="btn thin" data-act="addSlot" data-l="${li}">＋ ช่อง</button><button class="btn thin" data-act="delSlot" data-l="${li}">− ช่องท้าย</button></div>`}`).join('')}</section>
       <div class="tools">${zrl ? '' : '<button class="btn thin" data-act="merge">รวมช่องที่เลือก</button>'}<button class="btn thin" data-act="addLv">＋ ชั้นบน</button><button class="btn thin" data-act="delLv">− ชั้นบน</button></div>
       <div class="card"><div class="mute">รหัสที่จะได้</div><div class="mono">${esc(codes[0] || '')}${codes.length > 1 ? '<br>ถึง ' + esc(codes[codes.length - 1]) : ''}</div><div class="mute small">${fmt(codes.length)} ช่อง</div></div>
-      ${act(btn('copy', 'rack', 'คัดลอกเป็นแร็คถัดไป', { main: false }), btn('save', 'check', 'บันทึก'))}</div>`;
+      ${act(btn('size', 'pallet', 'ตั้งขนาดช่องทั้งแร็ค', { main: false }), btn('copy', 'rack', 'คัดลอกเป็นแร็คถัดไป', { main: false }), btn('save', 'check', 'บันทึก'))}</div>`;
   };
   const mark = () => { S.dirty = true; S.sel = []; App.render(false); };
   S.act = {
@@ -5863,6 +5875,11 @@ async function rackEditScreen(zone, rack) {
       const o = await Repo.saveRackShape({ zone, rack, levels: S.levels.map(slots => ({ slots: slots.map(s => ({ id: s.id, span: s.span })) })) }, App.ctx, newKey('RACKSV'));
       S.note = o.changed.length ? `รหัสที่เปลี่ยน: ${o.changed.map(x => x[0] + ' → ' + x[1]).join(', ')}` : 'บันทึกแล้ว';
       await S.reload(); Feedback.ok('บันทึกแร็คแล้ว'); App.render(false);
+    },
+    async size() {
+      const key = newKey('RACKSZ');
+      Sheet.open({ title: `ขนาดช่อง ${rack}`, body: `<div class="notice">${ic('alert')}<span>ใช้กับทุกช่องในแร็คนี้ เว้นว่างทั้งหมด = ไม่เช็กขนาด ระบบจะเตือนเมื่อพาเลทใหญ่กว่าช่องตอนย้าย/เก็บ</span></div><div class="btns two">${invInp('length_mm', 'ยาว (มม.)', '', 'inputmode="numeric"')}${invInp('width_mm', 'กว้าง (มม.)', '', 'inputmode="numeric"')}</div>${invInp('height_mm', 'สูงถึงคานบน (มม.)', '', 'inputmode="numeric"')}`,
+        foot: btn('go', 'check', 'บันทึกขนาด'), act: { async go() { const o = await Repo.setRackSize({ zone, rack, length_mm: sheetVal('length_mm'), width_mm: sheetVal('width_mm'), height_mm: sheetVal('height_mm') }, App.ctx, key); Sheet.close(); Feedback.ok(`ตั้งขนาด ${o.n} ช่องแล้ว`); } } });
     },
     async copy() {
       if (S.dirty) return Feedback.bad('บันทึกการแก้ก่อนคัดลอก');
@@ -6514,6 +6531,11 @@ async function runSelfTest() {
     const l = await t.R.newLpns(1, ADM, 'TD3'), pid = t.db().pallet.find(p => p.lpn === l.lpns[0]).pallet_id; await t.R.palletSetType({ pallet_id: pid, pallet_type_id: b.pallet_type_id }, ADM, 'TD4');
     const ra = await t.R.palletTypeDelete({ pallet_type_id: a.pallet_type_id }, ADM, 'TD5'), rb = await t.R.palletTypeDelete({ pallet_type_id: b.pallet_type_id }, ADM, 'TD6');
     is([ra.retired, rb.retired, t.db().pallet_type.some(x => x.pallet_type_id === a.pallet_type_id), t.db().pallet_type.find(x => x.pallet_type_id === b.pallet_type_id).is_active], [false, true, false, 0], 'ลบ/เลิกใช้');
+  });
+  await T('RackSize', 'ตั้งขนาดช่องทั้งแร็คในครั้งเดียว', async t => {
+    const o = await t.R.setRackSize({ zone: 'A', rack: 'A-01', length_mm: '1300', width_mm: '1100', height_mm: '1500' }, ADM, 'RS1');
+    is([o.n > 0, t.db().location.filter(l => l.length_mm === 1300 && l.width_mm === 1100 && l.height_mm === 1500).length === o.n], [true, true], 'ทุกช่องในแร็คได้ขนาด และไม่กระทบช่องอื่น');
+    await t.no('BAD_VALUE', () => t.R.setRackSize({ zone: 'A', rack: 'A-01', length_mm: '1300', width_mm: '' }, ADM, 'RS2'));
   });
   await T('PalletCond', 'พาเลทที่ชำรุดหรือรอซ่อมมีคำเตือนก่อนวาง', async t => {
     const ty = await t.R.palletTypeSave({ code: 'PT-BAD', name: 'ชำรุด', condition: 'DAMAGED' }, ADM, 'PC1');
