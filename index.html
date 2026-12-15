@@ -54,7 +54,7 @@ main{display:flex;flex-direction:column;outline:0}main>*{flex:1 0 auto;width:100
 button.card,a.card{min-height:72px;color:inherit;text-decoration:none}
 @media (hover:hover){button.card:hover,a.card:hover{border-color:var(--c)}a.card.late:hover{border-left-color:var(--bad)}}
 .card.on{border:2px solid var(--c);padding:13px;background:var(--c-bg)}
-.card svg.i{color:var(--c)}.card svg.i:last-child:not(:first-child){color:var(--mute)}header svg.i,nav a svg.i{color:var(--c)}nav a[aria-current]{font-weight:800}.card.on .pill{background:#fff}.card.off{opacity:.62}.sxo{position:fixed;inset:0;background:rgba(17,24,32,.45);z-index:1000;display:flex;align-items:flex-end;justify-content:center}.sxw{background:#fff;width:100%;max-width:640px;max-height:85vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;padding:12px;box-sizing:border-box}.sxq{min-height:52px;font-size:20px;border:2px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:10px;width:100%;box-sizing:border-box}.sxw ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}.sxw li button{width:100%;min-height:52px;text-align:left;font-size:19px;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;color:var(--ink)}.sxw li button[aria-selected=true]{background:var(--soft);font-weight:700}.sxw .none{padding:16px;color:var(--mute)}.sxw li.cathd,.cathd{font-weight:700;color:var(--mute);background:var(--soft);padding:6px 12px;font-size:16px;margin-top:6px;border-radius:6px}.card.stk-out{background:var(--bad-bg);border:2px solid var(--bad);border-left-width:10px}.card.stk-low{background:var(--warn-bg);border:2px solid #D97706;border-left-width:10px}.card.stk-out .big,.card.stk-low .big{color:inherit}.card.late{border-left:8px solid var(--bad);padding-left:7px}
+.card svg.i{color:var(--c)}.card svg.i:last-child:not(:first-child){color:var(--mute)}header svg.i,nav a svg.i{color:var(--c)}nav a[aria-current]{font-weight:800}.card.on .pill{background:#fff}.card.off{opacity:.62}.sxo{position:fixed;inset:0;background:rgba(17,24,32,.45);z-index:1000;display:flex;align-items:flex-end;justify-content:center}.sxw{background:#fff;width:100%;max-width:640px;max-height:85vh;border-radius:16px 16px 0 0;display:flex;flex-direction:column;padding:12px;box-sizing:border-box}.sxbody{display:flex;flex-direction:column;flex:1;min-height:0;gap:10px}.sxq{min-height:52px;font-size:20px;border:2px solid var(--line);border-radius:10px;padding:8px 12px;margin-bottom:10px;width:100%;box-sizing:border-box}.sxw ul{list-style:none;margin:0;padding:0;overflow:auto;flex:1}.sxw li button{width:100%;min-height:52px;text-align:left;font-size:19px;background:none;border:0;border-bottom:1px solid var(--line);padding:10px 12px;color:var(--ink)}.sxw li button[aria-selected=true]{background:var(--soft);font-weight:700}.sxw .none{padding:16px;color:var(--mute)}.sxw li.cathd,.cathd{font-weight:700;color:var(--mute);background:var(--soft);padding:6px 12px;font-size:16px;margin-top:6px;border-radius:6px}.card.stk-out{background:var(--bad-bg);border:2px solid var(--bad);border-left-width:10px}.card.stk-low{background:var(--warn-bg);border:2px solid #D97706;border-left-width:10px}.card.stk-out .big,.card.stk-low .big{color:inherit}.card.late{border-left:8px solid var(--bad);padding-left:7px}
 .cards{display:flex;flex-direction:column;gap:10px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;font-size:16px;font-weight:600;background:var(--soft);white-space:nowrap}
 :root{--info:#0B4A9C;--info-bg:#DCEAFE}.pill.info{background:var(--info-bg);color:var(--info)}.notice.info{background:var(--info-bg);color:var(--info)}
@@ -777,7 +777,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.284';
+const APP_VER = '2026.12.10.285';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4043,6 +4043,7 @@ EN_PAT.push(
 /* v.265: ข้อความระบบที่ยังไม่ได้แปล (ติดตาม งาน สต็อก พาเลท ป้าย ประวัติใช้งาน ตั้งค่า ทดสอบยิง) */
 Object.assign(EN, {"ยิงป้ายแร็คถ้าเก็บเลย": "Scan a rack label to put away now", "เก็บเข้าแร็ค": "Put away to rack", "รับต่อ": "Keep receiving", "ของอยู่จุดพักรับ": "Goods are in receiving staging", "กลับไปรับรายการอื่น": "Back to receive more lines", "รับเข้าแล้ว": "Received"});
 Object.assign(EN, {"พาเลท?": "Pallet?", "ไม่มีพาเลท · รับเลย": "No pallet · receive now", "มีพาเลท · ยิง LPN": "Has pallet · scan LPN", "ของหลวม ย้ายขึ้นแร็คทีหลังได้": "Loose stock; put away to rack later", "ผูกของกับพาเลทก่อนรับ": "Link goods to the pallet before receiving"});
+Object.assign(EN, {"เพิ่มผู้จำหน่าย": "Add supplier", "เพิ่มแล้วเลือกให้อัตโนมัติ ไม่ต้องออกจากหน้านี้": "Saved and selected for you — no need to leave this screen", "ต้องใส่ชื่อผู้จำหน่าย": "Enter a supplier name"});
 Object.assign(EN, {"อื่น ๆ": "Other", "ยังไม่มีผู้รับ": "Unassigned", "เบิก / ส่งออก": "Issue / Ship", "ซื้อ (PO)": "Purchase (PO)", "ขาย (SALES)": "Sales (SALES)", "รอเก็บเข้าแร็ค": "Waiting to be put away", "อยู่คลัง": "In warehouse", "พาเลท (LPN)": "Pallets (LPN)", "ทรัพย์สิน": "Assets", "ไม่อยู่บนพาเลท": "Not on a pallet", "จุดพักรับ": "Receiving bay", "แตะรายการเพื่อย้ายหรือปรับยอด": "Tap an item to move or adjust it", "รูปสินค้า (ยังไม่มี แตะเพื่อถ่าย)": "Product photo (none yet, tap to take)", "ประวัติ": "History", "เลือกแร็ค": "Select rack", "ทุกแร็ค": "All racks", "รายละเอียด": "Details", "ส่งออกไฟล์ Excel": "Export to Excel", "＋ แร็ค / โซน": "+ Rack / Zone", "เข้า/ออก": "Sign-in/out", "ตั้งค่า": "Settings", "ถูกปฏิเสธ": "Denied", "ไม่มีนัดรถวันนี้": "No truck appointments today", "ไม่พบคำขอปรับยอด": "No adjustment requests found", "พรุ่งนี้": "Tomorrow", "ทดสอบยิงบาร์โค้ด": "Barcode scan test", "ยิงใส่ช่องด้านล่าง แล้วดูผลที่เครื่องอ่านได้": "Scan into the box below to see what the scanner reads", "ครั้งที่ยิง": "Scans", "ยังไม่มีการยิง": "No scans yet", "ล้างผล": "Clear results", "ยิงบาร์โค้ดที่นี่": "Scan a barcode here", "ช่วงเวลา": "Period", "เหตุการณ์": "Event", "กรองรายการ": "Filter list", "พิมพ์เพื่อค้นหา": "Type to search", "ซ้อนบน": "stacked on",
  "ส่วนต่างเกินกี่หน่วยให้ผู้จัดการอนุมัติ (ว่าง = 100)": "Difference over how many units needs manager approval (blank = 100)", "ปรับยอดหรือนับสต็อกแล้วต่างไม่เกินจำนวนนี้ (เท่ากับก็ได้) พนักงานทำเองได้ มากกว่านั้นต้องให้ผู้จัดการอนุมัติ": "If an adjustment or count differs by no more than this (equal is fine), staff can do it themselves; above it, a manager must approve", "ตัวอย่างให้ลูกค้า": "Sample for customer",
  "ไม่มีสิทธิ์: แก้ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า)": "No permission: edit master data (warehouse, location, product, partner)", "ไม่มีสิทธิ์: บาร์โค้ดในไฟล์ข้อมูลสินค้า": "No permission: barcodes in product data file", "ไม่มีสิทธิ์: ป้ายและ LPN ในไฟล์ข้อมูล": "No permission: labels and LPN in data file", "ไม่มีสิทธิ์: สร้าง/แก้ PO และใบงาน": "No permission: create/edit PO and work orders", "ไม่มีสิทธิ์: สร้างใบนับ/อนุมัติผลนับ": "No permission: create counts / approve count results", "ไม่มีสิทธิ์: ตรวจนับและแจ้งยอดไม่ตรง": "No permission: count and report mismatches", "ไม่มีสิทธิ์: ปรับยอด": "No permission: adjust stock", "ไม่มีสิทธิ์: จัดเก็บและโอนย้ายสต็อก": "No permission: put away and transfer stock", "ไม่มีสิทธิ์: รับคืน": "No permission: receive returns", "ไม่มีสิทธิ์: เบิก–จ่าย": "No permission: issue/pick", "ไม่มีสิทธิ์: ยกเลิกจอง": "No permission: cancel reservations", "ไม่มีสิทธิ์: ปิดยอด PO": "No permission: close PO", "ไม่มีสิทธิ์: ยกเลิกใบรับที่ยืนยันแล้ว": "No permission: cancel confirmed receipts", "ไม่มีสิทธิ์: รับสินค้าเข้า": "No permission: receive goods"});
@@ -6138,24 +6139,55 @@ const SelX = {
   show(s) {
     if (document.querySelector('.sxo')) return;
     const from = document.activeElement, o = document.createElement('div'), label = s.getAttribute('aria-label') || (s.closest('label') && s.closest('label').querySelector('span') ? s.closest('label').querySelector('span').textContent : '') || 'เลือกรายการ';
+    const canAdd = s.name === 'supplier_id' && App.can('master');
     o.className = 'sxo';
-    o.innerHTML = `<div class="sxw" role="dialog" aria-modal="true" aria-label="${esc(label)}"><div class="row" style="margin-bottom:8px"><b class="grow">${esc(label)}</b><button type="button" class="ico" data-x aria-label="ปิด">${ic('x')}</button></div><input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา"><ul role="listbox"></ul></div>`;
+    o.innerHTML = `<div class="sxw" role="dialog" aria-modal="true" aria-label="${esc(label)}"><div class="row" style="margin-bottom:8px"><b class="grow">${esc(label)}</b>${canAdd ? `<button type="button" class="ico" data-add aria-label="เพิ่มผู้จำหน่าย">${ic('plus')}</button>` : ''}<button type="button" class="ico" data-x aria-label="ปิด">${ic('x')}</button></div><div class="sxbody"><input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา"><ul role="listbox"></ul></div></div>`;
     document.body.appendChild(o);
-    const list = o.querySelector('ul'), q = o.querySelector('.sxq'), opts = [...s.options];
+    const body = o.querySelector('.sxbody'), opts = () => [...s.options];
     const close = () => { o.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
-    const draw = () => {
-      const t = norm(q.value), keep = s.value, items = opts.filter((x, i) => i === 0 || !t || norm(x.textContent).includes(t));
-      let g = null;
-      list.innerHTML = items.map(x => { const h = x.dataset.g && x.dataset.g !== g ? (g = x.dataset.g, `<li class="cathd">${esc(g)}</li>`) : ''; return h + `<li><button type="button" role="option" aria-selected="${x.value === keep}" data-v="${esc(x.value)}">${esc(x.textContent.trim() || '—')}</button></li>`; }).join('') || '<li class="none">ไม่พบรายการ</li>';
+    const pick = v => { s.value = String(v); s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); close(); };
+    const listMode = () => {
+      body.innerHTML = `<input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา"><ul role="listbox"></ul>`;
+      const list = body.querySelector('ul'), q = body.querySelector('.sxq');
+      const draw = () => {
+        const t = norm(q.value), keep = s.value, items = opts().filter((x, i) => i === 0 || !t || norm(x.textContent).includes(t));
+        let g = null;
+        list.innerHTML = items.map(x => { const h = x.dataset.g && x.dataset.g !== g ? (g = x.dataset.g, `<li class="cathd">${esc(g)}</li>`) : ''; return h + `<li><button type="button" role="option" aria-selected="${x.value === keep}" data-v="${esc(x.value)}">${esc(x.textContent.trim() || '—')}</button></li>`; }).join('') || '<li class="none">ไม่พบรายการ</li>';
+      };
+      list.addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) pick(b.dataset.v); });
+      q.addEventListener('input', draw); draw(); q.focus({ preventScroll: true });
     };
-    list.addEventListener('click', e => {
-      const b = e.target.closest('button[data-v]'); if (!b) return;
-      s.value = b.dataset.v; s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); close();
+    const addMode = async () => {
+      let code = 'SUP-001';
+      try {
+        const rows = await Repo.listMaster('supplier', App.ctx);
+        const n = Math.max(0, ...rows.map(r => Number((String(r.supplier_code || '').match(/^SUP-(\d+)$/i) || [])[1]) || 0)) + 1;
+        code = 'SUP-' + String(n).padStart(3, '0');
+      } catch (e) { Feedback.bad(e.message); return; }
+      body.innerHTML = `<p class="mute small">เพิ่มแล้วเลือกให้อัตโนมัติ ไม่ต้องออกจากหน้านี้</p>
+        <label class="fld"><span>ชื่อผู้จำหน่าย</span><input name="sx_name" maxlength="200" autocomplete="off"></label>
+        <label class="fld"><span>รหัส</span><input name="sx_code" maxlength="20" value="${esc(code)}" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+        <div class="btns two" style="margin-top:8px"><button type="button" class="btn" data-cancel>${ic('x')}ยกเลิก</button><button type="button" class="btn main" data-save>${ic('check')}บันทึก</button></div>`;
+      const nameEl = body.querySelector('[name=sx_name]'), codeEl = body.querySelector('[name=sx_code]');
+      body.querySelector('[data-cancel]').onclick = () => listMode();
+      body.querySelector('[data-save]').onclick = async () => {
+        const name = (nameEl.value || '').trim(), c = (codeEl.value || '').trim();
+        if (!name) return Feedback.bad('ต้องใส่ชื่อผู้จำหน่าย');
+        if (!c) return Feedback.bad('ต้องใส่รหัส');
+        try {
+          const o = await Repo.saveMaster('supplier', { supplier_code: c, supplier_name: name, is_active: 1 }, App.ctx, newKey('SUP'));
+          const opt = document.createElement('option'); opt.value = String(o.id); opt.textContent = o.name; s.appendChild(opt);
+          Feedback.ok(`เพิ่มแล้ว ${o.name}`); pick(o.id);
+        } catch (e) { Feedback.bad(e.message); }
+      };
+      nameEl.focus({ preventScroll: true });
+    };
+    o.addEventListener('click', e => {
+      if (e.target === o || e.target.closest('[data-x]')) return close();
+      if (e.target.closest('[data-add]')) addMode();
     });
-    o.addEventListener('click', e => { if (e.target === o || e.target.closest('[data-x]')) close(); });
     o.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
-    q.addEventListener('input', draw);
-    draw(); q.focus({ preventScroll: true });
+    listMode();
   }
 };
 if (typeof document !== 'undefined') { let fs = 0; new MutationObserver(() => { if (!fs) fs = setTimeout(() => { fs = 0; SelX.run(document.body); }, 30); }).observe(document.body, { childList: true, subtree: true }); }
