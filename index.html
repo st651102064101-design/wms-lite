@@ -772,7 +772,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.266';
+const APP_VER = '2026.12.10.267';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2300,14 +2300,14 @@ function createRepo(store) {
       const db = read(), here = inWh(db, ctx), k = norm(q);
       const rows = db.inventory.filter(here).map(i => fullRow(db, i));
       const has = (...v) => v.some(x => norm(x).includes(k));
-      const byProduct = p => { const r = rows.filter(i => i.product_id === p.product_id && i.on_hand_qty > 0).sort(rowSort), on = sum(r, i => i.on_hand_qty), al = sum(r, i => i.allocated_qty), av = r3(on - al), min = reorderOf(db, p, ctx.wh_id); /** สถานะสต็อก: OUT = ใช้ได้ 0 หรือน้อยกว่า, LOW = ใช้ได้ต่ำกว่าจุดสั่งซื้อของคลังนี้ (ยังไม่ตั้ง = ไม่เตือนใกล้หมด) */ const stock_state = av <= 0 ? 'OUT' : min != null && av < min ? 'LOW' : null; return { product: p, uoms: db.product_uom.filter(u => u.product_id === p.product_id), rows: r, on_hand: on, allocated: al, available: av, reorder: min, stock_state, cat: nm(get(db, 'category', 'category_id', p.category_id) || {}, 'category_name') || 'ไม่ระบุหมวด' }; };
+      const byProduct = p => { const r = rows.filter(i => i.product_id === p.product_id && i.on_hand_qty > 0).sort(rowSort), on = sum(r, i => i.on_hand_qty), al = sum(r, i => i.allocated_qty), av = r3(on - al), min = reorderOf(db, p, ctx.wh_id); /** สถานะสต็อก: OUT = ใช้ได้ 0 หรือน้อยกว่า, LOW = ใช้ได้ต่ำกว่าจุดสั่งซื้อของคลังนี้ (ยังไม่ตั้ง = ไม่เตือนใกล้หมด) */ const stock_state = av <= 0 ? 'OUT' : min != null && av < min ? 'LOW' : null; return { product: { ...p, product_name: nm(p, 'product_name') }, uoms: db.product_uom.filter(u => u.product_id === p.product_id), rows: r, on_hand: on, allocated: al, available: av, reorder: min, stock_state, cat: nm(get(db, 'category', 'category_id', p.category_id) || {}, 'category_name') || 'ไม่ระบุหมวด' }; };
       const lots = new Set(k ? db.lot.filter(l => l.lot_no !== 'NO-LOT' && has(l.lot_no)).map(l => l.product_id) : []);
       const viaUom = new Set(k ? db.product_uom.filter(u => u.barcode && has(u.barcode)).map(u => u.product_id) : []);
       return {
         products: db.product.filter(p => p.is_active || rows.some(i => i.product_id === p.product_id && i.on_hand_qty > 0)).filter(p => !k || has(p.sku, p.barcode, nm(p, 'product_name')) || lots.has(p.product_id) || viaUom.has(p.product_id)).map(byProduct).sort((a, b) => a.cat.localeCompare(b.cat, 'th') || a.product.sku.localeCompare(b.product.sku)),
         locations: k ? db.location.filter(l => l.wh_id === ctx.wh_id && has(l.loc_code)).slice(0, 8) : [],
         pallets: k ? db.pallet.filter(p => has(p.lpn) && (!p.location_id || here(p))).slice(0, 8) : [],
-        serials: k.length >= 3 ? db.serial.filter(s => has(s.serial_no) && serialWh(db, s) === ctx.wh_id).slice(0, 8).map(s => ({ ...s, product: get(db, 'product', 'product_id', s.product_id) })) : []
+        serials: k.length >= 3 ? db.serial.filter(s => has(s.serial_no) && serialWh(db, s) === ctx.wh_id).slice(0, 8).map(s => { const pr = get(db, 'product', 'product_id', s.product_id); return { ...s, product: pr && { ...pr, product_name: nm(pr, 'product_name') } }; }) : []
       };
     },
     /** kind: p = product, l = location, t = pallet, s = serial, r = แถวสต็อกเดียว */
