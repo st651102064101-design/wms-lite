@@ -697,7 +697,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.233';
+const APP_VER = '2026.12.10.234';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6498,11 +6498,14 @@ async function inventoryScreen(kind) {
   };
   const reload = async () => { await S.load(); App.render(false); };
   await S.load();
+  const tk = r => (isP ? r.ptype : r.type) || 'ไม่ระบุ';
+  const DF = DocFilter(S, { tl: 'ชนิด', tall: 'ทุกชนิด', tt: isP ? 'ชนิดพาเลท' : 'ชนิดทรัพย์สิน', unit: isP ? 'ใบ' : 'รายการ', typeOf: tk, get types() { return [...new Set(S.rows.map(tk))].sort((a, b) => a.localeCompare(b, 'th')).map(t => [t, t]); },
+    statuses: [['in', 'อยู่คลัง', r => !r.loan], ['loan', 'ถูกยืม', r => !!r.loan], ...(isP ? [['full', 'มีของ', r => r.items > 0], ['empty', 'ว่าง', r => !r.items]] : [])] }, () => S.rows);
   const sub = r => [esc(r.type), r.ptype && `ชนิด ${esc(r.ptype)}`, r.name && esc(r.name), r.where && esc(r.where), r.stacked_on && 'ซ้อนบน ' + esc(r.stacked_on), isP && r.items ? `${fmt(r.items)} รายการของ` : ''].filter(Boolean).join(' · ');
   const card = r => `<button class="card${r.loan ? ' t-warn' : ''}" data-act="open" data-id="${r.ref_id}" style="text-align:left;width:100%"><div class="row"><b class="mono grow cut">${esc(r.code)}</b>${r.loan ? '<span class="pill warn">ถูกยืม</span>' : '<span class="pill ok">อยู่คลัง</span>'}</div><div class="mute small">${sub(r)}</div>${r.loan ? `<div class="small">ยืมโดย <b>${esc(r.loan.borrower)}</b> · ${esc(r.loan.out_at.slice(0, 10))}${r.loan.due_date ? ' · กำหนดคืน ' + esc(r.loan.due_date) : ''}</div>` : ''}</button>`;
   S.html = () => split(masterMenuHtml(isP ? 'pallets' : 'assets'), `<div>${top_(isP ? 'พาเลท (LPN)' : 'ทรัพย์สิน', `${fmt(S.rows.length)} ${isP ? 'ใบ' : 'รายการ'} · ถูกยืม ${fmt(S.rows.filter(r => r.loan).length)}`, 'back1')}</div>
     ${isP ? act(btn('mk', 'pallet', 'สร้างเลข LPN')) : act(btn('add', 'plus', 'เพิ่มอุปกรณ์'))}${isP ? `<div class="btns">${btn('types', 'box', 'ชนิดพาเลท', { main: false })}${S.rows.some(r => !/^LPN-[A-Z0-9]+-\d+$/.test(r.code)) ? btn('renum', 'pallet', 'แปลงเลข LPN เก่า', { main: false }) : ''}</div>` : ''}
-    <div class="cards">${S.rows.map(card).join('') || empty(isP ? 'pallet' : 'truck', 'ยังไม่มีรายการ')}</div>`, true);
+    ${DF.bar(S.rows)}<div class="cards">${DF.apply(S.rows).map(card).join('') || empty(isP ? 'pallet' : 'truck', DF.on() ? 'ไม่พบที่ตรง ลองล้างตัวกรอง' : 'ยังไม่มีรายการ')}</div>`, true);
   S.act = {
     add: () => itemForm(null, reload),
     mk: () => mkLpn(reload),
@@ -6512,7 +6515,8 @@ async function inventoryScreen(kind) {
       if (!await Sheet.confirm('แปลงเลข LPN เก่า?', `<div class="card">${old.map(r => `<div class="mono">${esc(r.code)}</div>`).join('')}</div><div class="notice">${ic('alert')}<span>ระบบเปลี่ยนเป็นเลขรูปแบบ LPN-คลัง-nnnnnn เลขเดิมยังยิงเจอ แต่ควรพิมพ์ป้ายใหม่มาแทน</span></div>`, `แปลง ${old.length} ใบ`, 'check')) return;
       const o = await Repo.palletRenumber(App.ctx, newKey('LPNRN')); Feedback.ok(`แปลง ${o.n} ใบแล้ว`); await reload();
     },
-    open(d) { const r = S.rows.find(x => String(x.ref_id) === String(d.id)); if (r) detailSheet(r, reload); }
+    open(d) { const r = S.rows.find(x => String(x.ref_id) === String(d.id)); if (r) detailSheet(r, reload); },
+    ...DF.act
   };
   return S;
 }
