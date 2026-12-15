@@ -503,7 +503,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.167';
+const APP_VER = '2026.12.10.168';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5737,7 +5737,7 @@ async function masterScreen(p) {
   /** สถิติของขอบเขตที่เลือก: ช่องทั้งหมด / มีของ / ว่าง ตรงกับสต็อกจริง (_items) */
   const statsOf = xs => { const n = xs.length, u = xs.filter(x => x.r._items).length; return `<div class="lstats"><div><b>${fmt(n)}</b><span>ช่องทั้งหมด</span></div><div><b>${fmt(u)}</b><span>มีของ</span></div><div><b>${fmt(n - u)}</b><span>ว่าง</span></div></div>`; };
   const crumbs = (z, k, lvl) => `<nav class="crumb" aria-label="ตำแหน่ง"><button data-act="lz" data-z="">ทุกโซน</button>${z ? ` / ${k ? `<button data-act="back">โซน ${esc(z)}</button>` : `<b>${z === LP_FLOOR ? 'พื้น / จุดพัก' : 'โซน ' + esc(z)}</b>`}` : ''}${k ? (lvl ? ` / <button data-act="lv" data-v="">แร็ค ${esc(k)}</button> / <b>ชั้น ${Number(lvl)}</b>` : ` / <b>แร็ค ${esc(k)}</b>`) : ''}</nav>`;
-  const menu = () => `<h1>ข้อมูลหลัก</h1><div class="grid">${Object.entries(ENT).map(([k, e]) => `<a class="card tile ${k === ent ? 'on' : ''}" href="#/master/${k}">${ic(e.icon)}${e.title}</a>`).join('')}</div><div class="grid"><a class="card tile" href="#/assets">${ic('pallet')}ทรัพย์สิน</a></div>${moreCard('#/master/extra', 'ป้าย · ตั้งค่า · สำรองข้อมูล')}`;
+  const menu = () => `<h1>ข้อมูลหลัก</h1><div class="grid">${Object.entries(ENT).map(([k, e]) => `<a class="card tile ${k === ent ? 'on' : ''}" href="#/master/${k}">${ic(e.icon)}${e.title}</a>`).join('')}</div><div class="grid"><a class="card tile" href="#/assets">${ic('pallet')}ทรัพย์สิน</a><a class="card tile" href="#/assets">${ic('pallet')}ทรัพย์สิน</a></div>${moreCard('#/master/extra', 'ป้าย · ตั้งค่า · สำรองข้อมูล')}`;
   const shown = () => S.rows.filter(x => !S.q || norm(E.name(x) + ' ' + E.sub(x)).includes(norm(S.q)));
   const tools = () => App.cur === 'rack' ? '' : `${ent === 'location' ? `<a class="btn thin" href="#/labels">${ic('printer')}พิมพ์ป้าย</a>` : ''}${IMPORT_KEY[ent] && App.can('master') ? `<div class="btns two"><button class="btn thin" data-act="xin">${ic('inbox')}นำเข้า Excel/CSV</button><button class="btn thin" data-act="xtpl">${ic('clipboard')}แบบฟอร์ม</button></div>` : ''}${S.rows.length > 12 ? Scanner.box('ค้นหา', { icon: 'search', value: S.q || '', id: 'mq' }) : ''}`;
   const grpCards = rows => { if (ent !== 'product') return rows.slice(0, 200).map(r => card(r)).join(''); let last = null; return rows.slice().sort((a, b) => (a._catn || '\uffff').localeCompare(b._catn || '\uffff', 'th') || String(a.sku).localeCompare(String(b.sku))).slice(0, 200).map(r => { const c = r._catn || 'ไม่ระบุหมวด', h = c !== last ? (last = c, `<div class="cathd">${esc(c)}</div>`) : ''; return h + card(r); }).join(''); };
