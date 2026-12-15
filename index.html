@@ -441,6 +441,13 @@ header svg.i,.top svg.i,.card svg.i,.tile svg.i,.btn svg.i,.scanwrap svg.i,.empt
 .btn.main svg.i,.fab svg.i,.tile.on svg.i,.seg [aria-pressed=true] svg.i,.seg [aria-selected=true] svg.i{color:#fff}
 @media (min-width:768px){#nav a svg.i{color:var(--pri)}#nav a[aria-current] svg.i{color:var(--pri)}}
 @media (orientation:portrait) and (max-width:767px) and (max-height:620px){#nav a svg.i{color:var(--pri)}#nav a[aria-current] svg.i{color:#fff}}
+/* v.217: โหมดซ้อม แถบเตือนทุกเครื่อง + หน้าซ้อม (บาร์โค้ดใหญ่ ให้ PDA ยิงจอ PC) */
+body.practice::before{content:'โหมดซ้อม · ข้อมูลจะย้อนกลับเมื่อจบซ้อม';position:fixed;top:0;left:50%;transform:translateX(-50%);z-index:70;background:#F59E0B;color:#1F1300;font-size:12px;font-weight:700;padding:2px 14px;border-radius:0 0 10px 10px;pointer-events:none;white-space:nowrap}
+.practice-pane .ptabs{flex-wrap:wrap;gap:6px}.practice-pane .ptabs button{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:6px}
+.notice.warn{background:var(--warn-bg);color:var(--warn)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:10px}
+.pbar{text-align:center;box-shadow:none;border:1px solid var(--line)}.pbar .mono{font-size:18px;margin-top:4px}
+.pbar-svg{width:100%;max-width:520px;height:110px;fill:#000;background:#fff;padding:10px 0;display:block;margin:6px auto 0}
 </style>
 </head>
 <body data-sec="receive">
@@ -673,7 +680,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.216';
+const APP_VER = '2026.12.10.217';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4312,7 +4319,7 @@ const App = {
     if (!API) DB.check(); if (window.indexedDB) Repo.fileKeys().then(k => Files.prune(k)).catch(() => {}); Update.start();
   },
   /** อ่านผู้ใช้/คลัง แล้วเข้าหน้าปัจจุบัน ถ้ายังไม่มีให้ไปหน้าตั้งค่าเริ่มต้นก่อน */
-  async enter(h) { const s = await Repo.session(); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; LOC_PAT = this.settings.loc_pattern || 'ZRLS'; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; this.hasExpiry = !!s.has_expiry; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
+  async enter(h) { const s = await Repo.session(); document.body.classList.toggle('practice', !!s.practice); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; LOC_PAT = this.settings.loc_pattern || 'ZRLS'; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; this.hasExpiry = !!s.has_expiry; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
   get ready() { return !!(this.user && this.wh); },
   can(k) { return !!this.perms[k]; },
   header() { $('#btnWh').innerHTML = `${ic('warehouse')}<span class="cut">${esc(this.wh.wh_name)}</span>${ic('down')}`; $('#btnUser').innerHTML = `<span>${esc(this.user.full_name)}</span>${ic('user')}`; },
@@ -4438,7 +4445,7 @@ const Idle = {
 /** ผู้จัดการ: มีงานรออนุมัติ/รอตัดสินใจรายการใหม่เข้ามาขณะเปิดแอปอยู่ ให้สั่นเตือนและขึ้นแถบสั้น ๆ (เช็กทุก 45 วินาที ข้ามตอนแอปอยู่เบื้องหลัง) */
 const Alerts = {
   seen: null, uid: 0,
-  start() { setInterval(() => Alerts.tick().catch(() => {}), 45e3); },
+  start() { setInterval(() => Alerts.tick().catch(() => {}), 45e3); if (API) setInterval(() => { if (!document.hidden) fetch(API + '/health', { cache: 'no-store' }).then(r => r.json()).then(j => document.body.classList.toggle('practice', !!j.practice)).catch(() => {}); }, 20e3); },
   async tick() {
     if (document.hidden || !App.logged || !App.user || !BOSS_ROLES.includes(App.user.role) || document.body.classList.contains('gate')) { Alerts.seen = null; return; }
     if (!API || Net.ask_ || (Net.el && !Net.el.hidden)) return;   // โหมดในเครื่องไม่มีหัวหน้าหลายคน / กำลังขึ้นกล่อง "ต่อไม่ได้" อยู่ ห้ามแย่งจอ
@@ -4511,7 +4518,7 @@ async function startReceiveReturn() {
 }
 function receiveExtra() {
   const S = { parent: '#/receive' };
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'รับเข้า')}<div class="cards"><a class="card" href="#/dock"><span class="row">${ic('truck')}<span class="grow"><b>นัดรถเข้าส่ง</b><br><span class="mute small">ตารางรถเข้า เช็กอินรถถึง</span></span></span></a><a class="card" href="#/grlist"><span class="row">${ic('clipboard')}<span class="grow"><b>ใบรับที่ยืนยันแล้ว</b><br><span class="mute small">ดูหรือยกเลิกใบที่รับไปแล้ว</span></span></span></a><a class="card" href="#/drill"><span class="row">${ic('scan')}<span class="grow"><b>ซ้อมรับของ</b><br><span class="mute small">PO ทดสอบ พร้อมบาร์โค้ดให้ยิงจริง</span></span></span></a><a class="card" href="#/scantest"><span class="row">${ic('scan')}<span class="grow"><b>ทดสอบยิงบาร์โค้ด</b><br><span class="mute small">ดูว่าเครื่องอ่านรหัสได้อะไรบ้าง</span></span></span></a></div></div>`;
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'รับเข้า')}<div class="cards"><a class="card" href="#/dock"><span class="row">${ic('truck')}<span class="grow"><b>นัดรถเข้าส่ง</b><br><span class="mute small">ตารางรถเข้า เช็กอินรถถึง</span></span></span></a><a class="card" href="#/grlist"><span class="row">${ic('clipboard')}<span class="grow"><b>ใบรับที่ยืนยันแล้ว</b><br><span class="mute small">ดูหรือยกเลิกใบที่รับไปแล้ว</span></span></span></a><a class="card" href="#/practice"><span class="row">${ic('scan')}<span class="grow"><b>ซ้อมยิงบาร์โค้ด</b><br><span class="mute small">เปิดบน PC ให้ PDA ยิงจอ ซ้อมครบทุกงาน จบแล้วคืนข้อมูลเดิม</span></span></span></a><a class="card" href="#/scantest"><span class="row">${ic('scan')}<span class="grow"><b>ทดสอบยิงบาร์โค้ด</b><br><span class="mute small">ดูว่าเครื่องอ่านรหัสได้อะไรบ้าง</span></span></span></a></div></div>`;
   return S;
 }
 const RETURN_FAB = () => App.can('adhoc') ? [{ l: 'รับคืนจากลูกค้า', i: 'reset', run: () => startReceiveReturn() }, { l: 'รับคืนจากใบเบิก', i: 'hand', run: () => startIssueReturn() }] : [];
@@ -4746,7 +4753,7 @@ async function issueExtra() {
   const list = await Repo.listIssue(App.ctx), wave = list.filter(o => ['ALLOCATED', 'PICKING'].includes(o.issue_status));
   const S = { parent: '#/issue', list };
   const card = (act, icon, title, sub) => `<button class="card" data-act="${act}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></button>`;
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'เบิก/ขาย')}<div class="cards"><a class="card" href="#/drillout"><span class="row">${ic('scan')}<span class="grow"><b>ซ้อมเบิก / ย้าย</b><br><span class="mute small">บาร์โค้ดช่องและสินค้าจากใบเบิกและสต็อกจริง ให้ยิงทดสอบ</span></span></span></a>${wave.length > 1 ? card('wave', 'hand', 'หยิบรวมหลายใบ', `${wave.length} ใบที่จองแล้ว หยิบรอบเดียว`) : ''}</div></div>`;
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'เบิก/ขาย')}<div class="cards"><a class="card" href="#/practice"><span class="row">${ic('scan')}<span class="grow"><b>ซ้อมยิงบาร์โค้ด</b><br><span class="mute small">เปิดบน PC ให้ PDA ยิงจอ ซ้อมครบทุกงาน จบแล้วคืนข้อมูลเดิม</span></span></span></a>${wave.length > 1 ? card('wave', 'hand', 'หยิบรวมหลายใบ', `${wave.length} ใบที่จองแล้ว หยิบรอบเดียว`) : ''}</div></div>`;
   S.act = {
     wave() {
       const sel = new Set(wave.map(o => o.issue_order_id));
@@ -5987,7 +5994,7 @@ function masterExtra() {
   const S = { parent: '#/master' };
   const link = (href, icon, title, sub) => `<a class="card" href="${href}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></a>`;
   const btnCard = (act, icon, title, sub, red) => `<button class="card ${red ? 'late' : ''}" data-act="${act}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></button>`;
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'ข้อมูลหลัก')}${usageCard()}<div class="cards">${link('#/labels', 'printer', 'ข้อมูลป้าย', 'ส่งออกไฟล์ Excel ให้โปรแกรมพิมพ์')}${App.can('audit') ? link('#/audit', 'clipboard', 'ประวัติการใช้งาน', 'ใครทำอะไร เมื่อไร') : ''}${App.can('master') ? link('#/problems', 'alert', 'แจ้งปัญหาจากผู้ใช้', 'รายการที่ผู้ใช้ส่งมา') : ''}${App.can('users') ? link('#/settings', 'gear', 'ตั้งค่าระบบ / สิทธิ์', 'เปอร์เซ็นต์รับเกิน รูปแบบช่อง สิทธิ์') : ''}${PROG.on ? link('#/selftest', 'flask', 'Self-test', 'ตรวจกฎธุรกิจในเครื่องนี้ (โหมดโปรแกรมเมอร์)') : ''}${App.can('data') ? btnCard('reset', 'reset', 'รีเซ็ตข้อมูลตัวอย่าง', 'ล้างของที่ลอง แล้วกลับเป็นตัวอย่าง', true) + btnCard('clear', 'trash', 'เริ่มจากว่าง', 'ล้างทั้งหมด แล้วตั้งคลังใหม่', true) : ''}</div></div>`;
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'ข้อมูลหลัก')}${usageCard()}<div class="cards">${link('#/practice', 'scan', 'ซ้อมยิงบาร์โค้ด', 'เปิดบน PC ให้ PDA ยิงจอ จบแล้วคืนข้อมูลเดิม')}${link('#/labels', 'printer', 'ข้อมูลป้าย', 'ส่งออกไฟล์ Excel ให้โปรแกรมพิมพ์')}${App.can('audit') ? link('#/audit', 'clipboard', 'ประวัติการใช้งาน', 'ใครทำอะไร เมื่อไร') : ''}${App.can('master') ? link('#/problems', 'alert', 'แจ้งปัญหาจากผู้ใช้', 'รายการที่ผู้ใช้ส่งมา') : ''}${App.can('users') ? link('#/settings', 'gear', 'ตั้งค่าระบบ / สิทธิ์', 'เปอร์เซ็นต์รับเกิน รูปแบบช่อง สิทธิ์') : ''}${PROG.on ? link('#/selftest', 'flask', 'Self-test', 'ตรวจกฎธุรกิจในเครื่องนี้ (โหมดโปรแกรมเมอร์)') : ''}${App.can('data') ? btnCard('reset', 'reset', 'รีเซ็ตข้อมูลตัวอย่าง', 'ล้างของที่ลอง แล้วกลับเป็นตัวอย่าง', true) + btnCard('clear', 'trash', 'เริ่มจากว่าง', 'ล้างทั้งหมด แล้วตั้งคลังใหม่', true) : ''}</div></div>`;
   S.act = DATA_ACT;
   return S;
 }
@@ -7883,6 +7890,78 @@ async function scanTestScreen() {
   return S;
 }
 
+/** หน้าซ้อม: เปิดบน PC แล้วเอา PDA ยิงบาร์โค้ดบนจอ ข้อมูลอ่านจาก DB จริงและอัปเดตเองทุก 3 วินาทีตามที่ PDA ทำ
+    เริ่มซ้อม = เซิร์ฟเวอร์เก็บข้อมูลทั้งก้อนไว้ แล้วสร้างงานซ้อมครบทุกแบบ / จบซ้อม = คืนข้อมูลก้อนเดิม */
+async function practiceScreen() {
+  const S = { parent: '#/work', tab: 'receive', sig: '' };
+  const TABS = [['receive', 'inbox', 'รับเข้า'], ['put', 'move', 'จัดเก็บ / ย้าย'], ['pick', 'hand', 'หยิบ'], ['pack', 'box', 'แพ็ค'], ['ship', 'truck', 'ส่งออก'], ['count', 'clipboard', 'นับ']];
+  const bar = (code, name) => code ? `<div class="card pbar"><div class="mute small wrap">${esc(name)}</div>${barSvg(code, 'class="pbar-svg"')}<div class="mono">${esc(code)}</div></div>` : '';
+  const load = async () => {
+    if (!API) return { off: true };
+    const [st, drill, list, locs, found, counts] = await Promise.all([Repo.practice('status', App.ctx), Repo.drillList(App.ctx), Repo.listIssue(App.ctx), Repo.listMaster('location', App.ctx), Repo.search('', App.ctx), Repo.listCounts(App.ctx)]);
+    const orders = []; for (const o of list.filter(o => ['OPEN', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED'].includes(o.issue_status)).slice(0, 8)) orders.push(await Repo.getIssue(o.issue_order_id, App.ctx));
+    const cts = []; for (const c of counts.slice(0, 4)) cts.push(await Repo.getCount(c.task_id, App.ctx));
+    return { st, drill, orders, locs, found, cts };
+  };
+  S.d = await load();
+  const D = () => S.d, locCode = id => ((D().locs || []).find(l => l.location_id === id) || {}).loc_code || '';
+  const bcOf = sku => { const p = (D().found.products || []).find(x => x.product.sku === sku); return p ? p.product.barcode : ''; };
+  const unitTxt = p => p.base_label || p.base_uom;
+  const none = (icon, t) => empty(icon, t);
+  const view = {
+    receive: () => { const rows = D().drill.rows.filter(p => p.lines.some(l => l.remain > 0));
+      return rows.length ? rows.map(p => `<div class="card"><div class="row"><b class="mono grow">${esc(p.po_no)}</b>${p.drill ? '<span class="pill warn">PO ซ้อม</span>' : ''}</div><div class="mute small">${esc(p.supplier)}</div>
+        <div class="pgrid">${bar(p.po_no, '1) หน้ารับเข้า: ยิงเลข PO')}${p.lines.filter(l => l.remain > 0).map(l => bar(l.barcode, `2) ยิงสินค้า ${l.name} · ค้างรับ ${fmt(l.remain)} ${l.uom}`)).join('')}${p.other ? bar(p.other.barcode, `ซ้อมปัญหา: ${p.other.name} ไม่อยู่ใน PO นี้ ระบบควรเตือน`) : ''}</div></div>`).join('') : none('inbox', 'ไม่มี PO ค้างรับ'); },
+    put: () => { const rows = []; (D().found.products || []).forEach(p => p.rows.filter(r => r.available_qty > 0).forEach(r => rows.push({ p, r, code: locCode(r.location_id) })));
+      const dest = src => (D().locs || []).find(l => l.loc_code !== src && !/^(RCV|DMG)/i.test(l.loc_code) && l.is_active !== 0);
+      const card = (x, t) => { const d = dest(x.code); return `<div class="card"><b>${t}: ${esc(x.p.product.product_name)}</b><div class="mute small">${esc(x.p.product.sku)} · อยู่ที่ ${esc(x.code)} ${fmt(x.r.available_qty)} ${esc(unitTxt(x.p.product))}</div><div class="pgrid">${bar(x.code, '1) ต้นทาง: ยิงป้ายช่อง')}${bar(x.p.product.barcode, '2) ยิงสินค้า')}${d ? bar(d.loc_code, '3) ปลายทาง: ยิงป้ายช่องที่จะวาง') : ''}</div></div>`; };
+      const rcv = rows.filter(x => /^RCV/i.test(x.code)).slice(0, 3), mv = rows.filter(x => !/^(RCV|DMG)/i.test(x.code)).slice(0, 2);
+      return (rcv.length ? rcv.map(x => card(x, 'จัดเก็บ')).join('') : `<div class="notice">${ic('alert')}<span>ยังไม่มีของรอจัดเก็บ รับของจากแท็บ "รับเข้า" ก่อน แล้วของจะมาขึ้นที่นี่เอง</span></div>`) + mv.map(x => card(x, 'ย้ายช่อง')).join(''); },
+    pick: () => { const os = D().orders.filter(d => ['OPEN', 'ALLOCATED', 'PICKING'].includes(d.order.issue_status));
+      return os.length ? os.map(d => { const locs = [...new Set(d.allocs.map(a => (a.stock && a.stock.location && a.stock.location.loc_code) || '').filter(Boolean))], lpns = [...new Set(d.allocs.map(a => a.stock && a.stock.pallet && a.stock.pallet.lpn).filter(Boolean))];
+        return `<div class="card"><div class="row"><b class="mono grow">${esc(d.order.issue_no)}</b>${stPill(d.order.issue_status)}</div><div class="mute small">${esc(d.order.customer_name || 'เบิกภายใน')}</div>
+          ${locs.length ? '' : `<div class="notice">${ic('alert')}<span>บน PDA เปิดใบนี้แล้วกด "หยิบ" ระบบจะจองของ แล้วป้ายช่องจะขึ้นที่นี่เอง</span></div>`}
+          <div class="pgrid">${locs.map(c => bar(c, '1) ยิงป้ายช่องที่ระบบพาไป')).join('')}${lpns.map(c => bar(c, 'พาเลท (ถ้าระบบให้ยิง)')).join('')}${d.lines.filter(l => l.open_base > 0).map(l => bar(l.product.barcode, `2) ยิงสินค้า ${l.product.product_name} · หยิบ ${fmt(l.open_base)} ${unitTxt(l.product)}`)).join('')}</div></div>`; }).join('') : none('hand', 'ไม่มีใบรอหยิบ'); },
+    pack: () => { const os = D().orders.filter(d => d.order.issue_status === 'PICKED');
+      return os.length ? os.map(d => `<div class="card"><div class="row"><b class="mono grow">${esc(d.order.issue_no)}</b>${stPill(d.order.issue_status)}</div><div class="mute small">บน PDA เปิดใบนี้ กด "แพ็ค" แล้วยิงสินค้าลงกล่อง ครบแล้วปิดกล่อง</div><div class="pgrid">${d.lines.filter(l => l.picked_base > 0).map(l => bar(l.product.barcode, `ยิงสินค้าลงกล่อง ${l.product.product_name} · ${fmt(l.picked_base)} ${unitTxt(l.product)}`)).join('')}</div></div>`).join('') : none('box', 'ไม่มีใบรอแพ็ค หยิบให้ครบจากแท็บ "หยิบ" ก่อน'); },
+    ship: () => { const os = D().orders.filter(d => d.order.issue_status === 'PACKED');
+      return os.length ? os.map(d => `<div class="card"><div class="row"><b class="mono grow">${esc(d.order.issue_no)}</b>${stPill(d.order.issue_status)}</div><div class="notice">${ic('truck')}<span>ขั้นนี้ไม่ต้องยิงบาร์โค้ด บน PDA เปิดใบนี้ กด "ส่งออก" กรอกผู้ขนส่ง/ทะเบียนรถ แล้วยืนยัน</span></div></div>`).join('') : none('truck', 'ไม่มีใบรอส่งออก แพ็คให้ครบจากแท็บ "แพ็ค" ก่อน'); },
+    count: () => D().cts.length ? D().cts.map(v => `<div class="card"><div class="row"><b class="mono grow">นับช่อง ${esc(v.location.loc_code)}</b><span class="pill">${fmt(v.done)}/${fmt(v.lines.length)}</span></div><div class="mute small">บน PDA ไปที่ งาน → นับ เลือกงานนี้ ยิงป้ายช่อง แล้วยิงสินค้าและกรอกจำนวนที่นับได้</div>
+        <div class="pgrid">${bar(v.location.loc_code, '1) ยิงป้ายช่อง')}${v.lines.map(l => bar(bcOf(l.sku), `2) ยิงสินค้า ${l.product_name}${l.counted_qty != null ? ' · นับแล้ว' : ''}`)).join('')}</div></div>`).join('') : none('clipboard', 'ไม่มีงานนับ')
+  };
+  const count = k => { const os = D().orders || [];
+    return k === 'receive' ? D().drill.rows.filter(p => p.lines.some(l => l.remain > 0)).length : k === 'pick' ? os.filter(d => ['OPEN', 'ALLOCATED', 'PICKING'].includes(d.order.issue_status)).length : k === 'pack' ? os.filter(d => d.order.issue_status === 'PICKED').length : k === 'ship' ? os.filter(d => d.order.issue_status === 'PACKED').length : k === 'count' ? D().cts.length : ''; };
+  const head = () => { const st = D().st, boss = App.user && App.user.role === 'ADMIN';
+    return st.active ? `<div class="notice warn">${ic('flask')}<span><b>กำลังซ้อม</b> เริ่ม ${esc(String(st.at).slice(11, 16))} โดย ${esc(st.by)} · ทุกอย่างที่ทำตอนนี้จะย้อนกลับเมื่อจบซ้อม</span></div>${boss ? btn('end', 'reset', 'จบซ้อม คืนข้อมูลเดิม', { main: false, red: true }) : ''}`
+      : `<div class="card"><b>ยังไม่ได้เริ่มซ้อม</b><div class="mute small">กดเริ่มซ้อม ระบบจะเก็บข้อมูลตอนนี้ไว้ แล้วสร้างงานซ้อมครบทุกแบบ (PO รับเข้า, ใบเบิกรอหยิบ, ใบเบิกหยิบแล้วรอแพ็ค, งานนับ) จากสินค้าและช่องจริง ซ้อมเสร็จกด "จบซ้อม" ข้อมูลกลับเป็นเหมือนก่อนซ้อม</div></div>${boss ? btn('start', 'flask', 'เริ่มซ้อม') : '<p class="mute small">ให้ผู้ดูแลระบบกดเริ่มซ้อม</p>'}`; };
+  S.html = () => D().off ? `<div class="pane">${top_('ซ้อมยิงบาร์โค้ด')}${empty('flask', 'ใช้ได้เมื่อต่อเซิร์ฟเวอร์กลาง')}</div>` : `<div class="pane practice-pane">${top_('ซ้อมยิงบาร์โค้ด', 'เปิดหน้านี้บน PC แล้วเอา PDA ยิงจอ · อัปเดตเองตามที่ PDA ทำ')}${head()}
+    <div class="seg ptabs">${TABS.map(([k, i, l]) => { const n = count(k); return `<button data-act="tab" data-t="${k}" aria-pressed="${S.tab === k}">${ic(i)}<span>${l}${n ? ` (${n})` : ''}</span></button>`; }).join('')}</div>
+    <div class="cards">${view[S.tab]()}</div></div>`;
+  S.act = {
+    tab(d) { S.tab = d.t; App.render(false); },
+    async start() {
+      if (!await Sheet.confirm('เริ่มซ้อม?', '<div class="card">ระบบเก็บข้อมูลตอนนี้ไว้ แล้วสร้างงานซ้อมให้ครบทุกแบบ<br><b>ระหว่างซ้อม ห้ามทำงานจริง</b> เพราะทุกอย่างที่บันทึกในช่วงนี้จะหายเมื่อกดจบซ้อม</div>', 'เริ่มซ้อม', 'flask')) return;
+      const r = await Repo.practice('start', App.ctx, newKey('PRAC')), bad = (r.notes || []).filter(n => !n.ok);
+      document.body.classList.add('practice'); bad.length ? Feedback.bad('สร้างงานซ้อมไม่ครบ: ' + bad.map(n => `${n.label} (${n.msg})`).join(', ')) : Feedback.ok('เริ่มซ้อมแล้ว งานซ้อมพร้อม');
+      S.d = await load(); App.render(false);
+    },
+    async end() {
+      if (!await Sheet.confirm('จบซ้อม คืนข้อมูลเดิม?', '<div class="card">ข้อมูลทั้งหมดกลับเป็นเหมือนตอนกดเริ่มซ้อม ทุกอย่างที่บันทึกระหว่างซ้อมจะหาย</div>', 'คืนข้อมูลเดิม', 'reset', true)) return;
+      await Repo.practice('end', App.ctx, newKey('PRACX')); document.body.classList.remove('practice'); Feedback.ok('จบซ้อมแล้ว ข้อมูลกลับเป็นแบบเดิม'); S.d = await load(); App.render(false);
+    }
+  };
+  S.after = () => {
+    if (S.timer || D().off) return;
+    S.timer = setInterval(async () => {
+      if (!location.hash.startsWith('#/practice')) { clearInterval(S.timer); S.timer = null; return; }
+      if (document.hidden || sheetEl.classList.contains('show')) return;
+      try { const d = await load(), sig = JSON.stringify(d); if (sig !== S.sig) { S.sig = sig; S.d = d; if (location.hash.startsWith('#/practice')) App.render(false); } } catch (e) { /* เงียบ: รอบหน้าลองใหม่ */ }
+    }, 3000);
+  };
+  S.sig = JSON.stringify(S.d);
+  return S;
+}
+
 /** ซ้อมเบิก/ย้าย: ใบเบิกที่รอทำและสต็อกจริงใน DB พร้อมบาร์โค้ดให้ยิงที่หน้าหยิบ/แพ็ค/ย้าย */
 async function drillOutScreen() {
   const S = { parent: '#/issue/extra' };
@@ -7950,7 +8029,7 @@ async function drillScreen() {
   return S;
 }
 
-const ROUTES = { drill: drillScreen, drillout: drillOutScreen, scantest: scanTestScreen, assets: assetsScreen, pallets: palletsScreen, audit: auditScreen, problems: problemsScreen, help: helpScreen, work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, files: filesScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
+const ROUTES = { practice: practiceScreen, drill: drillScreen, drillout: drillOutScreen, scantest: scanTestScreen, assets: assetsScreen, pallets: palletsScreen, audit: auditScreen, problems: problemsScreen, help: helpScreen, work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, files: filesScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
 /* Chrome บน MC3390R ไม่รู้จัก dvh และ 100vh รวมพื้นที่ใต้แถบปุ่มระบบ ทำให้เมนูล่างถูกบัง */
 function fitScreen() {
   try {

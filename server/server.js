@@ -77,6 +77,53 @@ const repo = core.createRepo(store);
 let queue = Promise.resolve();
 const serial = fn => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
 
+// ===== โหมดซ้อม: เริ่ม = เก็บข้อมูลทั้งก้อนไว้ แล้วสร้างงานซ้อมครบทุกแบบจากข้อมูลจริง, จบ = คืนข้อมูลก้อนเดิม =====
+// งานจริงที่ทำระหว่างซ้อมจะหายตอนจบซ้อมด้วย หน้าแอปจึงขึ้นแถบ "โหมดซ้อม" ทุกเครื่อง
+const PRACTICE_SNAP = 'practice_snap', PRACTICE_META = 'practice_meta';
+const delDoc = sql.prepare('DELETE FROM doc WHERE k = ?');
+const practiceMeta = () => { const r = getDoc.get(PRACTICE_META); return r ? JSON.parse(r.v) : null; };
+async function seedPractice(ctx) {
+  const notes = [], K = t => `PRAC-${t}-${randomBytes(6).toString('hex')}`, p2 = n => String(n).padStart(2, '0');
+  const step = async (label, fn) => { try { await fn(); notes.push({ ok: true, label }); } catch (e) { notes.push({ ok: false, label, msg: e.message }); } };
+  await step('รับเข้า: PO ซ้อม', () => repo.drillStart(ctx, K('PO')));
+  const found = await repo.search('', ctx), ps = found.products.filter(p => p.available >= 2 && p.product.barcode && !p.product.is_serial_tracked && !p.product.is_lot_tracked && !p.product.require_qc).slice(0, 2);
+  const cust = (await repo.listMaster('customer', ctx))[0], t = new Date(Date.now() + 864e5), ymd = stamp().slice(2, 10).replace(/-/g, '');
+  const so = no => repo.saveMaster('issue_order', { order_type: 'SALES', issue_no: no, customer_id: cust ? cust.customer_id : null, required_at: `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())} 10:00`,
+    lines: ps.map(p => ({ product_id: p.product.product_id, uom_code: p.product.base_uom, required_qty: Math.max(1, Math.min(2, Math.floor(p.available / 2))) })) }, ctx, K('SO'));
+  if (!ps.length) notes.push({ ok: false, label: 'เบิก: ใบซ้อม', msg: 'ไม่มีสินค้าที่มีของพอให้ซ้อมเบิก' });
+  else {
+    await step('หยิบ: ใบเบิกซ้อม', () => so(`PRAC-PICK-${ymd}`));
+    await step('แพ็ค/ส่งออก: ใบเบิกซ้อม (หยิบแล้ว)', async () => {
+      const id = (await so(`PRAC-PACK-${ymd}`)).id; let g = await repo.getIssue(id, ctx);
+      await repo.allocate({ issue_order_id: id, versions: g.versions }, ctx, K('AL'));
+      for (let i = 0; i < 20; i++) { g = await repo.getIssue(id, ctx); const a = g.allocs[0]; if (!a) break; await repo.pick({ alloc_id: a.alloc_id, qty_base: a.alloc_qty_base, versions: g.versions }, ctx, K('PK')); }
+    });
+  }
+  await step('นับ: งานนับซ้อม', async () => {
+    const l = (await repo.listMaster('location', ctx)).find(x => x._items > 0 && !/^(RCV|DMG)/i.test(x.loc_code));
+    if (!l) throw err('NOT_FOUND', 'ไม่มีช่องที่มีของให้นับ'); await repo.startCount({ location_id: l.location_id }, ctx, K('CT'));
+  });
+  return notes;
+}
+async function practice(op, s, ctx) {
+  const meta = practiceMeta();
+  if (op === 'status') return meta ? { active: true, ...meta } : { active: false };
+  if (!s.user || s.user.role !== 'ADMIN') throw err('FORBIDDEN', 'เริ่ม/จบโหมดซ้อมได้เฉพาะผู้ดูแลระบบ');
+  if (op === 'start') {
+    if (meta) throw err('PRACTICE_ON', 'กำลังอยู่ในโหมดซ้อมแล้ว');
+    if (text == null) store.load();
+    const m = { at: stamp(), by: s.user.full_name, wh_id: ctx.wh_id };
+    sql.exec('BEGIN'); try { putDoc.run(PRACTICE_SNAP, text); putDoc.run(PRACTICE_META, JSON.stringify(m)); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
+    return { active: true, ...m, notes: await seedPractice(ctx) };
+  }
+  if (op === 'end') {
+    const snap = getDoc.get(PRACTICE_SNAP); if (!meta || !snap) throw err('PRACTICE_OFF', 'ไม่ได้อยู่ในโหมดซ้อม');
+    sql.exec('BEGIN'); try { putDoc.run('db', snap.v); delDoc.run(PRACTICE_SNAP); delDoc.run(PRACTICE_META); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
+    text = snap.v; readIdle(JSON.parse(text)); return { active: false };
+  }
+  throw err('BAD_VALUE', 'คำสั่งโหมดซ้อมไม่ถูกต้อง');
+}
+
 const PUBLIC = new Set(['session', 'login', 'logout', 'setup']);
 const NEED_CTX = new Set(['reset', 'clear']);
 const OWNER_API = new Set(['report', 'saveSession']);
@@ -121,6 +168,11 @@ const fileOf = k => { const p = filePath(k); if (!fs.existsSync(p) && fs.existsS
 
 async function call(dev, m, a) {
   // เมธอดขึ้นต้นด้วย _ เป็นตัวช่วยภายในที่รับ db ตรง ๆ และไม่ตรวจสิทธิ์เอง ห้ามเรียกจากเครื่อง
+  if (m === 'practice') {
+    enterDevice(dev); const s = await loggedIn(), c = (Array.isArray(a) ? a : []).find(isCtx), mine = new Set((s.my_whs || []).map(w => w.wh_id));
+    if (!c || !mine.has(c.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้');
+    return practice(String(a[0] || ''), s, { user_id: s.user.user_id, wh_id: c.wh_id, lang: c.lang === 'en' ? 'en' : 'th' });
+  }
   if (typeof m !== 'string' || m[0] === '_' || !Object.prototype.hasOwnProperty.call(repo, m) || typeof repo[m] !== 'function') throw err('NOT_FOUND', `ไม่มีคำสั่ง ${m}`);
   if (!Array.isArray(a)) a = [];
   enterDevice(dev);
@@ -140,14 +192,17 @@ async function call(dev, m, a) {
     if (!st) throw err('BAD_FILE', 'ยังไม่ได้ส่งตัวไฟล์ขึ้นเซิร์ฟเวอร์');
     a[0] = { ...d, size_bytes: st.size };
   }
-  return repo[m](...a);
+  const r = await repo[m](...a);
+  if (m === 'session' && r && typeof r === 'object') r.practice = practiceMeta();
+  return r;
 }
 
 function backup() {
   try {
     const dir = path.join(DATA, 'backup'), f = path.join(dir, `wms-${stamp().slice(0, 10)}.json`);
     if (text == null) store.load();
-    if (!fs.existsSync(f)) fs.writeFileSync(f, text);
+    const snap = getDoc.get(PRACTICE_SNAP);   // ระหว่างซ้อม สำรองข้อมูลก่อนซ้อม ไม่ใช่ข้อมูลซ้อม
+    if (!fs.existsSync(f)) fs.writeFileSync(f, snap ? snap.v : text);
     fs.readdirSync(dir).filter(x => /^wms-\d{4}-\d{2}-\d{2}\.json$/.test(x)).sort().reverse().slice(KEEP_BACKUPS).forEach(x => fs.unlinkSync(path.join(dir, x)));
   } catch (e) { console.error('backup', e); }
   pruneFiles();
@@ -232,7 +287,7 @@ const send = (res, code, body, type = 'application/json; charset=utf-8') => { re
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return send(res, 200, page(), 'text/html; charset=utf-8');
-  if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, ver: core.APP_VER });
+  if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, ver: core.APP_VER, practice: !!practiceMeta() });
   if (url.pathname === '/api/feed' || url.pathname === '/api/inbound') {
     if (!tokenOk(req)) return send(res, 401, { error: { code: 'LOGIN', message: 'รหัส API ไม่ถูกต้องหรือยังไม่ได้เปิดการเชื่อม' } });
     if (url.pathname === '/api/feed') return req.method === 'GET' ? serial(async () => { cur = ''; if (text == null) store.load(); return feed(url); }).then(r => send(res, 200, r), e => { console.error(e); send(res, 500, { error: { code: 'SERVER', message: 'เซิร์ฟเวอร์ทำงานผิดพลาด' } }); }) : send(res, 405, { error: { code: 'NOT_FOUND', message: 'ใช้ GET' } });
