@@ -506,7 +506,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.184';
+const APP_VER = '2026.12.10.185';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2472,8 +2472,8 @@ function createRepo(store) {
       const push = (list, why, same) => list.forEach(l => { if (out.length < 4 && !out.some(x => x.location.location_id === l.location_id)) out.push({ location: l, why, same }); });
       push(locs.filter(l => home.has(l.location_id) && room(l)).slice(0, 2), 'ช่องประจำ', true);
       push(locs.filter(l => room(l) && ids.some(p => occ(l.location_id).products.has(p))).slice(0, 2), 'มีสินค้านี้อยู่', true);
-      const spare = l => !occ(l.location_id).rows || (l.max_pallet && room(l));
-      push(locs.filter(spare).sort((a, b) => occ(a.location_id).rows - occ(b.location_id).rows).slice(0, 4), 'ช่องว่าง', false);
+      push(locs.filter(l => !occ(l.location_id).rows && (!l.max_pallet || n <= l.max_pallet)).slice(0, 4), 'ช่องว่าง', false);
+      push(locs.filter(l => occ(l.location_id).rows && l.max_pallet && room(l)).sort((a, b) => occ(a.location_id).rows - occ(b.location_id).rows).slice(0, 4), 'ยังวางได้อีก (มีของอยู่)', false);   // ไม่เรียกว่าช่องว่าง เพราะมีของอยู่แล้ว
       return out.slice(0, 4);
     },
     /** คำเตือนก่อนวาง (ไม่ห้าม เพราะขนาดแร็คและการวางของแต่ละคลังไม่เหมือนกัน) adds = ของที่กำลังย้ายเข้า */
@@ -6466,7 +6466,7 @@ async function runSelfTest() {
   await T('Suggest', 'แนะนำช่องรวมช่องที่ยังรับพาเลทได้อีก ไม่ใช่เฉพาะช่องว่างสนิท', async t => {
     const r = await t.R.suggestSlots({ product_ids: [1036], from_location_id: 202, pallets: 0 }, ADM);
     is(Array.isArray(r) && r.length > 0, true, 'มีช่องแนะนำ');
-    is(r.some(x => x.why === 'ช่องว่าง' && t.db().location.find(l => l.location_id === x.location.location_id).max_pallet), true, 'ช่องว่างรวมช่องที่กำหนดความจุ');
+    is(r.some(x => x.why !== 'ช่องประจำ' && x.why !== 'มีสินค้านี้อยู่' && t.db().location.find(l => l.location_id === x.location.location_id).max_pallet), true, 'แนะนำช่องที่กำหนดความจุและยังรับได้');
   });
   await T('PalletFit', 'พาเลทใหญ่กว่าช่องมีคำเตือน ช่องไม่ตั้งขนาดไม่เตือน', async t => {
     const ty = await t.R.palletTypeSave({ code: 'PT-BIG', name: 'ใหญ่', length_mm: '1200', width_mm: '1000', height_mm: 150, condition: 'GOOD' }, ADM, 'PF1');
