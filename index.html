@@ -503,7 +503,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.164';
+const APP_VER = '2026.12.10.165';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3904,10 +3904,10 @@ const Sheet = {
 
 /** เมนูตามตำแหน่ง: พนักงานเห็นแค่งานของตัวเอง ผู้จัดการ/แอดมินมีเรื่องที่รอตัดสินใจเป็นหน้าแรก */
 const SECTIONS = {
-  OPERATOR: [['work', 'clipboard', 'งาน'], ['stock', 'box', 'สต็อก'], ['pallets', 'pallet', 'พาเลท'], ['me', 'user', 'ฉัน']],
+  OPERATOR: [['work', 'clipboard', 'งาน'], ['stock', 'box', 'สต็อก'], ['me', 'user', 'ฉัน']],
   OWNER: [['report', 'chart', 'รายงาน'], ['me', 'user', 'ฉัน']],
   VIEWER: [['report', 'chart', 'รายงาน'], ['stock', 'box', 'สต็อก'], ['me', 'user', 'ฉัน']],
-  BOSS: [['todo', 'mark', 'ติดตาม'], ['work', 'clipboard', 'งาน'], ['stock', 'box', 'สต็อก'], ['pallets', 'pallet', 'พาเลท'], ['report', 'chart', 'รายงาน'], ['master', 'gear', 'ข้อมูลหลัก']]
+  BOSS: [['todo', 'mark', 'ติดตาม'], ['work', 'clipboard', 'งาน'], ['stock', 'box', 'สต็อก'], ['report', 'chart', 'รายงาน'], ['master', 'gear', 'ข้อมูลหลัก']]
 };
 const homeOf = role => role === 'OPERATOR' ? '#/work' : role === 'VIEWER' ? '#/report' : '#/todo';
 /** เมนูล่างที่ต้องติดสว่างของหน้าปัจจุบัน: งานรับ ย้าย เบิก นับ อยู่ใต้ "งาน" */
@@ -5602,7 +5602,7 @@ function masterExtra() {
   const S = { parent: '#/master' };
   const link = (href, icon, title, sub) => `<a class="card" href="${href}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></a>`;
   const btnCard = (act, icon, title, sub, red) => `<button class="card ${red ? 'late' : ''}" data-act="${act}"><span class="row">${ic(icon)}<span class="grow"><b>${title}</b><br><span class="mute small">${sub}</span></span></span></button>`;
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'ข้อมูลหลัก')}${usageCard()}<div class="cards">${link('#/labels', 'printer', 'ข้อมูลป้าย / LPN', 'ส่งข้อมูลให้โปรแกรมพิมพ์')}${App.can('audit') ? link('#/audit', 'clipboard', 'ประวัติการใช้งาน', 'ใครทำอะไร เมื่อไร') : ''}${App.can('master') ? link('#/problems', 'alert', 'แจ้งปัญหาจากผู้ใช้', 'รายการที่ผู้ใช้ส่งมา') : ''}${App.can('users') ? link('#/settings', 'gear', 'ตั้งค่าระบบ / สิทธิ์', 'เปอร์เซ็นต์รับเกิน รูปแบบช่อง สิทธิ์') : ''}${PROG.on ? link('#/selftest', 'flask', 'Self-test', 'ตรวจกฎธุรกิจในเครื่องนี้ (โหมดโปรแกรมเมอร์)') : ''}${App.can('data') ? btnCard('reset', 'reset', 'รีเซ็ตข้อมูลตัวอย่าง', 'ล้างของที่ลอง แล้วกลับเป็นตัวอย่าง', true) + btnCard('clear', 'trash', 'เริ่มจากว่าง', 'ล้างทั้งหมด แล้วตั้งคลังใหม่', true) : ''}</div></div>`;
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'ข้อมูลหลัก')}${usageCard()}<div class="cards">${link('#/labels', 'printer', 'ข้อมูลป้าย', 'ส่งออกไฟล์ Excel ให้โปรแกรมพิมพ์')}${link('#/pallets', 'pallet', 'พาเลท (LPN)', 'สร้างเลข ดู และลบ LPN')}${App.can('audit') ? link('#/audit', 'clipboard', 'ประวัติการใช้งาน', 'ใครทำอะไร เมื่อไร') : ''}${App.can('master') ? link('#/problems', 'alert', 'แจ้งปัญหาจากผู้ใช้', 'รายการที่ผู้ใช้ส่งมา') : ''}${App.can('users') ? link('#/settings', 'gear', 'ตั้งค่าระบบ / สิทธิ์', 'เปอร์เซ็นต์รับเกิน รูปแบบช่อง สิทธิ์') : ''}${PROG.on ? link('#/selftest', 'flask', 'Self-test', 'ตรวจกฎธุรกิจในเครื่องนี้ (โหมดโปรแกรมเมอร์)') : ''}${App.can('data') ? btnCard('reset', 'reset', 'รีเซ็ตข้อมูลตัวอย่าง', 'ล้างของที่ลอง แล้วกลับเป็นตัวอย่าง', true) + btnCard('clear', 'trash', 'เริ่มจากว่าง', 'ล้างทั้งหมด แล้วตั้งคลังใหม่', true) : ''}</div></div>`;
   S.act = DATA_ACT;
   return S;
 }
