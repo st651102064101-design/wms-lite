@@ -506,7 +506,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.181';
+const APP_VER = '2026.12.10.182';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4292,7 +4292,7 @@ async function startReceiveReturn() {
 }
 function receiveExtra() {
   const S = { parent: '#/receive' };
-  S.html = () => `<div class="pane">${top_('งานอื่น', 'รับเข้า')}<div class="cards"><a class="card" href="#/dock"><span class="row">${ic('truck')}<span class="grow"><b>นัดรถเข้าส่ง</b><br><span class="mute small">ตารางรถเข้า เช็กอินรถถึง</span></span></span></a><a class="card" href="#/grlist"><span class="row">${ic('clipboard')}<span class="grow"><b>ใบรับที่ยืนยันแล้ว</b><br><span class="mute small">ดูหรือยกเลิกใบที่รับไปแล้ว</span></span></span></a></div></div>`;
+  S.html = () => `<div class="pane">${top_('งานอื่น', 'รับเข้า')}<div class="cards"><a class="card" href="#/dock"><span class="row">${ic('truck')}<span class="grow"><b>นัดรถเข้าส่ง</b><br><span class="mute small">ตารางรถเข้า เช็กอินรถถึง</span></span></span></a><a class="card" href="#/grlist"><span class="row">${ic('clipboard')}<span class="grow"><b>ใบรับที่ยืนยันแล้ว</b><br><span class="mute small">ดูหรือยกเลิกใบที่รับไปแล้ว</span></span></span></a><a class="card" href="#/scantest"><span class="row">${ic('scan')}<span class="grow"><b>ทดสอบยิงบาร์โค้ด</b><br><span class="mute small">ดูว่าเครื่องอ่านรหัสได้อะไรบ้าง</span></span></span></a></div></div>`;
   return S;
 }
 const RETURN_FAB = () => App.can('adhoc') ? [{ l: 'รับคืนจากลูกค้า', i: 'reset', run: () => startReceiveReturn() }, { l: 'รับคืนจากใบเบิก', i: 'hand', run: () => startIssueReturn() }] : [];
@@ -7598,7 +7598,38 @@ async function rfidScreen([mode, from, doc]) {
 }
 
 /* ===================================================================== */
-const ROUTES = { assets: assetsScreen, pallets: palletsScreen, audit: auditScreen, problems: problemsScreen, help: helpScreen, work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, files: filesScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
+/** ทดสอบยิงบาร์โค้ด: แสดงว่าเครื่องยิงได้อะไร ความยาว รูปแบบที่เดา และความเร็วที่ยิง */
+function scanFormat(code) {
+  if (!code) return 'ว่าง';
+  if (gs1(code)) return 'GS1 (มีรหัส AI)';
+  if (/^\d{13}$/.test(code)) return 'EAN-13';
+  if (/^\d{12}$/.test(code)) return 'UPC-A';
+  if (/^\d{8}$/.test(code)) return 'EAN-8';
+  if (/^[A-Za-z0-9-]{4,}$/.test(code)) return 'รหัสตัวอักษร/ตัวเลข';
+  return 'ข้อความอื่น';
+}
+async function scanTestScreen() {
+  const S = { parent: '#/receive', log: [], t0: 0 };
+  S.html = () => `<div class="pane">${top_('ทดสอบยิงบาร์โค้ด', 'ยิงใส่ช่องด้านล่าง แล้วดูผลที่เครื่องอ่านได้')}${Scanner.field('ยิงบาร์โค้ดที่นี่', { id: 'stIn' })}
+    <div class="row"><div class="grow"><b class="num">${S.log.length}</b> <span class="mute">ครั้งที่ยิง</span></div>${S.log.length ? `<button class="btn thin" data-act="clear">${ic('trash')}ล้างผล</button>` : ''}</div>
+    ${S.log.length ? `<div class="cards">${S.log.map(x => `<div class="card"><div class="row">${ic('check')}<b class="mono grow wrap">${esc(x.code)}</b></div><div class="pills"><span class="pill">${esc(x.fmt)}</span><span class="pill">${x.len} ตัว</span><span class="pill">${x.ms} ms</span>${x.gs1 ? Object.entries(x.gs1).filter(([, v]) => v != null && v !== '').map(([k, v]) => `<span class="pill">${esc(k)}: <span class="mono">${esc(String(v))}</span></span>`).join('') : ''}</div></div>`).join('')}</div>` : empty('scan', 'ยังไม่มีการยิง')}</div>`;
+  S.act = { clear() { S.log = []; App.render(false); } };
+  S.after = () => {
+    const i = $('#stIn'); if (!i || i.dataset.bound) return; i.dataset.bound = '1'; i.focus();
+    i.addEventListener('input', () => { if (!i.value) S.t0 = 0; else if (!S.t0) S.t0 = performance.now(); });
+    i.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return; e.preventDefault();
+      const code = i.value.trim(), ms = S.t0 ? Math.round(performance.now() - S.t0) : 0; i.value = ''; S.t0 = 0;
+      if (!code) return;
+      const g = gs1(code);
+      S.log.unshift({ code, len: code.length, fmt: scanFormat(code), ms, gs1: g ? { GTIN: g.gtin, Lot: g.lot, หมดอายุ: g.expiry, 'S/N': g.serial, จำนวน: g.qty } : null });
+      App.render(false);
+    });
+  };
+  return S;
+}
+
+const ROUTES = { scantest: scanTestScreen, assets: assetsScreen, pallets: palletsScreen, audit: auditScreen, problems: problemsScreen, help: helpScreen, work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, files: filesScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
 /* Chrome บน MC3390R ไม่รู้จัก dvh และ 100vh รวมพื้นที่ใต้แถบปุ่มระบบ ทำให้เมนูล่างถูกบัง */
 function fitScreen() {
   try {
