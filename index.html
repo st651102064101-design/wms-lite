@@ -398,7 +398,7 @@ const fail = (code, msg) => { throw new RepoError(code, msg); };
    ===================================================================== */
 const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'product_uom', 'lot', 'serial', 'inventory',
   'supplier', 'purchase_order', 'po_line', 'goods_receipt', 'goods_receipt_line', 'customer', 'issue_order', 'issue_line',
-  'issue_allocation', 'inventory_transaction', 'barcode_log', 'product_barcode', 'product_location', 'reorder_wh', 'problem_report', 'audit_log', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'category', 'ship_package_line', 'epc_map', 'pack_epc', 'shift', 'location_alias', 'asset', 'asset_loan'];
+  'issue_allocation', 'inventory_transaction', 'barcode_log', 'product_barcode', 'product_location', 'reorder_wh', 'problem_report', 'audit_log', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'category', 'ship_package_line', 'epc_map', 'pack_epc', 'shift', 'location_alias', 'asset', 'asset_loan', 'pallet_type'];
 /** ตารางที่เพิ่มจาก rev.2 ต้องเพิ่มใน SQL Server ด้วย
     barcode_log: บันทึกทุกครั้งที่ผูก/เพิ่ม/แก้/ลบบาร์โค้ดของหน่วยสินค้า (ใครทำ เมื่อไร ค่าเดิม ค่าใหม่ ทำจากเอกสารไหน)
       log_id INT PK, product_id INT FK -> product, uom_code VARCHAR(10), old_barcode VARCHAR(40) NULL, new_barcode VARCHAR(40) NULL,
@@ -448,7 +448,7 @@ const TABLES = ['warehouse', 'app_user', 'location', 'pallet', 'product', 'produ
     location_alias: รหัสช่องเดิมหลังรันเลขใหม่ ยิงป้ายเก่ายังเจอช่องเดิม
       alias_id PK, wh_id FK, location_id FK, alias_code VARCHAR(40) UK ต่อคลัง
     คอลัมน์ที่เพิ่มในตารางเดิม: ดู COL_DEFAULTS */
-const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'reorder_wh', 'problem_report', 'audit_log', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'category', 'ship_package_line', 'epc_map', 'pack_epc', 'shift', 'location_alias', 'asset', 'asset_loan'];
+const ADDED_TABLES = ['barcode_log', 'product_barcode', 'product_location', 'reorder_wh', 'problem_report', 'audit_log', 'count_task', 'count_line', 'label_job', 'app_setting', 'rfid_tag', 'user_warehouse', 'adjust_request', 'ship_package', 'dock_appointment', 'attachment', 'owner', 'category', 'ship_package_line', 'epc_map', 'pack_epc', 'shift', 'location_alias', 'asset', 'asset_loan', 'pallet_type'];
 /** ค่าเริ่มต้นของคอลัมน์ที่เพิ่มจาก rev.2 ใช้เติมให้ข้อมูลเก่า (ไม่ล้างข้อมูลเดิม) */
 /** ชื่อหลายภาษา: คอลัมน์ names (NVARCHAR(MAX) เก็บ JSON array) = [{"lang":"th","text":"..."},{"lang":"en","text":"..."}]
     ใช้กับ warehouse, product, supplier, customer, owner · คอลัมน์ชื่อเดิม (wh_name, product_name ...) ยังเป็นชื่อไทย/ชื่อหลัก ใช้ค้นหาและเรียงเหมือนเดิม
@@ -466,6 +466,7 @@ const COL_DEFAULTS = {
   app_user: { owner_id: null, pin_hash: () => pinHash('1234'), all_wh: 0, pin_fail: 0, pin_lock_until: null, pin_locks: 0, pin_len: null, perm_extra: null },   // all_wh BIT, pin_fail INT, pin_lock_until DATETIME2 NULL
   user_warehouse: { role: null },   // role NVARCHAR(20) NULL = ตำแหน่งที่คลังนี้ (NULL = ใช้ app_user.role)
   lot: { expiry_date: null },
+  pallet: { pallet_type_id: null },   // pallet_type_id INT FK -> pallet_type NULL (ยังไม่ระบุชนิด)
   product: { names: null, pick_rule: 'FIFO', require_qc: 0, store_note: null, photo_key: null, weight_kg: null, volume_l: null, unit_cost: null, reorder_qty: null, owner_id: null, category_id: null },   // owner_id INT FK -> owner NULL; category_id INT FK -> category NULL
   location: { is_hold: 0, max_weight_kg: null, max_volume_l: null, max_pallet: null, span: 1 },
   supplier: { over_receive_pct: null, names: null },
@@ -503,7 +504,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.169';
+const APP_VER = '2026.12.10.170';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -532,6 +533,10 @@ const PROBLEM_ST = { NEW: 'ใหม่', DOING: 'กำลังดู', CLOSED
     asset     : asset_id PK, wh_id FK, code VARCHAR(40) UK ต่อคลัง, asset_type NVARCHAR(40), name NVARCHAR(100), note NVARCHAR(200) NULL, is_active BIT, created_at DATETIME2
     asset_loan: loan_id PK, wh_id FK, kind VARCHAR(10) ('PALLET'|'ASSET'), ref_id INT (pallet_id หรือ asset_id), label NVARCHAR(100), borrower NVARCHAR(100), out_at DATETIME2, due_date DATE NULL,
                 note NVARCHAR(200) NULL, out_by INT FK -> app_user, returned_at DATETIME2 NULL, in_by INT NULL, return_note NVARCHAR(200) NULL  (ยังไม่คืน = returned_at IS NULL) */
+/** ชนิดพาเลท (Pallet Master): ตัวพาเลท 1 ชนิด ไม่ใช่ตัวพาเลทรายใบ; pallet (LPN) แต่ละใบอ้างชนิดได้ผ่าน pallet.pallet_type_id
+    pallet_type: pallet_type_id PK, wh_id FK, code VARCHAR(20) UK ต่อคลัง, name NVARCHAR(100), length_mm/width_mm/height_mm INT NULL,
+                 owner_id INT FK -> owner NULL, condition VARCHAR(10) ('GOOD'|'DAMAGED'|'REPAIR'), note NVARCHAR(200) NULL, is_active BIT */
+const PALLET_CONDITIONS = { GOOD: 'ดี', DAMAGED: 'ชำรุด', REPAIR: 'รอซ่อม' };
 const ASSET_TYPES = ['ชั้นวางสินค้า', 'กล่อง / กระบะ / ตะแกรง', 'ตู้เก็บของ', 'รถโฟล์คลิฟท์', 'รถลากแฮนด์พาเลท', 'รถเข็น', 'สายพานลำเลียง', 'เครน / บันได', 'โต๊ะแพ็ค', 'เครื่องชั่ง', 'เครื่องพิมพ์บาร์โค้ด', 'เครื่องสแกนบาร์โค้ด', 'อุปกรณ์เซฟตี้ (PPE)', 'ถังดับเพลิง', 'กล้องวงจรปิด', 'อื่น ๆ'];
 const PERMS = [
   ['audit', 'ดูประวัติการใช้งาน (audit log)', [M]], ['master', 'แก้ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า)', [SV, M]], ['users', 'จัดการผู้ใช้ สิทธิ์ และค่าตั้งระบบ', []],
@@ -596,7 +601,7 @@ const UNIQUE = {
   supplier: [['supplier_id'], ['supplier_code']], purchase_order: [['po_id'], ['po_no']], po_line: [['po_id', 'line_no']],
   goods_receipt: [['gr_id'], ['gr_no']], goods_receipt_line: [['gr_id', 'line_no']], customer: [['customer_id'], ['customer_code']],
   issue_order: [['issue_order_id'], ['issue_no']], issue_line: [['issue_order_id', 'line_no']], issue_allocation: [['alloc_id']],
-  inventory_transaction: [['txn_id'], ['idempotency_key']], barcode_log: [['log_id']], asset: [['asset_id'], ['wh_id', 'code']], asset_loan: [['loan_id']],
+  inventory_transaction: [['txn_id'], ['idempotency_key']], barcode_log: [['log_id']], asset: [['asset_id'], ['wh_id', 'code']], asset_loan: [['loan_id']], pallet_type: [['pallet_type_id'], ['wh_id', 'code']],
   product_barcode: [['barcode_id'], ['barcode']], product_location: [['pl_id'], ['product_id', 'location_id']], reorder_wh: [['reorder_id'], ['wh_id', 'product_id']], problem_report: [['report_id']], audit_log: [['log_id']], count_task: [['task_id']], shift: [['shift_id'], ['wh_id', 'shift_code']],
   count_line: [['task_id', 'line_no']], label_job: [['job_id']], app_setting: [['key']], location_alias: [['alias_id'], ['wh_id', 'alias_code']],
   rfid_tag: [['tag_id'], ['epc']], epc_map: [['map_id'], ['wh_id', 'epc']], pack_epc: [['pe_id'], ['issue_order_id', 'epc']], user_warehouse: [['user_id', 'wh_id']], adjust_request: [['req_id']], ship_package: [['pkg_id'], ['pkg_no']], ship_package_line: [['pl_id']], dock_appointment: [['appt_id']], attachment: [['att_id'], ['file_key']], owner: [['owner_id'], ['owner_code']]
@@ -3105,7 +3110,7 @@ function createRepo(store) {
     async assetList(ctx) {
       const db = read(), { wh } = begin(db, ctx, 'label'), open = (k, id) => db.asset_loan.find(l => l.kind === k && l.ref_id === id && !l.returned_at), ln = l => l ? { borrower: l.borrower, out_at: l.out_at, due_date: l.due_date || '', note: l.note || '' } : null;
       const pal = palletsOf(db, ctx, wh).map(p => { const loc = p.location_id ? get(db, 'location', 'location_id', p.location_id) : null, par = p.parent_pallet_id ? get(db, 'pallet', 'pallet_id', p.parent_pallet_id) : null;
-        return { kind: 'PALLET', ref_id: p.pallet_id, code: p.lpn, type: 'พาเลท (LPN)', name: '', where: loc ? loc.loc_code : '', stacked_on: par ? par.lpn : '', items: db.inventory.filter(i => i.pallet_id === p.pallet_id && i.on_hand_qty > 0).length, loan: ln(open('PALLET', p.pallet_id)), can_delete: palletFree(db, p) }; }).reverse();
+        return { kind: 'PALLET', ref_id: p.pallet_id, code: p.lpn, type: 'พาเลท (LPN)', name: '', where: loc ? loc.loc_code : '', stacked_on: par ? par.lpn : '', items: db.inventory.filter(i => i.pallet_id === p.pallet_id && i.on_hand_qty > 0).length, loan: ln(open('PALLET', p.pallet_id)), can_delete: palletFree(db, p), pallet_type_id: p.pallet_type_id || null, ptype: p.pallet_type_id ? ((get(db, 'pallet_type', 'pallet_type_id', p.pallet_type_id) || {}).code || '') : '' }; }).reverse();
       const ast = db.asset.filter(a => a.wh_id === ctx.wh_id && a.is_active).map(a => ({ kind: 'ASSET', ref_id: a.asset_id, code: a.code, type: a.asset_type, name: a.name, note: a.note || '', where: '', stacked_on: '', items: 0, loan: ln(open('ASSET', a.asset_id)), can_delete: !db.asset_loan.some(l => l.kind === 'ASSET' && l.ref_id === a.asset_id) })).reverse();
       return { types: ASSET_TYPES, rows: [...ast, ...pal] };
     },
@@ -3157,6 +3162,41 @@ function createRepo(store) {
     async assetHistory(d, ctx) {
       const db = read(), { wh } = begin(db, ctx, 'label'); loanTarget(db, ctx, wh, d);
       return db.asset_loan.filter(l => l.kind === d.kind && l.ref_id === +d.ref_id).slice().reverse().map(l => { const u = get(db, 'app_user', 'user_id', l.out_by), v = l.in_by ? get(db, 'app_user', 'user_id', l.in_by) : null; return { ...l, out_name: u ? u.full_name : '', in_name: v ? v.full_name : '' }; });
+    },
+    /** ชนิดพาเลทของคลัง พร้อมจำนวน LPN ที่ใช้ชนิดนี้ */
+    async palletTypeList(ctx) {
+      const db = read(), { wh } = begin(db, ctx, 'label'), pals = palletsOf(db, ctx, wh);
+      return db.pallet_type.filter(t => t.wh_id === ctx.wh_id && t.is_active).map(t => ({ pallet_type_id: t.pallet_type_id, code: t.code, name: t.name, length_mm: t.length_mm, width_mm: t.width_mm, height_mm: t.height_mm, owner_id: t.owner_id, owner_name: t.owner_id ? ((get(db, 'owner', 'owner_id', t.owner_id) || {}).owner_name || '') : '', condition: t.condition, note: t.note || '', count: pals.filter(p => p.pallet_type_id === t.pallet_type_id).length }))
+        .sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true }));
+    },
+    async palletTypeSave(d, ctx, key) {
+      return tx(key, db => {
+        const { user } = begin(db, ctx, 'label'), code = String(d.code || '').trim().toUpperCase().slice(0, 20), name = String(d.name || '').trim().slice(0, 100), cond = String(d.condition || 'GOOD');
+        if (!code) fail('NO_CODE', 'ใส่รหัสชนิดพาเลท'); if (!name) fail('NO_NAME', 'ใส่ชื่อชนิดพาเลท');
+        if (!Object.keys(PALLET_CONDITIONS).includes(cond)) fail('BAD_VALUE', 'สภาพไม่ถูกต้อง');
+        const dim = v => { if (v === '' || v == null) return null; const n = Number(v); if (!Number.isInteger(n) || n < 1 || n > 5000) fail('BAD_VALUE', 'ขนาดต้องเป็นจำนวนเต็ม 1–5000 มม.'); return n; };
+        const oid = d.owner_id ? Number(d.owner_id) : null; if (oid && !get(db, 'owner', 'owner_id', oid)) fail('NOT_FOUND', 'ไม่พบเจ้าของ');
+        const id = d.pallet_type_id ? +d.pallet_type_id : null;
+        if (db.pallet_type.some(t => t.wh_id === ctx.wh_id && eq(t.code, code) && t.pallet_type_id !== id)) fail('DUP', `รหัส ${code} ซ้ำ`);
+        const row = { code, name, length_mm: dim(d.length_mm), width_mm: dim(d.width_mm), height_mm: dim(d.height_mm), owner_id: oid, condition: cond, note: String(d.note || '').trim().slice(0, 200), is_active: 1 };
+        let t;
+        if (id) { t = need(db, 'pallet_type', 'pallet_type_id', id, ' ชนิดพาเลท'); if (t.wh_id !== ctx.wh_id) fail('WRONG_WH', 'ชนิดนี้ไม่ใช่ของคลังนี้'); Object.assign(t, row); }
+        else { t = { pallet_type_id: nextId(db, 'pallet_type', 'pallet_type_id'), wh_id: ctx.wh_id, ...row }; db.pallet_type.push(t); }
+        audit(db, { user_id: user.user_id, wh_id: ctx.wh_id, action: 'PALLET_TYPE_SAVE', summary: `ชนิดพาเลท ${code} ${name}` });
+        return { pallet_type_id: t.pallet_type_id };
+      });
+    },
+    /** ระบุชนิดให้ LPN หนึ่งใบ (ว่าง = ไม่ระบุ) */
+    async palletSetType(d, ctx, key) {
+      return tx(key, db => {
+        const { user, wh } = begin(db, ctx, 'label'), p = need(db, 'pallet', 'pallet_id', d.pallet_id, ' LPN');
+        if (!palletsOf(db, ctx, wh).includes(p)) fail('WRONG_WH', 'LPN นี้ไม่ใช่ของคลังนี้');
+        const tid = d.pallet_type_id ? +d.pallet_type_id : null;
+        if (tid) { const t = need(db, 'pallet_type', 'pallet_type_id', tid, ' ชนิดพาเลท'); if (t.wh_id !== ctx.wh_id) fail('WRONG_WH', 'ชนิดนี้ไม่ใช่ของคลังนี้'); }
+        p.pallet_type_id = tid;
+        audit(db, { user_id: user.user_id, wh_id: ctx.wh_id, action: 'PALLET_TYPE_SET', summary: `LPN ${p.lpn} ชนิด ${tid ? (get(db, 'pallet_type', 'pallet_type_id', tid) || {}).code : 'ไม่ระบุ'}` });
+        return { lpn: p.lpn, pallet_type_id: tid };
+      });
     },
     /** สร้าง LPN ใหม่ n ใบ รันเลขต่อจากเดิม LPN-<รหัสคลัง>-000001; บันทึกเป็นพาเลทว่าง (EMPTY, ยังไม่มีที่วาง) เพื่อกันเลขซ้ำ */
     /** รายการ LPN ของคลัง: ผูกคลังผ่านช่องที่วาง หรือ prefix ของเลขถ้ายังไม่ได้วาง */
@@ -6012,11 +6052,11 @@ async function assetsScreen() {
   await S.load();
   const tabs = () => ['', 'loan', 'PALLET', ...[...new Set(S.d.rows.filter(r => r.kind === 'ASSET').map(r => r.type))]], tname = t => t === '' ? 'ทั้งหมด' : t === 'loan' ? 'ถูกยืม' : t === 'PALLET' ? 'พาเลท' : t;
   const shown = () => S.d.rows.filter(r => !S.f || (S.f === 'loan' ? !!r.loan : S.f === 'PALLET' ? r.kind === 'PALLET' : r.type === S.f));
-  const sub = r => [esc(r.type), r.name && esc(r.name), r.where && esc(r.where), r.stacked_on && 'ซ้อนบน ' + esc(r.stacked_on), r.kind === 'PALLET' && r.items ? `${fmt(r.items)} รายการของ` : ''].filter(Boolean).join(' · ');
+  const sub = r => [esc(r.type), r.ptype && `ชนิด ${esc(r.ptype)}`, r.name && esc(r.name), r.where && esc(r.where), r.stacked_on && 'ซ้อนบน ' + esc(r.stacked_on), r.kind === 'PALLET' && r.items ? `${fmt(r.items)} รายการของ` : ''].filter(Boolean).join(' · ');
   const card = r => `<button class="card" data-act="open" data-k="${r.kind}" data-id="${r.ref_id}" style="text-align:left;width:100%"><div class="row"><b class="mono grow cut">${esc(r.code)}</b>${r.loan ? '<span class="pill warn">ถูกยืม</span>' : '<span class="pill ok">อยู่คลัง</span>'}</div><div class="mute small">${sub(r)}</div>${r.loan ? `<div class="small">ยืมโดย <b>${esc(r.loan.borrower)}</b> · ${esc(r.loan.out_at.slice(0, 10))}${r.loan.due_date ? ' · กำหนดคืน ' + esc(r.loan.due_date) : ''}</div>` : ''}</button>`;
   S.html = () => `<div class="pane"><div>${top_('ทรัพย์สิน', `${fmt(S.d.rows.length)} รายการ · ถูกยืม ${fmt(S.d.rows.filter(r => r.loan).length)}`)}</div>
     <div class="seg" style="flex-wrap:wrap">${tabs().map(t => `<button data-act="f" data-v="${esc(t)}" aria-pressed="${S.f === t}">${esc(tname(t))}</button>`).join('')}</div>
-    ${act(btn('add', 'plus', 'เพิ่มอุปกรณ์'), btn('mk', 'pallet', 'สร้างเลข LPN', { main: false }))}
+    ${act(btn('add', 'plus', 'เพิ่มอุปกรณ์'), btn('mk', 'pallet', 'สร้างเลข LPN', { main: false }))}<div class="btns">${btn('types', 'box', 'ชนิดพาเลท', { main: false })}</div>
     <div class="cards">${shown().map(card).join('') || empty('pallet', 'ยังไม่มีรายการ')}</div></div>`;
   const find = d => S.d.rows.find(x => x.kind === d.k && String(x.ref_id) === String(d.id));
   const done = async msg => { Sheet.close(); Feedback.ok(msg); await S.load(); App.render(false); };
@@ -6028,18 +6068,31 @@ async function assetsScreen() {
   const lend = r => { const key = newKey('LEND');
     Sheet.open({ title: `ให้ยืม ${r.code}`, body: `${inp('borrower', 'ผู้ยืม (ชื่อคน / บริษัท)', '', 'maxlength="100"')}<label class="fld"><span>กำหนดคืน <span class="mute">(ไม่บังคับ)</span></span><input name="due_date" type="date"></label>${inp('note', 'หมายเหตุ', '', 'maxlength="200"')}`,
       foot: btn('save', 'check', 'บันทึกการยืม'), act: { async save() { await Repo.assetLend({ kind: r.kind, ref_id: r.ref_id, borrower: val('borrower'), due_date: val('due_date'), note: val('note') }, App.ctx, key); await done(`${r.code} ให้ ${val('borrower')} ยืมแล้ว`); } } }); };
+  const typeForm = async t => { const v = t || {}, key = newKey('PTY'), owners = await Repo.listMaster('owner', App.ctx);
+    const inp2 = (n, l, x, extra) => `<label class="fld"><span>${l}</span><input name="${n}" value="${esc(x == null ? '' : x)}" autocomplete="off" ${extra || ''}></label>`;
+    const sel = (n, l, opts, cur) => `<label class="fld"><span>${l}</span><select name="${n}">${opts.map(([k, x]) => `<option value="${esc(k)}" ${String(k) === String(cur == null ? '' : cur) ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></label>`;
+    Sheet.open({ title: t ? 'แก้ชนิดพาเลท' : 'เพิ่มชนิดพาเลท', body: `${inp2('code', 'รหัสชนิด', v.code, 'maxlength="20"')}${inp2('name', 'ชื่อ / รุ่น', v.name, 'maxlength="100"')}<div class="btns two">${inp2('length_mm', 'ยาว (มม.)', v.length_mm, 'inputmode="numeric"')}${inp2('width_mm', 'กว้าง (มม.)', v.width_mm, 'inputmode="numeric"')}</div>${inp2('height_mm', 'สูง (มม.)', v.height_mm, 'inputmode="numeric"')}
+      ${sel('owner_id', 'เจ้าของ (ว่าง = ของบริษัท)', [['', 'ของบริษัท'], ...owners.map(o => [o.owner_id, o.owner_name])], v.owner_id)}${sel('condition', 'สภาพ', Object.entries(PALLET_CONDITIONS), v.condition || 'GOOD')}${inp2('note', 'หมายเหตุ', v.note, 'maxlength="200"')}`,
+      foot: btn('save', 'check', 'บันทึกชนิด'), act: { async save() { const g = n => val(n); await Repo.palletTypeSave({ pallet_type_id: t ? t.pallet_type_id : null, code: g('code'), name: g('name'), length_mm: g('length_mm'), width_mm: g('width_mm'), height_mm: g('height_mm'), owner_id: g('owner_id'), condition: g('condition'), note: g('note') }, App.ctx, key); Sheet.close(); Feedback.ok('บันทึกชนิดแล้ว'); await S.load(); App.render(false); } } }); };
+  const typesSheet = async () => { const list = await Repo.palletTypeList(App.ctx);
+    Sheet.open({ title: 'ชนิดพาเลท', body: `<div class="cards">${list.map(t => `<button class="card" data-act="ed" data-id="${t.pallet_type_id}" style="text-align:left;width:100%"><div class="row"><b class="mono grow cut">${esc(t.code)} · ${esc(t.name)}</b><span class="pill">${fmt(t.count)} ใบ</span></div><div class="mute small">${[t.length_mm && `${t.length_mm}×${t.width_mm || '?'}×${t.height_mm || '?'} มม.`, t.owner_name || 'ของบริษัท', PALLET_CONDITIONS[t.condition]].filter(Boolean).map(esc).join(' · ')}</div></button>`).join('') || '<p class="mute">ยังไม่มีชนิด</p>'}</div>`,
+      foot: btn('new', 'plus', 'เพิ่มชนิด'), act: { new: () => { Sheet.close(); typeForm(null); }, ed: d => { const t = list.find(x => String(x.pallet_type_id) === String(d.id)); Sheet.close(); typeForm(t); } } }); };
+  const setType = async r => { const list = await Repo.palletTypeList(App.ctx); const v = await Sheet.choose(`ชนิดของ ${r.code}`, [{ label: 'ไม่ระบุ', value: null }, ...list.map(t => ({ label: `${t.code} · ${t.name}`, value: t.pallet_type_id }))]);
+    if (v === undefined) return; await Repo.palletSetType({ pallet_id: r.ref_id, pallet_type_id: v }, App.ctx, newKey('PTS')); Feedback.ok('ตั้งชนิดแล้ว'); await S.load(); App.render(false); };
   const hist = async r => { const h = await Repo.assetHistory({ kind: r.kind, ref_id: r.ref_id }, App.ctx);
     Sheet.open({ title: `ประวัติ ${r.code}`, body: h.length ? `<div class="cards">${h.map(l => `<div class="card"><b>${esc(l.borrower)}</b><div class="mute small">ยืม ${esc(l.out_at.slice(0, 16))}${l.out_name ? ' · ' + esc(l.out_name) : ''}${l.due_date ? ' · กำหนดคืน ' + esc(l.due_date) : ''}</div><div class="small">${l.returned_at ? `คืน ${esc(l.returned_at.slice(0, 16))}${l.in_name ? ' · ' + esc(l.in_name) : ''}` : '<b>ยังไม่คืน</b>'}</div>${l.note ? `<div class="mute small">${esc(l.note)}</div>` : ''}</div>`).join('')}</div>` : '<p class="mute">ยังไม่เคยถูกยืม</p>' }); };
   S.act = {
     f: d => { S.f = d.v; App.render(false); },
+    types: () => typesSheet(),
     add: () => form(null),
     open(d) { const r = find(d); if (!r) return; const b = [];
       if (r.loan) b.push(btn('ret', 'check', 'รับคืน')); else if (!(r.kind === 'PALLET' && r.items)) b.push(btn('lend', 'users', 'ให้ยืม'));
+      if (r.kind === 'PALLET') b.push(btn('ptype', 'box', 'ตั้งชนิด', { main: false }));
       b.push(btn('hist', 'clipboard', 'ประวัติการยืม', { main: false }), r.kind === 'PALLET' ? btn('pv', 'pallet', 'เปิดหน้าพาเลท', { main: false }) : btn('edit', 'edit', 'แก้ไข', { main: false }));
       if (!r.loan && (r.kind === 'ASSET' || r.can_delete)) b.push(btn('del', 'trash', r.can_delete ? 'ลบ' : 'เลิกใช้', { main: false, red: true }));
       Sheet.open({ title: r.code, body: `<div class="card">${kv([['ประเภท', esc(r.type)], r.name && ['ชื่อ', esc(r.name)], r.where && ['ที่วาง', esc(r.where)], r.stacked_on && ['ซ้อนบน', esc(r.stacked_on)], r.kind === 'PALLET' && ['ของบนพาเลท', `${fmt(r.items)} รายการ`], r.note && ['หมายเหตุ', esc(r.note)],
-        ['สถานะ', r.loan ? `<span class="pill warn">ถูกยืม</span>` : '<span class="pill ok">อยู่คลัง</span>'], r.loan && ['ผู้ยืม', esc(r.loan.borrower)], r.loan && ['ยืมเมื่อ', esc(r.loan.out_at.slice(0, 16))], r.loan && r.loan.due_date && ['กำหนดคืน', esc(r.loan.due_date)]])}</div>`, foot: `<div class="btns">${b.join('')}</div>`,
-        act: { lend: () => { Sheet.close(); lend(r); }, hist: () => { Sheet.close(); return hist(r); }, edit: () => { Sheet.close(); form(r); }, pv: () => { Sheet.close(); App.go('#/stock/t/' + r.ref_id); },
+        r.kind === 'PALLET' && ['ชนิด', r.ptype ? esc(r.ptype) : 'ไม่ระบุ'], ['สถานะ', r.loan ? `<span class="pill warn">ถูกยืม</span>` : '<span class="pill ok">อยู่คลัง</span>'], r.loan && ['ผู้ยืม', esc(r.loan.borrower)], r.loan && ['ยืมเมื่อ', esc(r.loan.out_at.slice(0, 16))], r.loan && r.loan.due_date && ['กำหนดคืน', esc(r.loan.due_date)]])}</div>`, foot: `<div class="btns">${b.join('')}</div>`,
+        act: { lend: () => { Sheet.close(); lend(r); }, ptype: () => { Sheet.close(); return setType(r); }, hist: () => { Sheet.close(); return hist(r); }, edit: () => { Sheet.close(); form(r); }, pv: () => { Sheet.close(); App.go('#/stock/t/' + r.ref_id); },
           async ret() { if (!await Sheet.confirm(`รับคืน ${r.code}?`, `<p>คืนจาก ${esc(r.loan.borrower)}</p>`, 'รับคืน', 'check')) return; await Repo.assetReturn({ kind: r.kind, ref_id: r.ref_id }, App.ctx, newKey('RET')); Feedback.ok('รับคืนแล้ว'); await S.load(); App.render(false); },
           async del() { const gone = r.can_delete; if (!await Sheet.confirm(`${gone ? 'ลบ' : 'เลิกใช้'} ${r.code}?`, gone ? '<p>ลบแล้วกู้คืนไม่ได้</p>' : '<p>เคยมีประวัติยืม จึงซ่อนจากรายการ ประวัติยังอยู่</p>', gone ? 'ลบ' : 'เลิกใช้', 'trash', true)) return;
             if (r.kind === 'PALLET') await Repo.palletDelete({ pallet_id: r.ref_id }, App.ctx, newKey('PAL')); else await Repo.assetDelete({ ref_id: r.ref_id }, App.ctx, newKey('ASTD')); Feedback.ok(gone ? 'ลบแล้ว' : 'เลิกใช้แล้ว'); await S.load(); App.render(false); } } }); },
@@ -6287,6 +6340,16 @@ async function runSelfTest() {
     await t.R.palletDelete({ pallet_id: hit.pallet_id }, ADM, 'PL2'); is(t.db().pallet.some(p => p.pallet_id === hit.pallet_id), false, 'ลบแล้ว');
     await t.no('IN_USE', () => t.R.palletDelete({ pallet_id: 5002 }, ADM, 'PL3'));
     is((await t.R.palletList(ADM)).find(x => x.pallet_id === 5002).can_delete, false, 'มีของแล้วลบไม่ได้');
+  });
+  await T('PalletType', 'ชนิดพาเลท: บันทึก ระบุให้ LPN นับจำนวนได้ และแยกคลัง', async t => {
+    const a = await t.R.palletTypeSave({ code: 'pt-1', name: 'พาเลทไม้ 1200', length_mm: '1200', width_mm: '1000', height_mm: 150, condition: 'GOOD' }, ADM, 'PT1');
+    await t.no('DUP', () => t.R.palletTypeSave({ code: 'PT-1', name: 'ซ้ำ' }, ADM, 'PT2')); await t.no('BAD_VALUE', () => t.R.palletTypeSave({ code: 'PT-2', name: 'x', length_mm: 'abc' }, ADM, 'PT3'));
+    const l = await t.R.newLpns(2, ADM, 'PT4'), pid = t.db().pallet.find(p => p.lpn === l.lpns[0]).pallet_id;
+    await t.R.palletSetType({ pallet_id: pid, pallet_type_id: a.pallet_type_id }, ADM, 'PT5');
+    const row = (await t.R.palletTypeList(ADM)).find(x => x.pallet_type_id === a.pallet_type_id); is(row.count, 1, 'นับ LPN ที่ใช้ชนิดนี้');
+    is((await t.R.assetList(ADM)).rows.find(x => x.ref_id === pid).ptype, 'PT-1', 'แสดงชนิดที่ LPN');
+    await t.R.palletSetType({ pallet_id: pid, pallet_type_id: null }, ADM, 'PT6'); is((await t.R.palletTypeList(ADM)).find(x => x.pallet_type_id === a.pallet_type_id).count, 0, 'ไม่ระบุแล้วนับลด');
+    await t.no('NOT_FOUND', () => t.R.palletTypeSave({ code: 'PT-9', name: 'เจ้าของผิด', owner_id: 999999 }, ADM, 'PT7'));
   });
   await T('Asset', 'ทะเบียนทรัพย์สิน: เพิ่ม ยืม คืน ประวัติ และห้ามยืมซ้ำ', async t => {
     const a = await t.R.assetSave({ asset_type: 'รถลากแฮนด์พาเลท', name: 'รถลาก 2.5 ตัน' }, ADM, 'AS1'); is(/^AST-.+-0001$/.test(a.code), true, 'รันรหัสให้');
