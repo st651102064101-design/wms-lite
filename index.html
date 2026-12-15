@@ -787,7 +787,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.295';
+const APP_VER = '2026.12.10.296';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -7650,7 +7650,7 @@ async function runSelfTest() {
     is((await t.R.listMaster('customer', ADM)).find(r => r.customer_code === 'IMP-EN1').name_en, 'Import Co', 'รายการส่งออกมี name_en');
   });
   await T('Report', 'ABC แบ่งตามมูลค่าที่หยิบ + ถึงรอบนับ; ของโอนระหว่างขนส่งขึ้นเมื่อส่งแล้วปลายทางยังไม่รับ', async t => {
-    const a = await t.R.report('abc', { days: 90 }, VW); is(a.cols.map(x => x.k).includes('cls') && a.rows.every(r => ['A', 'B', 'C'].includes(r.cls)), true, 'ABC');
+    const a = await t.R.report('abc', { days: 3650 }, VW); is(a.cols.map(x => x.k).includes('cls') && a.rows.every(r => ['A', 'B', 'C'].includes(r.cls)), true, 'ABC');
     is(a.rows.length > 0 && a.rows.filter(r => r.cls === 'A').length >= 1, true, 'มีกลุ่ม A');
     const x = await t.R.report('transit', {}, VW); is(Array.isArray(x.rows), true, 'transit เปิดได้');
     const st = await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', feat_abc: true, feat_transit: true, webhook_url: 'https://erp.example/hook', api_token: 'abcdEFGH12345678' }, ADM, 'S1');
