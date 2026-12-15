@@ -503,7 +503,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.160';
+const APP_VER = '2026.12.10.161';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3097,6 +3097,23 @@ function createRepo(store) {
     },
     async listProducts() { return read().product.slice().sort((a, b) => a.sku.localeCompare(b.sku)); },
     /** สร้าง LPN ใหม่ n ใบ รันเลขต่อจากเดิม LPN-<รหัสคลัง>-000001; บันทึกเป็นพาเลทว่าง (EMPTY, ยังไม่มีที่วาง) เพื่อกันเลขซ้ำ */
+    /** รายการ LPN ของคลัง: ผูกคลังผ่านช่องที่วาง หรือ prefix ของเลขถ้ายังไม่ได้วาง */
+    async palletList(ctx) {
+      const db = read(), { wh } = begin(db, ctx, 'label'), head = `LPN-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`;
+      const mine = db.pallet.filter(p => { const loc = p.location_id ? get(db, 'location', 'location_id', p.location_id) : null; return loc ? loc.wh_id === ctx.wh_id : norm(p.lpn).startsWith(head); });
+      return mine.map(p => { const loc = p.location_id ? get(db, 'location', 'location_id', p.location_id) : null, par = p.parent_pallet_id ? get(db, 'pallet', 'pallet_id', p.parent_pallet_id) : null;
+        return { pallet_id: p.pallet_id, lpn: p.lpn, loc_code: loc ? loc.loc_code : '', stacked_on: par ? par.lpn : '', items: db.inventory.filter(i => i.pallet_id === p.pallet_id && i.on_hand_qty > 0).length, can_delete: palletFree(db, p) }; }).reverse();
+    },
+    async palletDelete(d, ctx, key) {
+      return tx(key, db => {
+        const { user, wh } = begin(db, ctx, 'label'), p = need(db, 'pallet', 'pallet_id', d.pallet_id, ' LPN'), loc = p.location_id ? get(db, 'location', 'location_id', p.location_id) : null;
+        if (loc ? loc.wh_id !== ctx.wh_id : !norm(p.lpn).startsWith(`LPN-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`)) fail('WRONG_WH', 'LPN นี้ไม่ใช่ของคลังนี้');
+        if (!palletFree(db, p)) fail('IN_USE', `LPN ${p.lpn} เคยมีของหรือถูกใช้แล้ว ลบไม่ได้`);
+        db.pallet = db.pallet.filter(x => x.pallet_id !== p.pallet_id);
+        audit(db, { user_id: user.user_id, wh_id: ctx.wh_id, action: 'PALLET_DELETE', summary: `ลบ LPN ${p.lpn}` });
+        return { deleted: p.lpn };
+      });
+    },
     async newLpns(n, ctx, key) {
       return tx(key, db => {
         const { wh } = begin(db, ctx, 'label'); n = Number(n); if (!Number.isInteger(n) || n < 1 || n > 500) fail('BAD_QTY', 'สร้างได้ครั้งละ 1 ถึง 500 ใบ');
@@ -3230,6 +3247,8 @@ function createRepo(store) {
     const t = db.inventory_transaction.filter(x => x.serial_id === s.serial_id).pop(); const l = t && get(db, 'location', 'location_id', t.from_location_id || t.to_location_id); return l ? l.wh_id : null;
   }
   function stackOf(db, id) { const out = [id]; for (let i = 0; i < out.length; i++) db.pallet.filter(p => p.parent_pallet_id === out[i] && !out.includes(p.pallet_id)).forEach(p => out.push(p.pallet_id)); return out; }
+  /** LPN ลบได้เมื่อไม่มีแถวของ ไม่มีพาเลทซ้อน และไม่เคยอยู่ในใบรับหรือรายการเคลื่อนไหว */
+  function palletFree(db, p) { return !db.inventory.some(i => i.pallet_id === p.pallet_id) && !db.pallet.some(x => x.parent_pallet_id === p.pallet_id) && !db.goods_receipt_line.some(l => l.pallet_id === p.pallet_id) && !(db.inventory_transaction || []).some(t => t.from_pallet_id === p.pallet_id || t.to_pallet_id === p.pallet_id); }
   /** S/N ที่เคยปรับออกว่าหาย แล้วพบอีกครั้ง */
   function foundSerial(db, p, sn) {
     const s = db.serial.find(x => x.product_id === p.product_id && eq(x.serial_no, sn)); if (!s) return null;
@@ -3885,10 +3904,10 @@ const Sheet = {
 
 /** เมนูตามตำแหน่ง: พนักงานเห็นแค่งานของตัวเอง ผู้จัดการ/แอดมินมีเรื่องที่รอตัดสินใจเป็นหน้าแรก */
 const SECTIONS = {
-  OPERATOR: [['work', 'clipboard', 'งาน'], ['stock', 'box', 'สต็อก'], ['me', 'user', 'ฉัน']],
+  OPERATOR: [['work', 'clipboard', 'งาน'], ['stock', 'box', 'สต็อก'], ['pallets', 'pallet', 'พาเลท'], ['me', 'user', 'ฉัน']],
   OWNER: [['report', 'chart', 'รายงาน'], ['me', 'user', 'ฉัน']],
   VIEWER: [['report', 'chart', 'รายงาน'], ['stock', 'box', 'สต็อก'], ['me', 'user', 'ฉัน']],
-  BOSS: [['todo', 'mark', 'ติดตาม'], ['work', 'clipboard', 'งาน'], ['stock', 'box', 'สต็อก'], ['report', 'chart', 'รายงาน'], ['master', 'gear', 'ข้อมูลหลัก']]
+  BOSS: [['todo', 'mark', 'ติดตาม'], ['work', 'clipboard', 'งาน'], ['stock', 'box', 'สต็อก'], ['pallets', 'pallet', 'พาเลท'], ['report', 'chart', 'รายงาน'], ['master', 'gear', 'ข้อมูลหลัก']]
 };
 const homeOf = role => role === 'OPERATOR' ? '#/work' : role === 'VIEWER' ? '#/report' : '#/todo';
 /** เมนูล่างที่ต้องติดสว่างของหน้าปัจจุบัน: งานรับ ย้าย เบิก นับ อยู่ใต้ "งาน" */
@@ -5933,12 +5952,28 @@ function labelItems(all, sel, inc) {
   if (inc.loc) xs.forEach(x => out.push({ ...locItem(x.l), title: 'Location', sub: sub(x) }));
   return out;
 }
+/** พาเลท (LPN): รายการ สร้างเลขใหม่ ลบเฉพาะที่ยังไม่เคยมีของ; แตะรายการเปิดหน้าพาเลท (ย้าย/ดูของ) */
+async function palletsScreen() {
+  const S = { parent: '#/stock', n: 10 };
+  S.load = async () => { S.rows = await Repo.palletList(App.ctx); };
+  await S.load();
+  S.live = () => { const q = readQty(); if (q >= 1) S.n = q; };
+  S.html = () => `<div class="pane"><div>${top_('พาเลท (LPN)', `${fmt(S.rows.length)} ใบ`)}</div>
+    <div class="ask">สร้างเลข LPN ใหม่กี่ใบ?</div>${stepper(S.n, { min: 1, max: 500 })}<p class="mute">ระบบรันเลขต่อจากเดิม ไม่ซ้ำ แปะที่พาเลทแล้วยิงตอนรับของหรือย้ายของ</p>${act(btn('mk', 'plus', 'สร้างเลข LPN'))}
+    <div class="cards">${S.rows.map(r => `<div class="card"><div class="row"><button class="grow" data-act="open" data-id="${r.pallet_id}" style="text-align:left;background:none;border:0"><b class="mono">${esc(r.lpn)}</b><div class="mute small">${r.loc_code ? esc(r.loc_code) : 'ยังไม่วางช่อง'}${r.stacked_on ? ' · ซ้อนบน ' + esc(r.stacked_on) : ''} · ${fmt(r.items)} รายการของ</div></button>${r.can_delete ? `<button data-act="del" data-id="${r.pallet_id}" aria-label="ลบ LPN">${ic('trash')}</button>` : ''}</div></div>`).join('') || empty('pallet', 'ยังไม่มีพาเลท')}</div></div>`;
+  S.act = {
+    open: d => App.go('#/stock/t/' + d.id),
+    async del(d) { const r = S.rows.find(x => String(x.pallet_id) === String(d.id)); if (!r || !await Sheet.confirm(`ลบ LPN ${r.lpn}?`, '<p>ลบได้เฉพาะ LPN ที่ยังไม่เคยมีของ เลขนี้จะไม่ถูกใช้ซ้ำ</p>', 'ลบ', 'trash', true)) return; await Repo.palletDelete({ pallet_id: +d.id }, App.ctx, newKey('PAL')); Feedback.ok('ลบแล้ว'); await S.load(); App.render(false); },
+    async mk() { const q = readQty(); if (!Number.isInteger(q) || q < 1) fail('BAD_QTY', 'จำนวนต้องเป็นจำนวนเต็ม'); const o = await Repo.newLpns(q, App.ctx, newKey('LPN'));
+      App.printJob = { title: `LPN ใหม่ ${o.lpns.length} ใบ`, back: location.hash, items: o.lpns.map(code => ({ label_type: 'LPN', code, lpn: code, title: 'พาเลท', sub: App.wh.wh_name })), kind: 'lpn', note: `${o.lpns[0]} ถึง ${o.lpns[o.lpns.length - 1]}` }; App.go('#/print'); } };
+  return S;
+}
 async function labelsScreen([g]) {
   const mode = g === 'lpn' ? 'lpn' : 'loc';
   const all = (await Repo.listLocations(App.ctx)).map(l => ({ l, p: lpLabel(l) })).sort((a, b) => a.l.loc_code.localeCompare(b.l.loc_code, 'en', { numeric: true }));
   const uq = (a, k) => [...new Set(a.map(x => x.p[k]).filter(v => v !== ''))], isFz = z => { const xs = all.filter(x => x.p.zone === z); return xs.length > 0 && xs.every(x => x.p.floor); }, zones = uq(all, 'zone').sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
   const S = { parent: '#/master/location', n: 10, sel: {}, inc: { loc: g !== 'sign', rsign: g === 'sign', lsign: g === 'sign' } };
-  const tabs = `<div class="seg"><button data-act="m" data-m="loc" aria-pressed="${mode === 'loc'}">เลือกป้าย</button><button data-act="m" data-m="lpn" aria-pressed="${mode === 'lpn'}">LPN ใหม่</button></div>`;
+  const tabs = `<div class="seg"><button data-act="m" data-m="loc" aria-pressed="${mode === 'loc'}">เลือกป้าย</button></div>`;
   const zname = z => z === LP_FLOOR ? 'พื้น / จุดพัก' : `โซน ${z}`, path = () => [App.wh.wh_name, effKind() === 'floor' ? 'พื้น / จุดพัก' : S.sel.rack ? `แร็ค ${S.sel.rack}` : 'ทุกแร็ค', S.sel.level && `ชั้น ${lblNum(S.sel.level)}`, S.sel.slot && (effKind() === 'floor' ? S.sel.slot : `ช่อง ${lblNum(S.sel.slot)}`)].filter(Boolean);
   const chip = (k, v, html) => `<button data-act="pk" data-k="${k}" data-v="${esc(v)}" aria-pressed="${(S.sel[k] || '') === v}">${html}</button>`;
   const picker = () => {
@@ -6166,6 +6201,12 @@ async function runSelfTest() {
     is([db.product[0].product_name, Array.isArray(db.barcode_log)], ['ข้อมูลของผู้ใช้', true], 'ไม่ล้าง');
   });
   await T('Barcode', 'ผูกบาร์โค้ดหน่วยฐานของสินค้าที่ยังไม่มี: product.barcode ตรงกับหน่วยฐาน', async t => { await t.R.saveMaster('product', { sku: 'NB', product_name: 'n', base_uom: 'EA' }, SUP, 'A'); const id = t.db().product.slice(-1)[0].product_id; await t.R.linkBarcode({ product_id: id, uom_code: 'EA', barcode: '885000999' }, OP, 'B'); const d = t.db(); is([d.product.find(p => p.product_id === id).barcode, d.product_uom.find(u => u.product_id === id && u.is_base).barcode], ['885000999', '885000999'], 'ตรงกัน'); });
+  await T('Pallet', 'รายการ LPN: ลบได้เฉพาะที่ยังไม่เคยมีของ', async t => { const made = await t.R.newLpns(2, ADM, 'PL1'), list = await t.R.palletList(ADM), hit = list.find(x => x.lpn === made.lpns[0]);
+    is([!!hit, hit && hit.can_delete], [true, true], 'เห็นและลบได้');
+    await t.R.palletDelete({ pallet_id: hit.pallet_id }, ADM, 'PL2'); is(t.db().pallet.some(p => p.pallet_id === hit.pallet_id), false, 'ลบแล้ว');
+    await t.no('IN_USE', () => t.R.palletDelete({ pallet_id: 5002 }, ADM, 'PL3'));
+    is((await t.R.palletList(ADM)).find(x => x.pallet_id === 5002).can_delete, false, 'มีของแล้วลบไม่ได้');
+  });
   await T('Label', 'LPN ใหม่รันเลขต่อ ไม่ซ้ำ และใช้รับของได้', async t => { const a = await t.R.newLpns(3, OP, 'A'), b = await t.R.newLpns(2, OP, 'B'); is([a.lpns, b.lpns[1]], [['LPN-SRC01-000001', 'LPN-SRC01-000002', 'LPN-SRC01-000003'], 'LPN-SRC01-000005'], 'เลข'); await t.no('BAD_QTY', () => t.R.newLpns(0, OP, 'C')); const { post } = await t.recv([{ ...BOX, qty: 1, lpn: 'LPN-SRC01-000002' }]); await post(); const p = t.db().pallet.find(x => x.lpn === 'LPN-SRC01-000002'); is([p.status, p.location_id], ['ACTIVE', 102], 'ใช้รับของ'); });
   await T('Label', 'ของไม่มีบาร์โค้ด: สร้างรหัสภายใน ยิงแล้วรู้จัก และใช้ของเดิมถ้ามี', async t => { const a = await t.R.internalBarcode({ product_id: 1001, uom_code: 'BOX', po_id: 4 }, OP, 'A'); is([a.barcode, a.made], ['SKU-ZB-0001-BOX', true], 'สร้าง'); const x = await t.R.resolve('sku-zb-0001-box', OP); is([x.product.product_id, x.uom_code], [1001, 'BOX'], 'รู้จัก'); const b = await t.R.internalBarcode({ product_id: 1001, uom_code: 'EA' }, OP, 'B'); is([b.barcode, b.made], ['5711783000001', false], 'ใช้ของเดิม'); is(t.db().barcode_log.length, 1, 'บันทึก'); });
   await T('Label', 'CSV ป้าย: หัวคอลัมน์ตรง Q-Label (title/subtitle/code/sku) และรหัสช่องแยกส่วน', async () => { const c = toCsv(LABEL_COLS, [{ ...locItem({ loc_code: 'C-01-02-03', zone: 'C' }), subtitle: 'x', copies: 1 }]).split('\r\n'); is(c[0].replace('\uFEFF', ''), LABEL_COLS.map(x => `"${x.k}"`).join(','), 'หัว'); is(c[1], '"LOCATION","C-01-02-03","","x","","","","","C-01-02-03","C","C-01","02","03","","1"', 'แถว'); });
@@ -7293,7 +7334,7 @@ async function rfidScreen([mode, from, doc]) {
 }
 
 /* ===================================================================== */
-const ROUTES = { audit: auditScreen, problems: problemsScreen, help: helpScreen, work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, files: filesScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
+const ROUTES = { pallets: palletsScreen, audit: auditScreen, problems: problemsScreen, help: helpScreen, work: workScreen, todo: todoScreen, me: meScreen, settings: settingsScreen, grlist: grlistScreen, receive: receiveScreen, move: moveScreen, report: reportScreen, labels: labelsScreen, print: printScreen, issue: issueScreen, stock: stockScreen, count: countScreen, adjreq: adjreqScreen, dock: dockScreen, files: filesScreen, rfid: rfidScreen, master: masterScreen, selftest: selftestScreen };
 /* Chrome บน MC3390R ไม่รู้จัก dvh และ 100vh รวมพื้นที่ใต้แถบปุ่มระบบ ทำให้เมนูล่างถูกบัง */
 function fitScreen() {
   try {
