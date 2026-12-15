@@ -506,7 +506,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.185';
+const APP_VER = '2026.12.10.186';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -564,7 +564,7 @@ const ZPL_KEYS = LABEL_TYPES.map(([t]) => 'zpl_' + t);
 /** วงเงินปรับยอดเริ่มต้น (หน่วยฐานต่อรายการ) ใช้เมื่อคลังไม่ได้ตั้งเอง: ส่วนต่างไม่เกินนี้ทำเองได้ มากกว่านี้ต้องให้ผู้จัดการอนุมัติ */
 const ADJ_LIMIT_DEFAULT = 100;
 const adjLimitQty = v => Number(v) > 0 ? Number(v) : ADJ_LIMIT_DEFAULT;
-const SETTING_DEFAULTS = { over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, idle_min: 15, audit_keep_days: 365, adjust_limit_qty: 0, adjust_limit_value: 0, reasons: '', require_pack: 0, blind_qty: 1, feat_abc: 0, feat_transit: 0, docks: '', epc_rules: '', ...Object.fromEntries(ZPL_KEYS.map(k => [k, ''])) };
+const SETTING_DEFAULTS = { over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, idle_min: 60, audit_keep_days: 365, adjust_limit_qty: 0, adjust_limit_value: 0, reasons: '', require_pack: 0, blind_qty: 1, feat_abc: 0, feat_transit: 0, docks: '', epc_rules: '', ...Object.fromEntries(ZPL_KEYS.map(k => [k, ''])) };
 /** ค่าที่ตั้งแยกคลังได้ (key@wh_id) ที่เหลือเป็นค่าทั้งระบบ แก้ได้เฉพาะ admin ที่ดูแลทุกคลัง */
 const WH_SETTINGS = ['over_receive_pct', 'loc_pattern', 'adjust_limit_qty', 'adjust_limit_value', 'reasons', 'require_pack', 'blind_qty', 'docks', 'epc_rules', ...ZPL_KEYS];
 const PIN_TRIES = 5, PIN_LOCK_MIN = 5;
@@ -2921,9 +2921,10 @@ function createRepo(store) {
     async drillList(ctx) {
       const db = read();
       const bc = p => { const u = db.product_uom.find(x => x.product_id === p.product_id && x.barcode && x.uom_code === p.base_uom) || db.product_uom.find(x => x.product_id === p.product_id && x.barcode); const b = u ? null : db.product_barcode.find(x => x.product_id === p.product_id && x.is_active); return u ? u.barcode : b ? b.barcode : ''; };
+      const bcs = p => db.product_uom.filter(x => x.product_id === p.product_id && x.barcode).map(x => ({ uom: x.uom_code, barcode: x.barcode, per: x.qty_per_base }));
       const pool = db.product.filter(p => p.is_active !== 0 && bc(p));
       const rows = db.purchase_order.filter(p => p.wh_id === ctx.wh_id && (p.po_type || 'PO') === 'PO' && ['OPEN', 'PARTIAL'].includes(p.po_status)).sort((a, b) => b.po_id - a.po_id).map(po => {
-        const lines = db.po_line.filter(l => l.po_id === po.po_id).map(l => { const p = get(db, 'product', 'product_id', l.product_id); return { product_id: p.product_id, sku: p.sku, name: p.product_name, uom: l.uom_code, ordered: l.ordered_qty, received: l.received_qty, remain: r3(l.ordered_qty - l.received_qty), barcode: bc(p) }; });
+        const lines = db.po_line.filter(l => l.po_id === po.po_id).map(l => { const p = get(db, 'product', 'product_id', l.product_id); return { product_id: p.product_id, sku: p.sku, name: p.product_name, uom: l.uom_code, ordered: l.ordered_qty, received: l.received_qty, remain: r3(l.ordered_qty - l.received_qty), barcode: bc(p), units: bcs(p) }; });
         const o = pool.find(p => !lines.some(l => l.product_id === p.product_id));
         const sup = db.supplier.find(x => x.supplier_id === po.supplier_id);
         return { po_id: po.po_id, po_no: po.po_no, status: po.po_status, drill: String(po.po_no).startsWith('DRILL-'), supplier: sup ? sup.supplier_name : '', lines, other: o ? { name: o.product_name, barcode: bc(o) } : null };
@@ -3227,6 +3228,16 @@ function createRepo(store) {
         else { t = { pallet_type_id: nextId(db, 'pallet_type', 'pallet_type_id'), wh_id: ctx.wh_id, ...row }; db.pallet_type.push(t); }
         audit(db, { user_id: user.user_id, wh_id: ctx.wh_id, action: 'PALLET_TYPE_SAVE', summary: `ชนิดพาเลท ${code} ${name}` });
         return { pallet_type_id: t.pallet_type_id };
+      });
+    },
+    async palletTypeDelete(d, ctx, key) {
+      return tx(key, db => {
+        const { user } = begin(db, ctx, 'label'), t = need(db, 'pallet_type', 'pallet_type_id', +d.pallet_type_id, ' ชนิดพาเลท');
+        if (t.wh_id !== ctx.wh_id) fail('WRONG_WH', 'ชนิดนี้ไม่ใช่ของคลังนี้');
+        const used = db.pallet.some(p => p.pallet_type_id === t.pallet_type_id);
+        if (used) t.is_active = 0; else db.pallet_type = db.pallet_type.filter(x => x !== t);
+        audit(db, { user_id: user.user_id, wh_id: ctx.wh_id, action: 'PALLET_TYPE_SAVE', summary: `${used ? 'เลิกใช้' : 'ลบ'}ชนิดพาเลท ${t.code}` });
+        return { retired: used };
       });
     },
     /** ระบุชนิดให้ LPN หนึ่งใบ (ว่าง = ไม่ระบุ) */
@@ -3788,7 +3799,7 @@ const Scanner = {
   },
   box: (ph, o = {}) => {
     const open = !!o.value;
-    return `<form class="scanwrap${open ? ' open' : ''}" data-scanform data-ph="${esc(ph)}" data-icon="${esc(o.icon || 'scan')}" data-fid="${esc(o.id || '')}" ${o.keep ? 'data-keep="1"' : ''}><p class="scan-hint">${ic(o.icon || 'scan')}<span>กดไก · ${esc(ph)}</span></p>${open ? Scanner.field(ph, o) : ''}<button type="button" class="btn sq" data-act="kbd" aria-label="${open ? 'ตกลง' : 'พิมพ์เอง'}">${open ? ic('check') : ic('keyboard') + '<span>พิมพ์เอง</span>'}</button></form>`;
+    return `<form class="scanwrap${open ? ' open' : ''}" data-scanform data-ph="${esc(ph)}" data-icon="${esc(o.icon || 'scan')}" data-fid="${esc(o.id || '')}" ${o.keep ? 'data-keep="1"' : ''}><p class="scan-hint">${ic(o.icon || 'scan')}<span>กดไก · ${esc(ph)}</span></p>${open ? Scanner.field(ph, o) : ''}<button type="button" class="btn sq" data-act="kbd" aria-label="${open ? 'ตกลง' : 'พิมพ์เอง'}">${open ? ic('check') : ic('keyboard') + '<span>พิมพ์เอง</span>'}</button>${Scanner.camOk() ? `<button type="button" class="btn sq" data-cam="1" aria-label="สแกนด้วยกล้อง">${ic('camera')}<span>กล้อง</span></button>` : ''}</form>`;
   },
   show(form, open) {
     form.classList.toggle('open', open);
@@ -3837,6 +3848,19 @@ const Scanner = {
     } catch (e) { this.sdkOn = false; }
   },
   busy: false, buf: '', last: 0, ime: false, sdkOn: false, lastCode: '', lastAt: 0,
+  /** กล้องมือถือ: ต้องเป็น HTTPS หรือ localhost และเบราว์เซอร์มี BarcodeDetector (Chrome Android) */
+  camOk() { return !!(window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia && 'BarcodeDetector' in window); },
+  async camera() {
+    let stream = null, stop = false;
+    const end = () => { stop = true; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; };
+    Sheet.open({ title: 'สแกนด้วยกล้อง', body: '<video id="camv" playsinline muted autoplay style="width:100%;border-radius:12px;background:#000"></video><div class="mute small" style="margin-top:8px">เล็งบาร์โค้ดให้อยู่กลางภาพ เจอแล้วระบบจะส่งรหัสเข้าช่องเหมือนยิงด้วยเครื่อง</div>', onClose: end });
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      const v = document.getElementById('camv'); if (!v) { end(); return; } v.srcObject = stream; await v.play().catch(() => {});
+      const want = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'itf', 'qr_code', 'data_matrix'], sup = await BarcodeDetector.getSupportedFormats().catch(() => want), det = new BarcodeDetector({ formats: want.filter(f => sup.includes(f)) });
+      while (!stop) { await new Promise(r => setTimeout(r, 220)); if (stop || !document.getElementById('camv')) break; const r = await det.detect(v).catch(() => []); if (r.length && r[0].rawValue) { const code = r[0].rawValue; end(); Sheet.close(); this.fire(code); return; } }
+    } catch (e) { end(); Sheet.close(); Feedback.warn ? Feedback.warn('เปิดกล้องไม่ได้ ตรวจสิทธิ์กล้องของเบราว์เซอร์') : alert('เปิดกล้องไม่ได้ ตรวจสิทธิ์กล้องของเบราว์เซอร์'); }
+  },
   async fire(code) {
     code = String(code || '').trim(); if (!code || this.busy) return; Idle.bump();
     if (code === this.lastCode && Date.now() - this.lastAt < 400) return;
@@ -3890,6 +3914,7 @@ document.addEventListener('click', e => {
   setTimeout(() => Scanner.focus(), 0);
 });
 window.addEventListener('focus', () => Scanner.focus());
+document.addEventListener('click', e => { if (e.target.closest && e.target.closest('[data-cam]')) { e.preventDefault(); Scanner.camera(); } });
 document.addEventListener('submit', e => { e.preventDefault(); const f = e.target.closest('[data-scanform]'); if (!f) return; const i = f.querySelector('.scan'); if (!i) return; const v = i.value; if (!i.dataset.keep && !f.dataset.keep) Scanner.show(f, false); Scanner.fire(v); });
 
 /* =====================================================================
@@ -6136,7 +6161,7 @@ async function typeForm(t, reload) {
   const v = t || {}, key = newKey('PTY'), owners = await Repo.listMaster('owner', App.ctx);
   Sheet.open({ title: t ? 'แก้ชนิดพาเลท' : 'เพิ่มชนิดพาเลท', body: `${invInp('code', 'รหัสชนิด', v.code, 'maxlength="20"')}${invInp('name', 'ชื่อ / รุ่น', v.name, 'maxlength="100"')}<div class="btns two">${invInp('length_mm', 'ยาว (มม.)', v.length_mm, 'inputmode="numeric"')}${invInp('width_mm', 'กว้าง (มม.)', v.width_mm, 'inputmode="numeric"')}</div>${invInp('height_mm', 'สูง (มม.)', v.height_mm, 'inputmode="numeric"')}
     ${invSel('owner_id', 'เจ้าของ (ว่าง = ของบริษัท)', [['', 'ของบริษัท'], ...owners.map(o => [o.owner_id, o.owner_name])], v.owner_id)}${invSel('condition', 'สภาพ', Object.entries(PALLET_CONDITIONS), v.condition || 'GOOD')}${invInp('note', 'หมายเหตุ', v.note, 'maxlength="200"')}`,
-    foot: btn('save', 'check', 'บันทึกชนิด'), act: { async save() { await Repo.palletTypeSave({ pallet_type_id: t ? t.pallet_type_id : null, code: sheetVal('code'), name: sheetVal('name'), length_mm: sheetVal('length_mm'), width_mm: sheetVal('width_mm'), height_mm: sheetVal('height_mm'), owner_id: sheetVal('owner_id'), condition: sheetVal('condition'), note: sheetVal('note') }, App.ctx, key); Sheet.close(); Feedback.ok('บันทึกชนิดแล้ว'); await reload(); } } });
+    foot: btn('save', 'check', 'บันทึกชนิด') + (t ? btn('del', 'trash', 'ลบ / เลิกใช้ชนิดนี้', { red: true }) : ''), act: { async del() { if (!await Sheet.confirm(`ลบชนิด ${t.code}?`, '<div class="card">ถ้ายังมี LPN ใช้ชนิดนี้อยู่ ระบบจะเลิกใช้แทนการลบ</div>', 'ลบ', 'trash', true)) return; const o = await Repo.palletTypeDelete({ pallet_type_id: t.pallet_type_id }, App.ctx, newKey('PTD')); Sheet.close(); Feedback.ok(o.retired ? 'เลิกใช้ชนิดนี้แล้ว' : 'ลบชนิดแล้ว'); await reload(); }, async save() { await Repo.palletTypeSave({ pallet_type_id: t ? t.pallet_type_id : null, code: sheetVal('code'), name: sheetVal('name'), length_mm: sheetVal('length_mm'), width_mm: sheetVal('width_mm'), height_mm: sheetVal('height_mm'), owner_id: sheetVal('owner_id'), condition: sheetVal('condition'), note: sheetVal('note') }, App.ctx, key); Sheet.close(); Feedback.ok('บันทึกชนิดแล้ว'); await reload(); } } });
 }
 async function typesSheet(reload) {
   const list = await Repo.palletTypeList(App.ctx);
@@ -6484,6 +6509,12 @@ async function runSelfTest() {
     await t.R.cancelDoc('purchase_order', o.po_id, ADM, 'DR2');
     is(t.db().purchase_order.find(x => x.po_id === o.po_id).po_status, 'CANCELLED', 'ยกเลิกได้');
   });
+  await T('PTypeDel', 'ชนิดพาเลทลบได้ ถ้ามี LPN ใช้อยู่จะเลิกใช้แทน', async t => {
+    const a = await t.R.palletTypeSave({ code: 'DEL-A', name: 'ลบได้' }, ADM, 'TD1'), b = await t.R.palletTypeSave({ code: 'DEL-B', name: 'ถูกใช้' }, ADM, 'TD2');
+    const l = await t.R.newLpns(1, ADM, 'TD3'), pid = t.db().pallet.find(p => p.lpn === l.lpns[0]).pallet_id; await t.R.palletSetType({ pallet_id: pid, pallet_type_id: b.pallet_type_id }, ADM, 'TD4');
+    const ra = await t.R.palletTypeDelete({ pallet_type_id: a.pallet_type_id }, ADM, 'TD5'), rb = await t.R.palletTypeDelete({ pallet_type_id: b.pallet_type_id }, ADM, 'TD6');
+    is([ra.retired, rb.retired, t.db().pallet_type.some(x => x.pallet_type_id === a.pallet_type_id), t.db().pallet_type.find(x => x.pallet_type_id === b.pallet_type_id).is_active], [false, true, false, 0], 'ลบ/เลิกใช้');
+  });
   await T('PalletCond', 'พาเลทที่ชำรุดหรือรอซ่อมมีคำเตือนก่อนวาง', async t => {
     const ty = await t.R.palletTypeSave({ code: 'PT-BAD', name: 'ชำรุด', condition: 'DAMAGED' }, ADM, 'PC1');
     const l = await t.R.newLpns(1, ADM, 'PC2'), pid = t.db().pallet.find(p => p.lpn === l.lpns[0]).pallet_id; await t.R.palletSetType({ pallet_id: pid, pallet_type_id: ty.pallet_type_id }, ADM, 'PC3');
@@ -6549,7 +6580,7 @@ async function runSelfTest() {
   await T('Setting', 'รูปแบบรหัสช่องและรับเกินตั้งแยกคลัง ค่าทั้งระบบแก้ได้เฉพาะ admin ทุกคลัง', async t => {
     await t.R.saveSettings({ over_receive_pct: 7, loc_pattern: 'RLS', require_login: 0, idle_min: 1, perms: { adjust: ['OPERATOR'] } }, { user_id: 19, wh_id: 2 }, 'A');
     const s1 = (await t.R.getSettings(ADM)).values, s2 = (await t.R.getSettings({ user_id: 19, wh_id: 2 })).values;
-    is([s1.loc_pattern, s1.over_receive_pct, s2.loc_pattern, s2.over_receive_pct, s2.require_login, s2.idle_min, (await t.R.getSettings({ user_id: 19, wh_id: 2 })).global], ['ZRLS', '0', 'RLS', '7', '1', '15', false], 'แยกคลัง');
+    is([s1.loc_pattern, s1.over_receive_pct, s2.loc_pattern, s2.over_receive_pct, s2.require_login, s2.idle_min, (await t.R.getSettings({ user_id: 19, wh_id: 2 })).global], ['ZRLS', '0', 'RLS', '7', '1', '60', false], 'แยกคลัง');
     const o = await t.R.createRack({ zone: 'D', rack_from: 1, rack_to: 1, levels: 1, slots: 1, max_pallet: 1 }, { user_id: 21, wh_id: 2 }, 'B'); is([o.made, t.db().location.some(l => l.wh_id === 2 && l.loc_code === 'D01-01-01')], [1, true], 'สาขา 2 สร้างแบบ RLS');
     await t.no('BAD_VALUE', () => t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', idle_min: 999 }, ADM, 'C')); LOC_PAT = 'ZRLS';
   });
@@ -7674,7 +7705,7 @@ async function drillScreen() {
     <div class="mute small" style="margin:4px 0">${esc(p.supplier)}</div>
     <div class="row" style="gap:8px"><a class="btn thin" href="#/receive/${p.po_id}">${ic('inbox')}ไปรับของ PO นี้</a>${p.drill && p.lines.every(l => !l.received) ? `<button class="btn thin" data-act="cancel" data-id="${p.po_id}">${ic('trash')}ยกเลิก PO ซ้อม</button>` : ''}</div>
     <h3 style="margin:14px 0 6px">1) ยิงเลข PO ที่หน้ารับเข้า</h3>${bar(p.po_no, 'เลข PO')}
-    <h3 style="margin:14px 0 6px">2) ยิงสินค้าที่ค้างรับ</h3>${p.lines.map(l => l.remain > 0 ? bar(l.barcode, `${l.name} (${l.sku}) · ค้างรับ ${fmt(l.remain)} จาก ${fmt(l.ordered)} ${l.uom}`) : `<div class="card mute small">${esc(l.name)} · รับครบแล้ว</div>`).join('')}
+    <h3 style="margin:14px 0 6px">2) ยิงสินค้าที่ค้างรับ</h3>${p.lines.map(l => l.remain > 0 ? ((l.units || []).length > 1 ? l.units.map(u => bar(u.barcode, `${l.name} (${l.sku}) · หน่วย ${u.uom}${u.per > 1 ? ` (${fmt(u.per)} ต่อหน่วย)` : ''} · ค้างรับ ${fmt(l.remain)} จาก ${fmt(l.ordered)} ${l.uom}`)).join('') : bar(l.barcode, `${l.name} (${l.sku}) · ค้างรับ ${fmt(l.remain)} จาก ${fmt(l.ordered)} ${l.uom}`)) : `<div class="card mute small">${esc(l.name)} · รับครบแล้ว</div>`).join('')}
     ${p.other ? `<h3 style="margin:14px 0 6px">3) ซ้อมปัญหา</h3>${bar(p.other.barcode, p.other.name + ' · ไม่อยู่ใน PO นี้ ระบบควรเตือน')}` : ''}</div>`;
   S.html = () => `<div class="pane">${top_('ซ้อมรับของ', 'ข้อมูลตรงกับ PO และสินค้าจริงในระบบ')}
     <div class="notice">${ic('alert')}<span>รายการและจำนวนมาจาก PO ที่ค้างรับใน DB จริง ยิงเลข PO แล้วยิงสินค้าตามที่มาส่ง การรับเข้าเป็นการเปลี่ยนสต็อกจริง ถ้าซ้อมเฉยๆ ให้ใช้ PO ซ้อม หรือยกเลิกใบรับที่ ใบรับที่ยืนยันแล้ว</span></div>
