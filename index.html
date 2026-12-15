@@ -693,7 +693,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.228';
+const APP_VER = '2026.12.10.229';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4581,14 +4581,14 @@ async function dockScreen() {
 /** ตัวกรองหน้ารายการเอกสาร (ใบเบิก/รับเข้า): ประเภท + สถานะ เป็นปุ่มเปิดรายการเลือก
  *  cfg = { typeOf(row), types: [[key, ชื่อ]], statuses: [[key, ชื่อ, row => bool]] } */
 const DocFilter = (S, cfg, rows) => {
-  const F = { t: '', s: '' }, on = () => !!(F.t || F.s), stN = k => (cfg.statuses.find(x => x[0] === k) || [0, 'ทั้งหมด'])[1], tN = k => (cfg.types.find(x => x[0] === k) || [0, 'ทุกประเภท'])[1];
-  const pass = r => (!F.t || cfg.typeOf(r) === F.t) && (!F.s || cfg.statuses.find(x => x[0] === F.s)[2](r));
+  const F = { t: '', s: '' }, on = () => !!(F.t || F.s), stN = k => (cfg.statuses.find(x => x[0] === k) || [0, 'ทั้งหมด'])[1], tN = k => (cfg.types.find(x => x[0] === k) || [0, 'ทุกประเภท'])[1], stOpts = () => cfg.statuses || [];
+  const pass = r => (!F.t || cfg.typeOf(r) === F.t) && (!F.s || cfg.statuses.find(x => x[0] === F.s)[2](r)), tall = cfg.tall || 'ทุกประเภท', tl = cfg.tl || 'ประเภท';
   const btn_ = (act, label, val, hot) => `<button class="fbtn ${hot ? 'on' : ''}" data-act="${act}"><span class="mute small">${label}</span><b class="cut">${esc(val)}</b>${ic('down')}</button>`;
   return {
     F, on, apply: list => list.filter(pass),
-    bar: list => !list.length && !on() ? '' : `<div class="fbar"><div class="frow">${btn_('dft', 'ประเภท', F.t ? tN(F.t) : 'ทุกประเภท', !!F.t)}${btn_('dfs', 'สถานะ', F.s ? stN(F.s) : 'ทั้งหมด', !!F.s)}${on() ? `<button class="fclr" data-act="dfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`,
+    bar: list => !list.length && !on() ? '' : `<div class="fbar"><div class="frow">${btn_('dft', tl, F.t ? tN(F.t) : tall, !!F.t)}${cfg.statuses ? btn_('dfs', 'สถานะ', F.s ? stN(F.s) : 'ทั้งหมด', !!F.s) : ''}${on() ? `<button class="fclr" data-act="dfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`,
     act: {
-      async dft() { const all = rows(), v = await Sheet.choose('ประเภทใบ', [{ label: 'ทุกประเภท', sub: F.t ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.types.map(([k, n]) => ({ label: n, sub: `${fmt(all.filter(r => cfg.typeOf(r) === k).length)} ใบ${F.t === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.t = v.k; App.render(false); } },
+      async dft() { const all = rows(), v = await Sheet.choose(cfg.tt || 'ประเภทใบ', [{ label: tall, sub: F.t ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.types.map(([k, n]) => ({ label: n, sub: `${fmt(all.filter(r => cfg.typeOf(r) === k).length)} ${cfg.unit || 'ใบ'}${F.t === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.t = v.k; App.render(false); } },
       async dfs() { const all = rows(), v = await Sheet.choose('สถานะใบ', [{ label: 'ทั้งหมด', sub: F.s ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.statuses.map(([k, n, f]) => ({ label: n, sub: `${fmt(all.filter(f).length)} ใบ${F.s === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.s = v.k; App.render(false); } },
       dfx() { F.t = ''; F.s = ''; App.render(false); }
     }
@@ -5686,6 +5686,8 @@ const stockTop = r => `<div class="card"><div class="row"><div class="grow">${pr
 async function moveScreen([k, id]) {
   id = Number(id); const direct = ['r', 't', 's', 'l'].includes(k) && id > 0, S = { parent: direct ? back_ : App.up('#/move'), stack: ['src'] };
   const clear = () => { Object.assign(S, { t: null, r: null, v: null, c: null, serials: [], to: null, lpn: '', lpnNew: false, onPal: null, warn: [], sug: [], key: newKey('MOVE') }); };
+  const pendItems = () => [...S.pend.pallets.map(x => ({ k: 'pallet', x })), ...S.pend.rows.filter(x => !x.pallet).map(x => ({ k: 'row', x }))];
+  const DF = DocFilter(S, { tl: 'ชนิด', tall: 'ทุกชนิด', tt: 'ชนิดของที่รอเก็บ', unit: 'รายการ', typeOf: i => i.k, types: [['pallet', 'พาเลท (LPN)'], ['row', 'สินค้าวางพื้น']] }, pendItems);
   const enter = async n => { if (App.screen !== S) S.stack = [n]; else if (App.cur === n) App.render(); else App.step(n); };
   const rowsOf = () => S.t === 'row' ? [S.r] : S.v.rows, uniq = f => [...new Set(rowsOf().map(f))], here = () => S.t === 'row' ? S.r.location : S.v.location;
   const uom = () => S.r.product.uoms.find(u => u.uom_code === S.uom), base = () => S.sn ? S.serials.length : r3(S.qty * uom().qty_per_base), defQty = () => uom().is_base ? S.r.available_qty : Math.floor(S.r.available_qty / uom().qty_per_base + 1e-9);
@@ -5723,7 +5725,7 @@ async function moveScreen([k, id]) {
     : `<div class="card"><div class="row"><div class="grow">${prod(S.r.product)}</div><div style="text-align:right"><div class="big">${fmt(S.sn ? S.serials.length : S.qty)}</div><div class="unit">${esc(S.uom === S.r.product.base_uom ? baseName(S.r.product) : uomName(S.uom))}</div></div></div><div class="pills">${!S.sn && !uom().is_base ? `<span class="pill">= ${fmt(base())} ${esc(S.r.product.base_uom)}</span>` : ''}${lotTxt(S.r.lot)}</div></div>`;
   const head = i => `${top_('ย้าย', `จาก ${here().loc_code}${S.t === 'row' && S.r.pallet ? ' · ' + S.r.pallet.lpn : ''}`)}${steps_(3, i)}`;
   const view = {
-    src: () => { const n = S.pend.pallets.length + S.pend.rows.filter(x => !x.pallet).length; return `<h1>ย้าย/เก็บ</h1>${Scanner.box('ยิงช่อง LPN หรือสินค้า')}${S.staging ? `<h2>รอเก็บเข้าแร็ค (${n})</h2><div class="cards">${n ? S.pend.pallets.map(palCard).join('') + S.pend.rows.filter(x => !x.pallet).map(rowCard).join('') : empty('rack', 'ไม่มีของรอเก็บ')}</div>` : `<div class="notice">${ic('alert')}<span>ยังไม่มีจุดพักรับของ (โซน RCV)${App.can('master') ? '' : ' ให้หัวหน้าสร้างที่ข้อมูลหลัก → ช่องเก็บ'}</span></div>${App.can('master') ? btn('mkRcv', 'plus', 'สร้างจุดพัก', { main: false }) : ''}`}`; },
+    src: () => { const n = S.pend.pallets.length + S.pend.rows.filter(x => !x.pallet).length; return `<h1>ย้าย/เก็บ</h1>${Scanner.box('ยิงช่อง LPN หรือสินค้า')}${S.staging ? `<h2>รอเก็บเข้าแร็ค (${n})</h2>${DF.bar(pendItems())}<div class="cards">${n ? DF.apply(pendItems()).map(i => i.k === 'pallet' ? palCard(i.x) : rowCard(i.x)).join('') || empty('search', 'ไม่พบที่ตรง ลองล้างตัวกรอง') : empty('rack', 'ไม่มีของรอเก็บ')}</div>` : `<div class="notice">${ic('alert')}<span>ยังไม่มีจุดพักรับของ (โซน RCV)${App.can('master') ? '' : ' ให้หัวหน้าสร้างที่ข้อมูลหลัก → ช่องเก็บ'}</span></div>${App.can('master') ? btn('mkRcv', 'plus', 'สร้างจุดพัก', { main: false }) : ''}`}`; },
     item: () => `${top_(S.c.title, S.c.sub)}${S.c.location_id ? methodSeg('move', false, S.c.location_id) : ''}<div class="ask">ย้ายอะไร?</div>${S.c.note ? `<div class="notice">${ic('alert')}<span>${esc(S.c.note)}</span></div>` : ''}${Scanner.box('ยิงสินค้า LPN หรือ S/N')}<div class="cards">${cardsOf(S.c)}</div>`,
     qty: () => { const us = S.r.product.uoms.slice().sort((a, b) => a.qty_per_base - b.qty_per_base);
       const card = `<div class="card">${prod(S.r.product)}<div class="pills">${lotTxt(S.r.lot)}${palTxt(S.r.pallet)}</div></div>`;
@@ -5791,6 +5793,7 @@ async function moveScreen([k, id]) {
     }
   };
   await S.reload();
+  S.act = { ...DF.act, ...S.act };
   return S;
 }
 async function adjustScreen(id) {
@@ -5984,7 +5987,8 @@ async function countScreen([id]) {
   const packOf = (q, l) => q == null ? '' : packs(q, l.uoms, l.base_label || uomName(l.base_uom));
   const card = l => `<button class="card" data-act="line" data-n="${l.line_no}" ${open() ? '' : 'disabled'}><div class="row"><div class="grow"><b class="mono">${esc(l.sku)}</b><div class="mute small cut">${esc(l.product_name)}${l.lot_no && l.lot_no !== 'NO-LOT' ? ' · ' + esc(l.lot_no) : ''}${l.lpn ? ' · ' + esc(l.lpn) : ''}</div></div><div style="text-align:right">${l.counted_qty == null ? `<span class="pill warn">ยังไม่นับ</span>` : `<div class="mid">${fmt(l.counted_qty)}</div>${packOf(l.counted_qty, l) ? `<div class="unit">${esc(uomName(packOf(l.counted_qty, l)))}</div>` : ''}`}<div class="unit">${l.system_qty == null ? '' : 'ระบบ ' + fmt(l.system_qty) + ' '}${esc(l.base_uom)}</div></div></div>${boss() && l.counted_qty != null ? `<div class="pills"><span class="pill ${todoOf(l)[1]}">${esc(todoOf(l)[0])}</span></div>` : ''}</button>`;
   const tableHtml = () => `<div class="repwrap"><table class="rep"><thead><tr><th>สินค้า</th><th>Lot / พาเลท</th><th class="n">ระบบ</th><th class="n">นับได้</th><th>คิดเป็นหน่วยใหญ่</th><th class="n">ผลต่าง</th><th>สิ่งที่ต้องทำ</th></tr></thead><tbody>${lines().map(l => { const d = diffOf(l), td = todoOf(l); return `<tr class="${d ? 'late' : ''}"><td data-l="สินค้า"><button class="btn thin" data-act="line" data-n="${l.line_no}" ${open() ? '' : 'disabled'}>${esc(l.sku)} · ${esc(l.product_name)}</button></td><td data-l="Lot / พาเลท">${esc([l.lot_no !== 'NO-LOT' && l.lot_no, l.lpn].filter(Boolean).join(' · '))}</td><td data-l="ระบบ" class="n">${fmt(l.system_qty)} ${esc(l.base_uom)}</td><td data-l="นับได้" class="n">${l.counted_qty == null ? '' : fmt(l.counted_qty)}</td><td data-l="คิดเป็นหน่วยใหญ่">${esc(packOf(l.counted_qty, l))}</td><td data-l="ผลต่าง" class="n">${d == null ? '' : (d > 0 ? '+' : d < 0 ? '−' : '') + fmt(Math.abs(d))}</td><td data-l="สิ่งที่ต้องทำ"><span class="pill ${td[1]}">${esc(td[0])}</span></td></tr>`; }).join('')}</tbody></table></div>`;
-  const listHtml = () => `<h1>นับสต็อก</h1>${Scanner.box('ยิงช่องที่จะนับ')}<div class="cards">${S.list.map(t => `<a class="card ${id === t.task_id ? 'on' : ''}" href="#/count/${t.task_id}"><div class="row"><b class="mono grow">${esc(t.loc_code)}</b><span class="pill ${t.status === 'COUNTED' ? 'ok' : 'warn'}">${t.status === 'COUNTED' ? 'นับครบ' : 'กำลังนับ'}</span></div><div class="mute small">${t.done}/${t.lines} รายการ · ช่องถูกล็อกจนกว่าจะบันทึกหรือยกเลิก</div></a>`).join('') || empty('count', 'ไม่มีงานนับ')}</div>`;
+  const DF = DocFilter(S, { tl: 'โซน', tall: 'ทุกโซน', tt: 'โซน / แร็ค', unit: 'ช่อง', typeOf: t => String(t.loc_code).split('-')[0], get types() { return [...new Set(S.list.map(t => String(t.loc_code).split('-')[0]))].sort().map(z => [z, 'โซน ' + z]); }, statuses: [['OPEN', 'กำลังนับ', t => t.status !== 'COUNTED'], ['COUNTED', 'นับครบ รอบันทึก', t => t.status === 'COUNTED']] }, () => S.list);
+  const listHtml = () => `<h1>นับสต็อก</h1>${Scanner.box('ยิงช่องที่จะนับ')}${DF.bar(S.list)}<div class="cards">${DF.apply(S.list).map(t => `<a class="card ${id === t.task_id ? 'on' : ''}" href="#/count/${t.task_id}"><div class="row"><b class="mono grow">${esc(t.loc_code)}</b><span class="pill ${t.status === 'COUNTED' ? 'ok' : 'warn'}">${t.status === 'COUNTED' ? 'นับครบ' : 'กำลังนับ'}</span></div><div class="mute small">${t.done}/${t.lines} รายการ · ช่องถูกล็อกจนกว่าจะบันทึกหรือยกเลิก</div></a>`).join('') || empty('count', DF.on() ? 'ไม่พบใบนับที่ตรง ลองล้างตัวกรอง' : 'ไม่มีงานนับ')}</div>`;
   const detail = () => `${top_(S.c.location.loc_code, task().status === 'COUNTED' ? 'นับครบ รออนุมัติ' : task().status === 'POSTED' ? 'บันทึกแล้ว' : 'กำลังนับ', 'back1')}${open() ? limitNote('count') : ''}${boss() && task().status !== 'OPEN' ? (() => { const off = lines().filter(l => diffOf(l)).length; return `<div class="notice ${off ? 'bad' : 'ok'}">${ic(off ? 'alert' : 'check')}<span>${off ? `ยอดไม่ตรง ${off} รายการ ตรวจซ้ำก่อนบันทึกผลนับ` : 'ยอดตรงทุกรายการ'}</span></div>`; })() : ''}${open() ? methodSeg('count', false, id) + Scanner.box('ยิงสินค้าในช่อง') : ''}${boss() && lines().length ? tableHtml() : `<div class="cards">${lines().map(card).join('') || empty('box', 'ช่องนี้ว่าง — ยิงสินค้าถ้าพบของ')}</div>`}${open() ? assignBtn(S.c.assigned_name) : ''}${!open() ? '' : App.can('count_post') ? (task().status !== 'COUNTED' ? `<div class="notice">${ic('alert')}<span>ยังนับไม่ครบ ${fmt(lines().filter(l => l.counted_qty == null).length)} จาก ${fmt(lines().length)} รายการ กดแถวสินค้าแล้วกรอกจำนวนที่นับได้ จึงจะกดบันทึกผลนับได้</span></div>` : '') + act(btn('post', 'check', 'บันทึกผลนับ', { dis: task().status !== 'COUNTED' }), btn('cancel', 'x', 'ยกเลิกใบนับ', { main: false, red: true })) : task().status === 'COUNTED' ? `<div class="notice ok">${ic('check')}<span>นับครบแล้ว ส่งให้ผู้จัดการตรวจ</span></div>${act(btn('home', 'check', 'กลับหน้างาน'))}` : act(btn('home', 'clock', 'พักไว้ก่อน', { main: false }))}`;
   S.html = () => split(listHtml(), id ? detail() : empty('count', 'ยิงช่อง หรือเลือกใบนับ'), !!id);
   S.after = () => { const p = pendingCount; if (!p || p.task_id !== id) return; pendingCount = null; const l = lines().find(x => x.line_no === p.line_no); if (l && open()) ask(l); };
@@ -6031,6 +6035,7 @@ async function countScreen([id]) {
     async post() { if (!await Sheet.confirm('บันทึกผลนับ?', '<p>ส่วนต่างจะถูกปรับเข้าสต็อกและปลดล็อกช่อง แก้ทีหลังได้ด้วยการปรับยอด</p>', 'บันทึก', 'check')) return; const o = await Repo.postCount(id, App.ctx, newKey('CC')); Feedback.ok(o.adjustments ? `ปรับ ${o.adjustments} รายการ ที่ ${o.loc}` : `ยอดตรงตามระบบ ${o.loc}`); App.go('#/count'); },
     async cancel() { if (!App.can('count_post')) fail('FORBIDDEN', 'ไม่มีสิทธิ์ยกเลิกใบนับ'); if (!await Sheet.confirm('ยกเลิกใบนับ?', '<p>ช่องจะถูกปลดล็อก และยังไม่ปรับยอด</p>', 'ยกเลิกใบ', 'x', true)) return; await Repo.cancelCount(id, App.ctx, newKey('CC')); Feedback.ok('ยกเลิกแล้ว'); App.go('#/count'); }
   };
+  S.act = { ...DF.act, ...S.act };
   return S;
 }
 
