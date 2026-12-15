@@ -506,7 +506,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.173';
+const APP_VER = '2026.12.10.174';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2415,6 +2415,27 @@ function createRepo(store) {
       if (!loc || loc.wh_id !== ctx.wh_id) fail('WRONG_WH', 'พาเลทอยู่คนละคลัง');
       const ids = stackOf(db, pallet_id), rows = db.inventory.filter(i => ids.includes(i.pallet_id));
       return { pallet: p, location: loc, ids, parent_lpn: p.parent_pallet_id ? (get(db, 'pallet', 'pallet_id', p.parent_pallet_id) || {}).lpn || null : null, stacked: ids.slice(1).map(id => get(db, 'pallet', 'pallet_id', id).lpn), rows: rows.filter(i => i.on_hand_qty > 0).map(i => fullRow(db, i)), versions: versionsOf(rows) };
+    },
+    /** ระบุว่าของที่วางอยู่แล้วนี้อยู่บนพาเลท LPN ไหน (ไม่ย้ายของ): ของต้องยังไม่มี LPN และพาเลทต้องว่างหรืออยู่ช่องเดียวกัน */
+    async rowAttachPallet(d, ctx, key) {
+      return tx(key, db => {
+        const { user, wh } = begin(db, ctx, 'move'), row = need(db, 'inventory', 'stock_id', +d.stock_id, ' สต็อก'), p = need(db, 'pallet', 'pallet_id', +d.pallet_id, ' LPN');
+        const rl = row.location_id ? get(db, 'location', 'location_id', row.location_id) : null;
+        if (!rl || rl.wh_id !== ctx.wh_id) fail('WRONG_WH', 'ของอยู่คนละคลัง');
+        if (row.pallet_id) fail('ALREADY', 'ของนี้ระบุพาเลทไว้แล้ว');
+        if (!(row.on_hand_qty > 0)) fail('EMPTY', 'ไม่มีของ');
+        if (!palletsOf(db, ctx, wh).includes(p)) fail('WRONG_WH', 'LPN นี้ไม่ใช่ของคลังนี้');
+        if (!['ACTIVE', 'EMPTY'].includes(p.status)) fail('PALLET_LOC', `LPN ${p.lpn} ใช้งานไม่ได้`);
+        if (p.location_id && p.location_id !== row.location_id) fail('PALLET_LOC', `LPN ${p.lpn} อยู่ที่ช่องอื่น ไม่ใช่ช่องเดียวกับของนี้`);
+        notLocked(db, row.location_id);
+        p.location_id = row.location_id; if (p.status === 'EMPTY') p.status = 'ACTIVE';
+        /* บันทึกเป็นรายการย้ายจากไม่มีพาเลท -> พาเลทนี้ ที่ช่องเดิม เพื่อให้ยอดกับ ledger ตรงกัน */
+        const log = txnWriter(db, key, user.user_id);
+        if (row.on_hand_qty > 0) { const base = { product_id: row.product_id, lot_id: row.lot_id, from_location_id: row.location_id, to_location_id: row.location_id, from_pallet_id: null, to_pallet_id: p.pallet_id }; if (productOf(db, row.product_id).is_serial_tracked) db.serial.filter(x => x.stock_id === row.stock_id).forEach(x => log('MOVE', { ...base, serial_id: x.serial_id, qty_base: 1 })); else log('MOVE', { ...base, qty_base: row.on_hand_qty }); }
+        row.pallet_id = p.pallet_id; refreshPallet(db, p.pallet_id);
+        audit(db, { user_id: user.user_id, wh_id: ctx.wh_id, action: 'PALLET_ATTACH', summary: `ระบุของบนช่อง ${rl.loc_code} ว่าอยู่บน LPN ${p.lpn}` });
+        return { lpn: p.lpn, loc_code: rl.loc_code };
+      });
     },
     async movePallet(d, ctx, key) {
       return tx(key, db => {
@@ -5408,7 +5429,7 @@ async function moveScreen([k, id]) {
     qty: () => { const us = S.r.product.uoms.slice().sort((a, b) => a.qty_per_base - b.qty_per_base);
       const card = `<div class="card">${prod(S.r.product)}<div class="pills">${lotTxt(S.r.lot)}${palTxt(S.r.pallet)}</div></div>`;
       return `${head(0)}${S.sn ? card : ''}${S.sn ? `<div class="row"><div class="ask grow">เลือก S/N</div><div class="big num">${S.serials.length}<span class="mute"> / ${fmt(S.r.available_qty)}</span></div></div>${Scanner.box('S/N')}<div class="sn">${S.v.serials.map(x => `<button class="${S.serials.includes(x) ? 'on' : ''}" data-act="sn" data-s="${esc(x)}" aria-pressed="${S.serials.includes(x)}">${S.serials.includes(x) ? ic('check') : ''}${esc(x)}</button>`).join('')}</div>`
-        : `<div class="ask">ย้ายกี่ ${esc(S.uom)}?</div>${us.length > 1 ? `<div class="seg">${us.map(u => `<button data-act="uom" data-u="${esc(u.uom_code)}" aria-pressed="${u.uom_code === S.uom}" ${u.qty_per_base > S.r.available_qty ? 'disabled' : ''}>${esc(u.uom_code)}</button>`).join('')}</div>` : ''}${stepper(S.qty, { max: defQty() })}<div class="row"><span id="base" class="mute grow"></span><span class="mute">พร้อมใช้ ${fmt(S.r.available_qty)} ${esc(S.r.product.base_uom)}</span></div>${card}`}${act(btn('next', 'check', 'ถัดไป', { id: 'ok', dis: S.sn && !S.serials.length }))}`; },
+        : `<div class="ask">ย้ายกี่ ${esc(S.uom)}?</div>${us.length > 1 ? `<div class="seg">${us.map(u => `<button data-act="uom" data-u="${esc(u.uom_code)}" aria-pressed="${u.uom_code === S.uom}" ${u.qty_per_base > S.r.available_qty ? 'disabled' : ''}>${esc(u.uom_code)}</button>`).join('')}</div>` : ''}${stepper(S.qty, { max: defQty() })}<div class="row"><span id="base" class="mute grow"></span><span class="mute">พร้อมใช้ ${fmt(S.r.available_qty)} ${esc(S.r.product.base_uom)}</span></div>${card}`}${!S.sn && S.t === 'row' && !S.r.pallet ? `<button class="btn thin" data-act="attach">${ic('pallet')}ระบุพาเลทที่มีของนี้อยู่แล้ว</button>` : ''}${act(btn('next', 'check', 'ถัดไป', { id: 'ok', dis: S.sn && !S.serials.length }))}`; },
     dest: () => `${head(1)}<div class="ask">${S.lpn ? 'วางพาเลทนี้ที่ช่องไหน?' : 'เก็บที่ไหน?'}</div>${Scanner.box(S.t === 'row' ? 'ยิงช่อง หรือ LPN' : 'ยิงช่อง หรือ LPN ที่จะซ้อน')}${S.lpn ? `<div class="plate dim">${ic('pallet')}<b class="grow">${esc(S.lpn)}</b><button class="ico" data-act="lpnDel" aria-label="เอา LPN ออก">${ic('x')}</button></div>` : ''}
       ${S.t === 'row' ? (S.lpn ? '' : `<button class="btn thin" data-act="lpnAdd">${ic('pallet')}ขึ้นพาเลท (LPN)</button>`) : `<button class="btn thin" data-act="part">${ic('box')}แบ่งบางส่วน</button>`}
       ${S.sug.length ? `<div class="cards">${S.sug.map((x, i) => `<button class="card" data-act="sug" data-i="${i}"><div class="row">${ic('pin')}<b class="mono grow wrap" style="font-size:22px">${esc(x.location.loc_code)}</b><span class="pill ${x.same ? 'ok' : ''}">${x.why}</span></div></button>`).join('')}</div>` : ''}${what()}`,
@@ -5450,7 +5471,14 @@ async function moveScreen([k, id]) {
       S.onPal = p; await toSum(x.location); return Feedback.tick();
     }
   };
+  /** ของนี้วางอยู่แล้วแต่ระบบยังไม่รู้ว่าอยู่บนพาเลทไหน: เลือก LPN ที่ช่องเดียวกันหรือยังไม่วาง (ไม่ย้ายของ) */
+  const attachPal = async () => {
+    const list = (await Repo.palletList(App.ctx)).filter(p => p.loc_code === here().loc_code || !p.loc_code);
+    Sheet.open({ title: 'ระบุพาเลทที่มีของนี้', body: list.length ? `<p class="mute">เลือก LPN ที่มีของนี้อยู่จริง (ช่องเดียวกันหรือยังไม่วาง)</p><div class="cards">${list.map((p, i) => `<button class="card" data-act="pick" data-i="${i}"><b class="mono">${esc(p.lpn)}</b><div class="mute small">${p.loc_code ? esc(p.loc_code) : 'ยังไม่วางช่อง'} · ${fmt(p.items)} รายการของ</div></button>`).join('')}</div>` : '<p class="mute">ไม่มี LPN ที่ช่องนี้หรือที่ยังไม่วาง ยิง LPN ที่ตรงแทน</p>',
+      act: { async pick(d) { const p = list[+d.i]; await Repo.rowAttachPallet({ stock_id: S.r.stock_id, pallet_id: p.pallet_id }, App.ctx, newKey('ATT')); Sheet.close(); Feedback.ok(`ระบุ ${p.lpn} แล้ว`); await loadRow(S.r.stock_id, S.uom); } } });
+  };
   S.act = {
+    attach: () => attachPal(),
     pal: d => loadPallet(+d.id), row: d => loadRow(+d.id, S.c && S.c.uom), sn: d => toggle(d.s), uom: d => { S.uom = d.u; S.qty = defQty(); App.render(false); }, next: () => toDest(),
     sug: d => { S.onPal = null; if (S.lpn && !S.lpnNew) S.lpn = ''; return toSum(S.sug[d.i].location); }, lpnDel: () => { S.lpn = ''; S.lpnNew = false; App.render(); },
     lpnAdd: () => Sheet.open({ title: 'ขึ้นพาเลท', body: Scanner.box('ยิง LPN เดิมหรือใหม่', { icon: 'pallet' }), scan: async c => { const x = await Repo.resolve(c, App.ctx, 'pallet'); Sheet.close(); await setLpn(c, x); } }),
@@ -6386,6 +6414,14 @@ async function runSelfTest() {
     is((await t.R.palletList(ADM)).find(x => x.pallet_id === pid).ptype, 'PT-1', 'แสดงชนิดที่ LPN');
     await t.R.palletSetType({ pallet_id: pid, pallet_type_id: null }, ADM, 'PT6'); is((await t.R.palletTypeList(ADM)).find(x => x.pallet_type_id === a.pallet_type_id).count, 0, 'ไม่ระบุแล้วนับลด');
     await t.no('NOT_FOUND', () => t.R.palletTypeSave({ code: 'PT-9', name: 'เจ้าของผิด', owner_id: 999999 }, ADM, 'PT7'));
+  });
+  await T('Attach', 'ของที่วางอยู่แล้วระบุพาเลทได้ โดยไม่ย้าย และระบุซ้ำไม่ได้', async t => {
+    const row = t.db().inventory.find(i => !i.pallet_id && i.on_hand_qty > 0 && i.location_id);
+    const l = await t.R.newLpns(1, ADM, 'AT0'), pid = t.db().pallet.find(p => p.lpn === l.lpns[0]).pallet_id, before = row.location_id;
+    await t.R.rowAttachPallet({ stock_id: row.stock_id, pallet_id: pid }, ADM, 'AT1');
+    is(t.db().inventory.find(i => i.stock_id === row.stock_id).pallet_id, pid, 'ของชี้ไปที่พาเลท'); is(t.db().inventory.find(i => i.stock_id === row.stock_id).location_id, before, 'ของไม่ถูกย้าย');
+    is(t.db().pallet.find(p => p.pallet_id === pid).location_id, before, 'พาเลทอยู่ช่องเดียวกับของ');
+    await t.no('ALREADY', () => t.R.rowAttachPallet({ stock_id: row.stock_id, pallet_id: pid }, ADM, 'AT2'));
   });
   await T('Asset', 'ทะเบียนอุปกรณ์: เพิ่ม ยืม คืน ประวัติ และห้ามยืมซ้ำ', async t => {
     const a = await t.R.assetSave({ asset_type: 'รถลากแฮนด์พาเลท', name: 'รถลาก 2.5 ตัน' }, ADM, 'AS1'); is(/^AST-.+-0001$/.test(a.code), true, 'รันรหัสให้');
