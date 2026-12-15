@@ -482,10 +482,10 @@ body.gate .pad .btn{font-size:26px}
 /* v.249: จอแคบ ปุ่มตัวกรองสองปุ่มอยู่แถวเดียวกัน ข้อความไม่ถูกตัดจนหาย */
 @media (max-width:600px){
   .frow{flex-wrap:nowrap;gap:6px}
-  .fbtn{flex:1 1 0;min-width:0;min-height:46px;padding:4px 10px;gap:4px;border-radius:14px}
-  .fbtn>span{font-size:13px;flex:none}
-  .fbtn>b{font-size:16px;flex:1 1 auto}
-  .fbtn>svg.i{width:18px;height:18px;flex:none}
+  .fbtn{flex:1 1 0;min-width:0;min-height:46px;padding:4px 8px;gap:2px;border-radius:14px}
+  .fbtn>span{font-size:12px;flex:none}
+  .fbtn>b{font-size:15px;flex:1 1 auto;min-width:0}
+  .fbtn>svg.i{width:16px;height:16px;flex:none;margin-left:-2px}
   .fclr{width:46px;flex:none}
 }
 </style>
@@ -720,7 +720,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.249';
+const APP_VER = '2026.12.10.250';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
