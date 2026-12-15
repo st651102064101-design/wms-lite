@@ -693,7 +693,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.227';
+const APP_VER = '2026.12.10.228';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4586,7 +4586,7 @@ const DocFilter = (S, cfg, rows) => {
   const btn_ = (act, label, val, hot) => `<button class="fbtn ${hot ? 'on' : ''}" data-act="${act}"><span class="mute small">${label}</span><b class="cut">${esc(val)}</b>${ic('down')}</button>`;
   return {
     F, on, apply: list => list.filter(pass),
-    bar: list => list.length < 3 && !on() ? '' : `<div class="fbar"><div class="frow">${btn_('dft', 'ประเภท', F.t ? tN(F.t) : 'ทุกประเภท', !!F.t)}${btn_('dfs', 'สถานะ', F.s ? stN(F.s) : 'ทั้งหมด', !!F.s)}${on() ? `<button class="fclr" data-act="dfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`,
+    bar: list => !list.length && !on() ? '' : `<div class="fbar"><div class="frow">${btn_('dft', 'ประเภท', F.t ? tN(F.t) : 'ทุกประเภท', !!F.t)}${btn_('dfs', 'สถานะ', F.s ? stN(F.s) : 'ทั้งหมด', !!F.s)}${on() ? `<button class="fclr" data-act="dfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`,
     act: {
       async dft() { const all = rows(), v = await Sheet.choose('ประเภทใบ', [{ label: 'ทุกประเภท', sub: F.t ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.types.map(([k, n]) => ({ label: n, sub: `${fmt(all.filter(r => cfg.typeOf(r) === k).length)} ใบ${F.t === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.t = v.k; App.render(false); } },
       async dfs() { const all = rows(), v = await Sheet.choose('สถานะใบ', [{ label: 'ทั้งหมด', sub: F.s ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.statuses.map(([k, n, f]) => ({ label: n, sub: `${fmt(all.filter(f).length)} ใบ${F.s === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.s = v.k; App.render(false); } },
