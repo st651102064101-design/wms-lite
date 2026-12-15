@@ -774,7 +774,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.273';
+const APP_VER = '2026.12.10.274';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4080,6 +4080,9 @@ Object.assign(EN, {"บาร์โค้ด": "Barcode", "รูปสินค
 EN_PAT.push([/^แพ็คแล้ว \((\d+) กล่อง\)$/, 'Packed ($1 boxes)'], [/^ของ ([A-Za-z0-9].*)$/, 'Owner: $1']);
 /* v.273: คอลัมน์รายงานสมุดสต็อก */
 (() => { const W = {"รหัสสินค้า": "SKU", "ชื่อสินค้า": "Product name", "เข้า": "In", "ออก": "Out", "ย้าย": "Moved", "คิดเป็นหน่วยใหญ่": "In larger units", "เอกสาร": "Document", "ประเภทรายการ": "Transaction", "คงเหลือ": "Balance"}; for (const k in W) if (EN[k] === undefined) EN[k] = W[k]; })();
+/* v.274: หน้าสแกน S/N และปุ่มถัดไปที่มีจำนวน */
+Object.assign(EN, {"ถัดไป": "Next", "ยิง S/N": "Scan S/N", "กดไก · S/N": "Pull trigger · S/N", "ไม่มี S/N": "No S/N"});
+EN_PAT.push([/^ถัดไป \((\d+)\)$/, 'Next ($1)'], [/^กดไก · (.+)$/, (m, a) => 'Pull trigger · ' + (EN[a] || I18N.tr(a))]);
 const I18N = {
   lang: 'th',
   init() { try { this.lang = localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'th'; } catch (e) { this.lang = 'th'; } document.documentElement.lang = this.lang; if (this.lang === 'en') this.watch(); },
