@@ -310,6 +310,47 @@ button.card:active,a.card:active{transform:scale(.995)}
 .kpi>a,.kpi>div,.lstats>div{border-color:var(--line);box-shadow:var(--sh1)}
 .slot{border-radius:10px}
 :focus-visible{outline:3px solid color-mix(in srgb,var(--c) 45%,transparent);outline-offset:2px}
+/* ===== Minimalism ช่วง 1 (v.202): พื้นเทาอ่อน การ์ดขาวไร้ขอบมุมโค้งใหญ่ ปุ่มแคปซูล สีหลักดำ จุดเน้นเขียวมะนาว เมนูแคปซูลดำลอย (มือถือ/เครื่องยิง) ===== */
+:root{--bg:#EEF0F2;--card:#fff;--line:#E4E7EB;--soft:#F3F4F6;--ink:#16181B;--mute:#6B7280;--c:#1E2023;--c-bg:#ECEEF0;--lime:#C6DA6B;--lime-ink:#3F5212;--r:20px;--sh1:0 1px 2px rgba(16,24,40,.04);--sh2:0 4px 14px rgba(16,24,40,.07)}
+[data-sec]{--c:#1E2023;--c-bg:#ECEEF0}
+body{background:var(--bg)}
+header{background:var(--bg);border-bottom:0;box-shadow:none}
+header svg.i{color:var(--ink)}
+#btnUser{border-radius:999px;background:#fff;box-shadow:var(--sh1)}
+.card{border-color:transparent;box-shadow:var(--sh1);border-radius:var(--r)}
+@media (hover:hover){button.card:hover,a.card:hover{border-color:transparent;box-shadow:var(--sh2)}}
+.card.on{border-color:var(--ink);box-shadow:none}
+.card svg.i{color:var(--ink)}.card svg.i:last-child:not(:first-child){color:#9CA3AF}
+.tile svg.i{color:var(--ink)}
+.btn{border-radius:999px;border-color:transparent;background:#fff;color:var(--ink);box-shadow:var(--sh1)}
+.btn.main{background:var(--ink);border-color:var(--ink);color:#fff;box-shadow:0 2px 8px rgba(16,24,40,.18)}
+.btn.red{background:#fff;color:var(--bad);border-color:transparent}.btn.red.main{background:var(--bad);color:#fff}
+.btn[disabled]{background:var(--soft);color:#9CA3AF;box-shadow:none}
+.fab{background:var(--ink);box-shadow:0 6px 18px rgba(16,24,40,.25)}
+.pill{background:var(--soft);font-weight:600}
+.pill.c{background:var(--lime);color:var(--lime-ink)}
+.cathd{color:#8A9099}
+.cathd.lv::before{background:var(--lime);opacity:1}
+.grp>summary{border-bottom:0}
+.fld input,.fld select,.ln input,.ln select,.fld textarea{border-color:transparent;border-radius:16px;box-shadow:var(--sh1)}
+.fld input:focus,.fld select:focus,.fld textarea:focus,.ln input:focus,.ln select:focus{border-color:var(--ink);box-shadow:0 0 0 3px var(--lime)}
+.scanbox{border-color:var(--ink);color:var(--ink);border-radius:999px;border-width:2px}
+.sxw{border-radius:24px 24px 0 0}
+.kpi>a,.kpi>div,.lstats>div{border-color:transparent;border-radius:var(--r)}
+.kpi>a{box-shadow:var(--sh1)}
+.tog input:checked{background:var(--lime-ink)}
+:focus-visible{outline-color:var(--lime)}
+#nav a[aria-current]{color:var(--ink);background:#fff;font-weight:800}
+#nav a svg.i{color:currentColor}
+/* มือถือ / เครื่องยิง แนวตั้ง: เมนูแคปซูลดำลอย */
+@media (max-width:767px) and (min-height:501px){
+  #nav{background:transparent;border-top:0;padding:0 10px calc(8px + env(safe-area-inset-bottom))}
+  #nav>*{background:#1E2023}
+  #nav>:first-child{border-radius:999px 0 0 999px;padding-left:6px}#nav>:last-child{border-radius:0 999px 999px 0;padding-right:6px}
+  #nav a{color:#A3A8AF;border-top:0;height:calc(var(--nav) - 14px);margin-top:6px}
+  #nav a[aria-current]{color:var(--ink);background:#fff;background-clip:content-box;border-radius:999px;padding:5px 3px}
+}
+@media (max-width:400px) and (min-height:501px){#nav a{font-size:0;gap:0}#nav a svg.i{width:26px;height:26px}}
 </style>
 </head>
 <body data-sec="receive">
@@ -542,7 +583,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.201';
+const APP_VER = '2026.12.10.202';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
