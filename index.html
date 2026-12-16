@@ -860,7 +860,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.329';
+const APP_VER = '2026.12.10.330';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4810,7 +4810,7 @@ const empty = (icon, t) => `<div class="empty">${ic(icon)}<span>${esc(t)}</span>
 const plate = (loc, icon) => `<div class="plate">${ic(icon || 'pin')}<b>${esc(loc)}</b></div>`;
 /** คำแนะนำวิธีเก็บของสินค้า (ตั้งที่ ข้อมูลหลัก → สินค้า) แสดงตอนรับและหยิบ */
 const storeNote = p => { const t = p && ((isEn() && p.store_note_en) || p.store_note); return t ? `<div class="notice">${ic('rack')}<span><b>วิธีเก็บ</b> ${esc(t)}</span></div>` : ''; };
-const prod = p => { const t = `<b class="wrap">${esc(p.product_name)}</b><div class="mute small mono wrap">${esc(p.sku)}</div>`; return p.photo_key ? `<div class="pwrap"><img class="pth" data-pimg="${esc(p.photo_key)}" alt=""><div class="grow">${t}</div></div>` : t; };
+const prod = p => { const t = `<b class="wrap">${esc(p.product_name)}</b><div class="mute small mono wrap">${ic('tag')}${esc(p.sku)}</div>`; return p.photo_key ? `<div class="pwrap"><img class="pth" data-pimg="${esc(p.photo_key)}" alt=""><div class="grow">${t}</div></div>` : t; };
 const kv = list => `<dl class="kv">${list.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 /** แถบปุ่มล่าง: เกิน 2 ปุ่มแสดงเฉพาะปุ่มหลัก (main ตัวแรก) ที่เหลือเก็บใน "เพิ่มเติม" ซึ่งเปิดเป็นแผ่นล่างจอ */
 const act = (...b) => { if (b.length < 3) return `<div class="actions btns ${b.length === 2 ? 'two' : ''}">${b.join('')}</div>`;
@@ -6019,8 +6019,8 @@ async function stockScreen([k, id]) {
     const locLine = x => {
       const rows = (x.rows || []).filter(i => i.on_hand_qty > 0);
       if (!rows.length) return '';
-      if (rows.length === 1) return `<div class="mute small" style="margin-top:6px"><span class="mono">${esc(rows[0].location.loc_code)}</span></div>`;
-      return `<div class="mute small" style="margin-top:6px">${rows.slice(0, 3).map(i => `<span class="mono">${esc(i.location.loc_code)}</span> ${fmt(i.on_hand_qty)}`).join(' · ')}${rows.length > 3 ? ` · +${rows.length - 3}` : ''}</div>`;
+      if (rows.length === 1) return `<div class="mute small" style="margin-top:6px">${ic('pin')}<span class="mono">${esc(rows[0].location.loc_code)}</span></div>`;
+      return `<div class="mute small" style="margin-top:6px">${ic('pin')}${rows.slice(0, 3).map(i => `<span class="mono">${esc(i.location.loc_code)}</span> ${fmt(i.on_hand_qty)}`).join(' · ')}${rows.length > 3 ? ` · +${rows.length - 3}` : ''}</div>`;
     };
     const html = sec('ช่องเก็บ', r.locations.map(l => mini('#/stock/l/' + l.location_id, 'pin', l.loc_code, locWords(l))).join('')) + sec('พาเลท (LPN)', r.pallets.map(p => mini('#/stock/t/' + p.pallet_id, 'pallet', p.lpn, p.status)).join('')) + sec('S/N', r.serials.map(s => mini('#/stock/s/' + s.serial_id, 'tag', s.serial_no, s.product.product_name + ' · ' + SN_ST[s.status][0])).join(''))
       + sec('', P.map((x, n, all) => (n === 0 || all[n - 1].cat !== x.cat ? `<div class="cathd" style="background:none;font-size:13px;color:#64748b;padding:8px 2px 2px">${esc(x.cat)} · ${P.filter(y => y.cat === x.cat).length}</div>` : '') + `<a class="card ${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div style="text-align:right"><div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(baseName(x.product))}</div>${ctnLine(x)}</div></div><div class="pills" style="margin-top:8px">${stLine(x)}</div>${locLine(x)}</a>`).join('') + catRows(r.products, S.cats || []));
