@@ -588,6 +588,9 @@ header button:hover svg.i{color:var(--fx);transform:scale(1.1)}
 .sx-off{display:none!important}
 /* ช่องค้นหาในหน้าต่างเลือก: มุมโค้งมน (v.312) */
 .sbody>.sxq{border-radius:999px;border:2px solid var(--line);padding:0 18px;min-height:52px;font-size:18px;width:100%;box-sizing:border-box;margin-bottom:10px}
+/* กล่องแจ้งเตือนและตัวกรองให้มุมโค้งมนเหมือนช่องค้นหา (v.313) */
+.notice{border-radius:24px;padding:12px 18px}
+.fbtn{border-radius:999px;padding:6px 18px}
 </style>
 </head>
 <body data-sec="receive">
@@ -822,7 +825,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.312';
+const APP_VER = '2026.12.10.313';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
