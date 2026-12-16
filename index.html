@@ -704,6 +704,11 @@ body:not(.gate):not(.bars-off) main .actions.xl .btn{pointer-events:auto;max-wid
 .pv-stage{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:12px}
 .pv-img{display:block;max-width:none;width:100%;height:auto;background:#fff;border-radius:12px;object-fit:contain}
 .pv .notice{background:#fff}
+/* v.361: โซนลากวางไฟล์แนบ */
+.dropzone{display:flex;align-items:center;justify-content:center;gap:10px;padding:16px;border:2px dashed var(--c);border-radius:var(--r);background:#fff;color:var(--c);font-weight:600;font-size:16px;text-align:center}
+.dropzone svg.i{color:var(--c);flex:none}
+.pane.dropon{outline:3px solid var(--c);outline-offset:4px;border-radius:var(--r)}
+.pane.dropon .dropzone{background:var(--c-bg)}
 </style>
 </head>
 <body data-sec="receive">
@@ -939,7 +944,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.360';
+const APP_VER = '2026.12.10.361';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6453,6 +6458,12 @@ if (typeof document !== 'undefined') { Cam.probe(); let ft = 0; new MutationObse
 const ATT_PARENT = { PRODUCT: id => '#/stock/p/' + id, PO: id => '#/receive/' + id, ISSUE: id => '#/issue/' + id, ADJ_REQ: id => '#/adjreq/' + id };
 const attBtn = (type, id, n) => `<a class="btn thin" href="#/files/${type}/${id}">${ic('clip')}ไฟล์แนบ${n ? ` (${n})` : ''}</a>`;
 /** ไฟล์แนบของเอกสาร (#/files/<PO|ISSUE|ADJ_REQ>/<id>): ถ่ายรูปหรือเลือกรูป/PDF แตะดูเต็ม ลบได้เฉพาะคนแนบหรือหัวหน้า */
+/* v.361: กันเบราว์เซอร์เปิดไฟล์ที่ลากมาทั้งหน้า และรับ Ctrl+V รูปในหน้าแนบไฟล์ */
+if (typeof document !== 'undefined') {
+  document.addEventListener('dragover', e => { if ([...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files')) e.preventDefault(); });
+  document.addEventListener('drop', e => { if ([...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files')) e.preventDefault(); });
+  document.addEventListener('paste', e => { if (!location.hash.startsWith('#/files/') || !window.__filesAdd) return; const fs = [...((e.clipboardData && e.clipboardData.files) || [])]; if (!fs.length) return; e.preventDefault(); window.__filesAdd(fs); });
+}
 async function filesScreen([type, id]) {
   if (!ATT_PARENT[type]) fail('NOT_FOUND', 'ไม่พบหน้านี้');
   const S = { parent: ATT_PARENT[type](id) }; S.reload = async () => { S.d = await Repo.listAttachments({ ref_type: type, ref_id: id }, App.ctx); }; await S.reload();
@@ -6460,8 +6471,15 @@ async function filesScreen([type, id]) {
   const thumb = a => `<button style="position:relative" data-act="view" data-id="${a.att_id}" aria-label="${esc(a.file_name)}">${a.is_main ? '<span class="main">ภาพหลัก</span>' : ''}${pdf(a) ? `<span class="ico-big">${ic('clipboard')}<br>PDF</span>` : `<img data-file="${esc(a.file_key)}" alt="">`}</button>`;
   S.html = () => { const d = S.d;
     return `<div class="pane">${top_('ไฟล์แนบ ' + d.no, d.sub, 'back1')}<div class="thumbs">${d.rows.map(thumb).join('')}</div>${d.rows.length ? '' : empty('clip', 'ยังไม่มีไฟล์แนบ')}
-      ${d.can_add ? `<label class="fld"><span>หมายเหตุของไฟล์ถัดไป <span class="mute">(ไม่บังคับ)</span></span><input id="anote" maxlength="200" autocomplete="off" placeholder="เช่น กล่องบุบ 2 ใบ"></label>${act(...[Cam.ok && btn('cam', 'camera', 'ถ่ายรูป'), btn('pick', 'clip', type === 'PRODUCT' ? 'เลือกรูป' : 'เลือกไฟล์', { main: !Cam.ok })].filter(Boolean))}` : d.rows.length >= 10 ? `<div class="notice">${ic('alert')}<span>แนบครบ 10 ไฟล์แล้ว</span></div>` : ''}</div>`; };
-  S.after = () => Files.fill(mainEl);
+      ${d.can_add ? `<div class="dropzone">${ic('clip')}<span>ลากรูปมาวางตรงนี้ หรือกด Ctrl+V วางจากคลิปบอร์ด</span></div><label class="fld"><span>หมายเหตุของไฟล์ถัดไป <span class="mute">(ไม่บังคับ)</span></span><input id="anote" maxlength="200" autocomplete="off" placeholder="เช่น กล่องบุบ 2 ใบ"></label>${act(...[Cam.ok && btn('cam', 'camera', 'ถ่ายรูป'), btn('pick', 'clip', type === 'PRODUCT' ? 'เลือกรูป' : 'เลือกไฟล์', { main: !Cam.ok })].filter(Boolean))}` : d.rows.length >= 10 ? `<div class="notice">${ic('alert')}<span>แนบครบ 10 ไฟล์แล้ว</span></div>` : ''}</div>`; };
+  /* v.361: ลากไฟล์มาวาง หรือ Ctrl+V วางรูปจากคลิปบอร์ดได้ */
+  const take = files => { const ok = [...files].filter(f => /^image\//.test(f.type) || f.type === 'application/pdf'); const left = 10 - S.d.rows.length; if (!ok.length) return []; if (left <= 0) { Feedback.bad('แนบได้สูงสุด 10 ไฟล์'); return []; } return ok.slice(0, left); };
+  S.after = () => { Files.fill(mainEl); window.__filesAdd = files => { const fs = take(files); if (fs.length) add(fs).catch(e => Feedback.bad(e.message)); };
+    const pane = mainEl.querySelector('.pane'); if (!pane || !S.d.can_add) return;
+    const hasFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
+    pane.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); pane.classList.add('dropon'); } });
+    pane.addEventListener('dragleave', e => { if (!pane.contains(e.relatedTarget)) pane.classList.remove('dropon'); });
+    pane.addEventListener('drop', e => { e.preventDefault(); pane.classList.remove('dropon'); if (window.__filesAdd) window.__filesAdd([...(e.dataTransfer.files || [])]); }); };
   const add = async files => {
     const note = ($('#anote') || {}).value || ''; let n = 0;
     for (const file of files) {
