@@ -804,7 +804,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.297';
+const APP_VER = '2026.12.10.298';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4722,7 +4722,9 @@ const Alerts = {
 async function switched() { await Repo.saveSession(App.ctx); await App.enter('#/' + document.body.dataset.sec); }
 
 /* ---------- ชิ้นส่วนที่ใช้ซ้ำ ---------- */
-const top_ = (title, sub, cls) => `<div class="top ${cls || ''}"><button class="ico" data-act="back" aria-label="กลับ">${ic('back')}</button><div class="grow"><h1 class="cut">${esc(title)}</h1>${sub ? `<div class="mute small cut">${esc(sub)}</div>` : ''}</div></div>`;
+/** หน้าหลักของเมนูล่าง ไม่มีปุ่มกลับ (v.298) */
+const isRootPage = () => ['todo', 'work', 'stock', 'report', 'master', 'me'].includes((location.hash.split('?')[0].replace(/^#\/?/, '').replace(/\/$/, '')));
+const top_ = (title, sub, cls) => `<div class="top ${cls || ''}">${isRootPage() ? '' : `<button class="ico" data-act="back" aria-label="กลับ">${ic('back')}</button>`}<div class="grow"><h1 class="cut">${esc(title)}</h1>${sub ? `<div class="mute small cut">${esc(sub)}</div>` : ''}</div></div>`;
 const steps_ = (n, i) => `<div class="steps" role="img" aria-label="ขั้น ${i + 1} จาก ${n}">${Array.from({ length: n }, (_, k) => `<i class="${k <= i ? 'on' : ''}"></i>`).join('')}</div>`;
 const empty = (icon, t) => `<div class="empty">${ic(icon)}<span>${esc(t)}</span></div>`;
 const plate = (loc, icon) => `<div class="plate">${ic(icon || 'pin')}<b>${esc(loc)}</b></div>`;
