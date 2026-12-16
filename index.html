@@ -554,7 +554,7 @@ header svg.i,.top svg.i,.card svg.i,.tile svg.i,.btn svg.i,.ico svg.i,.seg svg.i
   @media (hover:hover){#nav a:not([aria-current]):hover{color:#fff}}
   .split>.list{border-right:0}
   body.gate #nav{display:none}
-  #nav a.nw::after{box-shadow:0 0 0 2px #1E2023}
+  #nav a.nw::after{box-shadow:0 0 0 2px #1E2023}#nav a.nw[aria-current]::after{display:none}
 }
 /* 3) เมนูรายงาน/ข้อมูลหลัก: รายการเรียบในแผ่นขาวเดียว + ตัวเลขสรุปเป็นแผ่นเดียว */
 .grid:has(>a.card.tile){grid-template-columns:1fr;gap:2px;background:#fff;border-radius:var(--r);padding:6px}
@@ -956,7 +956,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.388';
+const APP_VER = '2026.12.10.389';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
