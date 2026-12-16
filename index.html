@@ -956,7 +956,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.385';
+const APP_VER = '2026.12.10.386';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5306,12 +5306,12 @@ const assignBtn = name => App.can('doc') ? `<button class="btn thin" data-act="a
 async function assignSheet(kind, id, cur) {
   /* v.384: เลือกผู้รับงานได้หลายคน (ไม่เลือกใครเลย = ใครก็ทำได้) */
   const ws = (await Repo.workers(App.ctx)).sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || a.full_name.localeCompare(b.full_name, 'th')), pick = new Set(cur || []);
-  const rows = () => ws.map(w => `<button type="button" class="card ${pick.has(w.user_id) ? 'on' : ''}" data-act="atg" data-id="${w.user_id}"><span class="row">${ic('user')}<span class="grow"><b>${esc(nm(w, 'full_name'))}</b><span class="mute small" style="display:block">${esc(roleName(w.role))}</span></span>${pick.has(w.user_id) ? ic('check') : ''}</span></button>`).join('');
-  const hint = () => pick.size ? `เลือกแล้ว ${pick.size} คน` : 'ยังไม่เลือกใคร = ใครก็ทำได้ (ขึ้นในรายการงานของทุกคน)';
+  const any = () => `<button type="button" class="card ${pick.size ? '' : 'on'}" data-act="aany"><span class="row">${ic('users')}<span class="grow"><b>ใครก็ทำได้</b><span class="mute small" style="display:block">ขึ้นในรายการงานของทุกคน</span></span>${pick.size ? '' : ic('check')}</span></button>`;
+  const rows = () => any() + ws.map(w => `<button type="button" class="card ${pick.has(w.user_id) ? 'on' : ''}" data-act="atg" data-id="${w.user_id}"><span class="row">${ic('user')}<span class="grow"><b>${esc(nm(w, 'full_name'))}</b><span class="mute small" style="display:block">${esc(roleName(w.role))}</span></span>${pick.has(w.user_id) ? ic('check') : ''}</span></button>`).join('');
   const x = await new Promise(res => { let done = false; const fin = v => { if (!done) { done = true; res(v); } };
-    Sheet.open({ title: 'มอบงานนี้ให้ใคร (เลือกได้หลายคน)', body: `${ws.length > 4 ? '<input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา">' : ''}<div class="notice" id="ahint">${esc(hint())}</div><div class="cards" id="alist">${rows()}</div>`, foot: btn('asave', 'check', 'บันทึก'),
-      change(e) { if (e.target.classList && e.target.classList.contains('sxq')) { const q = norm(e.target.value); sheetEl.querySelectorAll('#alist .card').forEach(c => { c.hidden = !!q && !norm(c.textContent).includes(q); }); } },
-      act: { atg(d) { const i = Number(d.id); pick.has(i) ? pick.delete(i) : pick.add(i); sheetEl.querySelector('#alist').innerHTML = rows(); sheetEl.querySelector('#ahint').textContent = hint(); }, asave() { fin([...pick]); Sheet.close(); } }, onClose: () => fin(null) }); });
+    Sheet.open({ title: 'มอบงานนี้ให้ใคร (เลือกได้หลายคน)', body: `${ws.length > 4 ? '<input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา">' : ''}<div class="cards" id="alist">${rows()}</div>`, foot: btn('asave', 'check', 'บันทึก'),
+      change(e) { if (e.target.classList && e.target.classList.contains('sxq')) { const q = norm(e.target.value); sheetEl.querySelectorAll('#alist .card').forEach(c => { c.hidden = !!q && c.dataset.act !== 'aany' && !norm(c.textContent).includes(q); }); } },
+      act: { atg(d) { const i = Number(d.id); pick.has(i) ? pick.delete(i) : pick.add(i); sheetEl.querySelector('#alist').innerHTML = rows(); }, aany() { pick.clear(); sheetEl.querySelector('#alist').innerHTML = rows(); }, asave() { fin([...pick]); Sheet.close(); } }, onClose: () => fin(null) }); });
   if (x === null) return false;
   const r = await Repo.assignWork({ kind, id, user_ids: x }, App.ctx, newKey('ASG')); Feedback.ok(r.name ? 'มอบให้ ' + r.name + ' แล้ว' : 'ให้ใครก็ทำได้แล้ว'); return true;
 }
