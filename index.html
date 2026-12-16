@@ -904,7 +904,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.341';
+const APP_VER = '2026.12.10.342';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6808,25 +6808,29 @@ async function reportScreen([name, pid]) {
   /* v.332: ผังแร็คอ่านง่ายขึ้น: ปุ่มกรองโซน · หัวแร็คบอก "ใช้กี่ชั้นจากทั้งหมด" · ชั้นที่ยังไม่ตั้งช่องขึ้นเป็นกรอบประ "ไม่มีช่อง" ให้ทุกแร็คเห็นครบทุกชั้นเท่ากัน */
   const rackBody = () => {
     const all = S.d.racks, nums = all.flatMap(k => k.levels.map(l => Number(l.level))), maxLv = Math.max(0, ...nums), fixed = nums.length && nums.every(Number.isFinite) && maxLv > 0 && maxLv <= 12;
-    const zones = [...new Set(all.map(k => k.zone).filter(Boolean))].sort(), show = all.filter(k => !S.zone || k.zone === S.zone);
+    const zones = [...new Set(all.map(k => k.zone).filter(Boolean))].sort(), show0 = all.filter(k => !S.zone || k.zone === S.zone);
+    /* v.342: ตอนค้นหา แสดงเฉพาะช่องที่ตรงคำค้น ที่เหลือซ่อน (ไม่เว้นที่ว่าง) */
+    const keep = x => !S.q || hit(x);
+    const show = S.q ? show0.map(k => ({ ...k, levels: k.levels.map(l => ({ ...l, slots: l.slots.filter(keep) })).filter(l => l.slots.length) })).filter(k => k.levels.length) : show0;
+    const fq = fixed && !S.q;
     const chips = zones.length > 1 ? `<div class="seg" role="group" aria-label="โซน">${[['', 'ทั้งหมด'], ...zones.map(z => [z, 'โซน ' + z])].map(([z, l]) => `<button data-act="rzone" data-z="${esc(z)}" aria-pressed="${(S.zone || '') === z}">${esc(l)}</button>`).join('')}</div>` : '';
     /* v.337: วาดแร็คเหมือนของจริง: เสาน้ำเงิน คานส้ม พาเลทพร้อมป้าย LPN ช่องว่างเป็นกรอบประ */
     const PAL = '<svg class="rk-pal" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><g fill="#DDB57E" stroke="#B98B52" stroke-width=".8"><rect x="11" y="9" width="26" height="20"/><rect x="37" y="9" width="26" height="20"/><rect x="63" y="9" width="26" height="20"/><rect x="11" y="29" width="26" height="20"/><rect x="37" y="29" width="26" height="20"/><rect x="63" y="29" width="26" height="20"/></g><rect x="10" y="8" width="80" height="41.5" rx="2" fill="#3FBF5F" fill-opacity=".42" stroke="#2E9E4B" stroke-opacity=".7"/><path d="M15 11 L31 47 M52 11 L64 40" stroke="#fff" stroke-opacity=".35" stroke-width="2"/><rect x="8" y="49.5" width="84" height="4" fill="#C08A4F"/><g fill="#8B5A2B"><rect x="10" y="53.5" width="9" height="4.5"/><rect x="45.5" y="53.5" width="9" height="4.5"/><rect x="81" y="53.5" width="9" height="4.5"/></g><rect x="8" y="58" width="84" height="2" fill="#A0703C"/></svg>';
     const LOOSE = '<svg class="rk-pal" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><g fill="#DDB57E" stroke="#B98B52" stroke-width=".8"><rect x="14" y="30" width="24" height="29"/><rect x="38" y="30" width="24" height="29"/><rect x="62" y="38" width="24" height="21"/></g></svg>';
-    const cell = x => { if (!x) return '<div class="rk-cell none">ไม่มีช่อง</div>'; const cls = `rk-cell ${S.q ? (hit(x) ? 'hit' : 'dim') : ''} ${x.st === 'off' ? 'off' : ''}`, al = esc(x.code + (x.names.length ? ': ' + x.names.join(', ') : x.st === 'empty' ? ' ว่าง' : ''));
+    const cell = x => { if (!x) return S.q ? '' : '<div class="rk-cell none">ไม่มีช่อง</div>'; const cls = `rk-cell ${S.q ? (hit(x) ? 'hit' : 'dim') : ''} ${x.st === 'off' ? 'off' : ''}`, al = esc(x.code + (x.names.length ? ': ' + x.names.join(', ') : x.st === 'empty' ? ' ว่าง' : ''));
       if (x.st === 'empty' || x.st === 'off') return `<button class="${cls} empty" data-act="slot" data-id="${x.id}" aria-label="${al}">${ic('box')}<span>${x.st === 'off' ? 'ปิด' : 'ว่าง'}</span></button>`;
       const lbl = x.lpns && x.lpns.length ? x.lpns[0] + (x.lpns.length > 1 ? ` +${x.lpns.length - 1}` : '') : what(x);
       return `<button class="${cls} used${x.st === 'full' ? ' full' : ''}" data-act="slot" data-id="${x.id}" aria-label="${al}">${x.lpns && x.lpns.length ? PAL : LOOSE}<span class="rk-lbl">${esc(lbl)}</span></button>`; };
     /* v.339: พื้น / จุดพัก วาดเป็นพื้นสีเทา มีกรอบเส้นเหลืองแต่ละตำแหน่ง ของวางบนพาเลทหรือวางพื้น */
-    const floor = () => { const xs = S.d.others, used = xs.filter(x => x.st !== 'empty' && x.st !== 'off').length, open = !(S.fold && S.fold.has('~floor'));
+    const floor = () => { const xs = S.d.others.filter(keep), used = xs.filter(x => x.st !== 'empty' && x.st !== 'off').length, open = !(S.fold && S.fold.has('~floor'));
       return `<section class="rk"><div class="rk-hd">${ic('grid')}<b class="rk-nm">พื้น / จุดพัก</b><span class="rk-meta">วางพื้น · ${xs.length} ตำแหน่ง</span><span class="rk-cnt">${used} / ${xs.length} ตำแหน่ง</span><button class="rk-fold${open ? '' : ' shut'}" data-act="rfold" data-r="~floor" aria-label="${open ? 'ย่อ' : 'ขยาย'} พื้น / จุดพัก" aria-expanded="${open}">${ic('down')}</button></div>${open ? `<div class="fl">${xs.map(x => `<div class="fl-bay${x.lpns && x.lpns.length ? ' lp' : ''}"><span class="fl-code mono">${esc(x.code)}</span>${cell(x)}</div>`).join('')}</div>` : ''}</section>`; };
     const drawRack = k => {
-      const cols = [...new Set(k.levels.flatMap(l => l.slots.map(x => String(x.slot))))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })), nLv = fixed ? maxLv : k.levels.length, open = !(S.fold && S.fold.has(k.name));
-      const by = new Map(k.levels.map(l => [fixed ? Number(l.level) : l.level, l])), order = fixed ? Array.from({ length: maxLv }, (_, i) => maxLv - i) : k.levels.map(l => l.level);
+      const cols = [...new Set(k.levels.flatMap(l => l.slots.map(x => String(x.slot))))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })), nLv = fq ? maxLv : k.levels.length, open = !(S.fold && S.fold.has(k.name));
+      const by = new Map(k.levels.map(l => [fq ? Number(l.level) : l.level, l])), order = fq ? Array.from({ length: maxLv }, (_, i) => maxLv - i) : k.levels.map(l => l.level);
       const bays = order.map(n => { const l = by.get(n); return `<div class="rk-r"><div class="rk-lv">ชั้น ${esc(String(Number(n) || n))}</div><div class="rk-bay" style="--n:${cols.length}">${cols.map(c => cell(l && l.slots.find(x => String(x.slot) === c))).join('')}</div></div>`; }).join('');
       return `<section class="rk"><div class="rk-hd">${ic('rack')}<b class="rk-nm mono">${esc(k.name)}</b>${k.zone ? `<span class="rk-zone">โซน ${esc(k.zone)}</span>` : ''}<span class="rk-meta">${nLv} ชั้น · ${cols.length} ช่อง / ชั้น</span><span class="rk-cnt">${k.used} / ${k.total} ช่อง</span><button class="rk-fold${open ? '' : ' shut'}" data-act="rfold" data-r="${esc(k.name)}" aria-label="${open ? 'ย่อ' : 'ขยาย'} ${esc(k.name)}" aria-expanded="${open}">${ic('down')}</button></div>${open ? `<div class="rk-body"><div class="rk-r"><div></div><div class="rk-bay hd" style="--n:${cols.length}">${cols.map(c => `<div class="rk-col">${c ? 'ช่อง ' + esc(c) : 'ช่อง'}</div>`).join('')}</div></div>${bays}</div>` : ''}</section>`; };
     return `${chips}${show.map(drawRack).join('')}
-    ${S.d.others.length && !S.zone ? floor() : ''}${S.d.rows.length ? '' : need_('คลังนี้ยังไม่มีช่องเก็บ', 'location')}`;
+    ${S.d.others.some(keep) && !S.zone ? floor() : ''}${S.d.rows.length ? '' : need_('คลังนี้ยังไม่มีช่องเก็บ', 'location')}`;
   };
   const rack = () => `${Scanner.box('ค้นหาสินค้า', { icon: 'search', value: S.q, id: 'rq' })}<div id="rt">${rackBody()}</div><button class="btn thin" data-act="csv">${ic('download')}ส่งออก CSV</button>`;
   const peek = async id => {
