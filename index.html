@@ -813,7 +813,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.305';
+const APP_VER = '2026.12.10.306';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -8557,7 +8557,14 @@ if (window.visualViewport) { visualViewport.addEventListener('resize', fitScreen
     การซ่อนทำให้กล่องเลื่อนสูงขึ้นและ scrollTop เด้ง จึงพักฟังสักครู่หลังสลับ กันกะพริบ */
 const Bars = {
   off: false, last: new WeakMap(), until: 0,
-  set(off) { if (this.off === off) return; this.off = off; document.body.classList.toggle('bars-off', off); this.until = Date.now() + 380; },
+  set(off) {
+    if (this.off === off) return; this.off = off;
+    /* จอกว้าง: หัวจอซ้อนทับเนื้อหา เมื่อซ่อนหัวจอ padding บนลด → ชดเชย scrollTop กันภาพกระโดด (v.306) */
+    const m = document.querySelector('#main'), wide = matchMedia('(min-width:768px)').matches && m && m.scrollHeight > m.clientHeight;
+    const y = m ? m.scrollTop : 0, d = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--head')) || 68;
+    document.body.classList.toggle('bars-off', off); this.until = Date.now() + 380;
+    if (wide) m.scrollTop = off ? y - d : y + d;
+  },
   show() { this.set(false); },
   scroll(e) {
     const el = e.target; if (!el || !el.closest || !el.closest('#main')) return;
