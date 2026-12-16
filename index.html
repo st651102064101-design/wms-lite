@@ -905,6 +905,7 @@ const lprod = p => p ? { ...p, product_name: nm(p, 'product_name') } : p;
 /** master ที่แนบรูปได้ (ไม่บังคับ): ref_type → [ตาราง, คีย์, รหัส, ชื่อ] */
 const MPH = { CATEGORY: ['category', 'category_id', 'category_code', 'category_name', 'หมวดสินค้า'], WAREHOUSE: ['warehouse', 'wh_id', 'wh_code', 'wh_name', 'คลัง'], SUPPLIER: ['supplier', 'supplier_id', 'supplier_code', 'supplier_name', 'ผู้จำหน่าย'], CUSTOMER: ['customer', 'customer_id', 'customer_code', 'customer_name', 'ลูกค้า'], OWNER: ['owner', 'owner_id', 'owner_code', 'owner_name', 'เจ้าของสินค้า'], USER: ['app_user', 'user_id', 'username', 'full_name', 'ผู้ใช้'] };
 const mphOf = ent => Object.keys(MPH).find(k => MPH[k][0] === ent) || '';
+const asg = x => x ? (x.assigned_ids ? String(x.assigned_ids).split(',').map(Number).filter(Boolean) : x.assigned_to ? [x.assigned_to] : []) : [];
 const COL_DEFAULTS = {
   warehouse: { names: null, photo_key: null },
   category: { names: null, photo_key: null },
@@ -917,11 +918,11 @@ const COL_DEFAULTS = {
   product: { names: null, pick_rule: 'FIFO', require_qc: 0, store_note: null, store_note_en: null, photo_key: null, weight_kg: null, volume_l: null, unit_cost: null, reorder_qty: null, owner_id: null, category_id: null },   // owner_id INT FK -> owner NULL; category_id INT FK -> category NULL
   location: { is_hold: 0, length_mm: null, width_mm: null, height_mm: null, max_weight_kg: null, max_volume_l: null, max_pallet: null, span: 1 },
   supplier: { over_receive_pct: null, names: null, photo_key: null },
-  purchase_order: { assigned_to: null, po_type: 'PO', customer_id: null, ref_issue_id: null },
+  purchase_order: { assigned_to: null, assigned_ids: null, po_type: 'PO', customer_id: null, ref_issue_id: null },
   po_line: { unit_cost: null, lot_id: null },
-  count_task: { assigned_to: null },   // assigned_to INT FK -> app_user NULL = ใครก็ทำได้ (ใช้กับ issue_order / purchase_order / count_task)
+  count_task: { assigned_to: null, assigned_ids: null },   // assigned_to INT FK -> app_user NULL = ใครก็ทำได้ (ใช้กับ issue_order / purchase_order / count_task)
   issue_allocation: { allocated_at: null },   // v.325: เวลาที่จอง (จองก่อนหน้านี้ไม่มีเวลา = NULL) allocated_at DATETIME NULL
-  issue_order: { assigned_to: null, to_wh_id: null, parent_issue_id: null, cancelled_at: null, cancelled_by: null, cancel_note: null, carrier: null, tracking_no: null, vehicle_no: null, driver_name: null, shipped_at: null, shipped_by: null },   // ข้อมูลส่งออก NVARCHAR NULL, shipped_at DATETIME2 NULL, shipped_by FK NULL
+  issue_order: { assigned_to: null, assigned_ids: null, to_wh_id: null, parent_issue_id: null, cancelled_at: null, cancelled_by: null, cancel_note: null, carrier: null, tracking_no: null, vehicle_no: null, driver_name: null, shipped_at: null, shipped_by: null },   // ข้อมูลส่งออก NVARCHAR NULL, shipped_at DATETIME2 NULL, shipped_by FK NULL
   goods_receipt_line: { disposition: 'GOOD' },
   epc_map: { is_prefix: 0 },   // is_prefix BIT: 1 = epc เป็นส่วนหัว แท็กที่ขึ้นต้นแบบนี้ทั้งหมดเป็นสินค้านี้ (ผู้ขายเดียวกัน ต่างกันแค่เลขท้าย)
   ship_package: { status: 'CLOSED', closed_at: null, closed_by: null }   // กล่องก่อนมีรายการของ = ปิดแล้ว
@@ -954,7 +955,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.383';
+const APP_VER = '2026.12.10.384';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1607,6 +1608,8 @@ function createRepo(store) {
     if (MPH[type]) { const m = MPH[type], c = need(db, m[0], m[1], id, m[4]); return { no: c[m[2]], sub: nm(c, m[3]), perm: 'master', category: c }; }
     fail('BAD_VALUE', 'แนบไฟล์กับเอกสารนี้ไม่ได้');
   };
+  /** ผู้รับงาน (หลายคนได้): assigned_ids = '5,7'; assigned_to เก็บคนแรกไว้ให้โค้ด/ข้อมูลเก่าใช้ต่อ */
+  const asgNames = (db, x) => asg(x).map(i => nm(get(db, 'app_user', 'user_id', i) || {}, 'full_name') || '').filter(Boolean).join(', ');
   const photoOk = u => !u.owner_id && u.role !== 'VIEWER';
   const attCount = (db, type, id) => db.attachment.filter(a => a.ref_type === type && a.ref_id === Number(id)).length;
   /** ช่องที่มีใบนับเปิดอยู่: ห้ามของเข้า-ออกจนกว่าจะนับเสร็จ */
@@ -2007,7 +2010,7 @@ function createRepo(store) {
       const on = l.stock_id ? db.serial.filter(s => s.stock_id === l.stock_id).map(s => s.serial_no) : [];
       return { ...l, sku: p.sku, product_name: nm(p, 'product_name'), base_uom: p.base_uom, base_label: p.base_label, uoms: db.product_uom.filter(u => u.product_id === p.product_id).map(u => ({ uom_code: u.uom_code, qty_per_base: u.qty_per_base, is_base: u.is_base })), is_serial: !!p.is_serial_tracked, is_lot: !!p.is_lot_tracked, lot_no: lot ? lot.lot_no : '', lpn: pal ? pal.lpn : '', on_serials: on, counted_serials: String(l.serials || '').split(',').filter(Boolean) };
     });
-    return { task: t, location: loc, lines, done: lines.filter(l => l.counted_qty != null).length, assigned_name: t.assigned_to ? nm(get(db, 'app_user', 'user_id', t.assigned_to) || {}, 'full_name') || '' : '' };
+    return { task: t, location: loc, lines, done: lines.filter(l => l.counted_qty != null).length, assigned_name: asgNames(db, t) };
   }
 
   const api = {
@@ -2106,7 +2109,7 @@ function createRepo(store) {
       const pos = db.purchase_order.filter(p => p.wh_id === ctx.wh_id && ['OPEN', 'PARTIAL'].includes(p.po_status)).sort((a, b) => a.ordered_at.localeCompare(b.ordered_at));
       const issues = db.issue_order.filter(o => o.wh_id === ctx.wh_id && ['OPEN', 'ALLOCATED', 'PICKING', 'PICKED', 'PACKED'].includes(o.issue_status)).sort((a, b) => a.required_at.localeCompare(b.required_at));
       const tasks = db.count_task.filter(t => t.wh_id === ctx.wh_id);
-      const forMe = x => !x.assigned_to || x.assigned_to === user.user_id, toMe = x => x.assigned_to === user.user_id ? ' · มอบให้คุณ' : x.assigned_to ? ' · ผู้รับ: ' + (nm(get(db, 'app_user', 'user_id', x.assigned_to) || {}, 'full_name') || '-') : ' · ยังไม่มีผู้รับ';
+      const forMe = x => { const a = asg(x); return !a.length || a.includes(user.user_id); }, toMe = x => { const a = asg(x); return a.includes(user.user_id) ? ' · มอบให้คุณ' + (a.length > 1 ? ` และอีก ${a.length - 1} คน` : '') : a.length ? ' · ผู้รับ: ' + (asgNames(db, x) || '-') : ' · ยังไม่มีผู้รับ'; };
       if (can(db, user, 'receive')) db.dock_appointment.filter(a => a.wh_id === ctx.wh_id && a.slot_at.startsWith(today()) && ['BOOKED', 'ARRIVED'].includes(a.status)).sort((a, b) => a.slot_at.localeCompare(b.slot_at)).forEach(a => { const v = apptView(db, a);
         mine.push({ k: 'dock', sec: 'receive', icon: 'truck', title: `${a.status === 'ARRIVED' ? 'รถถึงแล้ว' : v.overdue ? 'รถยังไม่มา' : 'รถเข้า'} ${a.slot_at.slice(11, 16)}${a.dock ? ' · ' + a.dock : ''}`, sub: [nm(v, 'supplier_name'), v.po_no, a.vehicle_no].filter(Boolean).join(' · '), href: '#/dock', late: v.overdue }); });
       if (can(db, user, 'receive')) pos.filter(forMe).forEach(p => { const left = poLines(db, p.po_id).filter(l => l.remain_base > 0).length;
@@ -2160,7 +2163,7 @@ function createRepo(store) {
       const db = read(), po = openPO(db, po_id, ctx), lines = poLines(db, po_id), gr = draftOf(db, po_id, ctx);
       const pids = new Set(isAdhoc(po) ? db.product.map(p => p.product_id) : lines.map(l => l.product_id)), here = inWh(db, ctx);
       const others = db.goods_receipt.filter(g => g.po_id === po_id && g.gr_status === 'DRAFT' && g !== gr).map(g => ({ gr_id: g.gr_id, gr_no: g.gr_no, by: nm(get(db, 'app_user', 'user_id', g.received_by), 'full_name'), lines: db.goods_receipt_line.filter(l => l.gr_id === g.gr_id).length }));
-      return { po: { ...po, adhoc: isAdhoc(po), supplier_name: docLabel(db, po), ordered_by_name: nm(get(db, 'app_user', 'user_id', po.ordered_by) || {}, 'full_name') || '', assigned_name: po.assigned_to ? nm(get(db, 'app_user', 'user_id', po.assigned_to) || {}, 'full_name') || '' : '', att_count: attCount(db, 'PO', po_id) }, lines, gr: gr || null, others, has_location: db.location.some(l => l.wh_id === ctx.wh_id && l.is_active),
+      return { po: { ...po, adhoc: isAdhoc(po), supplier_name: docLabel(db, po), ordered_by_name: nm(get(db, 'app_user', 'user_id', po.ordered_by) || {}, 'full_name') || '', assigned_name: asgNames(db, po), att_count: attCount(db, 'PO', po_id) }, lines, gr: gr || null, others, has_location: db.location.some(l => l.wh_id === ctx.wh_id && l.is_active),
         draft: gr ? db.goods_receipt_line.filter(l => l.gr_id === gr.gr_id).map(l => ({ ...l, product: lprod(get(db, 'product', 'product_id', l.product_id)), lot: get(db, 'lot', 'lot_id', l.lot_id),
           location: get(db, 'location', 'location_id', l.to_location_id), pallet: l.pallet_id ? get(db, 'pallet', 'pallet_id', l.pallet_id) : null,
           serials: db._draft_serial.filter(s => s.gr_id === gr.gr_id && s.line_no === l.line_no).map(s => s.serial_no) })) : [],
@@ -2200,7 +2203,7 @@ function createRepo(store) {
     },
     async getIssue(id, ctx) {
       const db = read(), o = issueOf(db, id, ctx), lines = issueLines(db, o, ctx), here = inWh(db, ctx), pids = new Set(lines.map(l => l.product_id));
-      return { order: { ...o, assigned_name: o.assigned_to ? nm(get(db, 'app_user', 'user_id', o.assigned_to) || {}, 'full_name') || '' : '', customer_name: o.order_type === 'TRANSFER' ? 'โอนไป ' + nm(get(db, 'warehouse', 'wh_id', o.to_wh_id) || {}, 'wh_name') : customerName(db, o.customer_id), overdue: toDate(o.required_at) < new Date() && !['SHIPPED', 'CANCELLED'].includes(o.issue_status), att_count: attCount(db, 'ISSUE', o.issue_order_id) }, lines,
+      return { order: { ...o, assigned_name: asgNames(db, o), customer_name: o.order_type === 'TRANSFER' ? 'โอนไป ' + nm(get(db, 'warehouse', 'wh_id', o.to_wh_id) || {}, 'wh_name') : customerName(db, o.customer_id), overdue: toDate(o.required_at) < new Date() && !['SHIPPED', 'CANCELLED'].includes(o.issue_status), att_count: attCount(db, 'ISSUE', o.issue_order_id) }, lines,
         allocs: db.issue_allocation.filter(a => a.issue_order_id === id && a.alloc_status === 'OPEN').map(a => ({ ...a, remain: r3(a.alloc_qty_base - a.picked_qty_base),
           stock: fullRow(db, get(db, 'inventory', 'stock_id', a.stock_id)) })).sort((a, b) => a.stock.location.loc_code.localeCompare(b.stock.location.loc_code) || a.alloc_id - b.alloc_id),
         versions: versionsOf(db.inventory.filter(i => pids.has(i.product_id) && here(i))), returns: db.inventory_transaction.filter(t => t.txn_type === 'RETURN' && t.ref_doc_type === 'ISSUE' && t.ref_doc_id === id && t.reason_code === 'ISS_CANCEL').map(t => ({ qty: r3(t.qty_base), loc: (get(db, 'location', 'location_id', t.to_location_id) || {}).loc_code || '', sku: (get(db, 'product', 'product_id', t.product_id) || {}).sku || '' })), ...packInfo(db, o, lines) };
@@ -2804,9 +2807,12 @@ function createRepo(store) {
       return tx(key, db => {
         begin(db, ctx, 'doc'); const T = { ISSUE: ['issue_order', 'issue_order_id', 'ใบงาน'], PO: ['purchase_order', 'po_id', 'PO'], COUNT: ['count_task', 'task_id', 'งานนับ'] }[d.kind] || fail('BAD_VALUE', 'ชนิดงานไม่ถูกต้อง');
         const r = need(db, T[0], T[1], Number(d.id), T[2]); if (r.wh_id !== ctx.wh_id) fail('WRONG_WH', `${T[2]}นี้เป็นของคลังอื่น`);
-        const u = d.user_id ? need(db, 'app_user', 'user_id', Number(d.user_id), 'ผู้ใช้') : null;
-        if (u) { active(u, 'ผู้ใช้'); if (!whsOf(db, u).includes(ctx.wh_id)) fail('WRONG_WH', `${nm(u, 'full_name')} ไม่ได้ทำงานคลังนี้`); }
-        r.assigned_to = u ? u.user_id : null; return { assigned_to: r.assigned_to, name: u ? nm(u, 'full_name') : '' };
+        const want = [...new Set((Array.isArray(d.user_ids) ? d.user_ids : d.user_id ? [d.user_id] : []).map(Number).filter(Boolean))];
+        if (want.length > 20) fail('BAD_VALUE', 'มอบให้ได้ไม่เกิน 20 คน');
+        const us = want.map(i => need(db, 'app_user', 'user_id', i, 'ผู้ใช้'));
+        us.forEach(u => { active(u, 'ผู้ใช้'); if (!whsOf(db, u).includes(ctx.wh_id)) fail('WRONG_WH', `${nm(u, 'full_name')} ไม่ได้ทำงานคลังนี้`); });
+        r.assigned_ids = us.length ? us.map(u => u.user_id).join(',') : null; r.assigned_to = us.length ? us[0].user_id : null;
+        return { assigned_to: r.assigned_to, assigned_ids: us.map(u => u.user_id), name: us.map(u => nm(u, 'full_name')).join(', ') };
       });
     },
     /** คนที่มอบงานให้ได้ในคลังนี้ */
@@ -5218,7 +5224,7 @@ async function receiveScreen([id]) {
   }
   S.act = {
     async snap() { const a = await snapProduct(S.R.product.product_id); if (a && a.is_main) S.R.product.photo_key = a.file_key; App.render(false); },
-    async assign() { if (await assignSheet('PO', poId, S.d.po.assigned_to)) { await S.reload(); App.render(false); } },
+    async assign() { if (await assignSheet('PO', poId, asg(S.d.po))) { await S.reload(); App.render(false); } },
     noCode: () => noCode(),
     expOk: () => { const v = $('#expd').value; if (!v) fail('REQUIRED', 'ต้องใส่วันหมดอายุ'); S.R.expiry = v; return nextStep(); },
     line: d => { const l = S.d.lines.find(x => x.line_no === +d.n); return choose(l.product, null, l); },
@@ -5297,8 +5303,16 @@ async function issueExtra() {
 const assignBtn = name => App.can('doc') ? `<button class="btn thin" data-act="assign">${ic('user')}${name ? 'มอบให้ ' + esc(name) : 'มอบหมายงาน'}</button>` : '';
 /** เลือกคนรับงาน (ว่าง = ใครก็ทำได้) คืน true ถ้าเปลี่ยน */
 async function assignSheet(kind, id, cur) {
-  const ws = (await Repo.workers(App.ctx)).sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || a.full_name.localeCompare(b.full_name, 'th')), x = await Sheet.choose('มอบงานนี้ให้ใคร', [{ icon: 'users', label: 'ใครก็ทำได้', sub: 'ขึ้นในรายการงานของทุกคน', on: !cur, value: { user_id: null } }, ...ws.map(w => ({ icon: 'user', label: nm(w, 'full_name'), sub: roleName(w.role), on: w.user_id === cur, value: { user_id: w.user_id } }))]);
-  if (!x) return false; const r = await Repo.assignWork({ kind, id, user_id: x.user_id }, App.ctx, newKey('ASG')); Feedback.ok(r.name ? 'มอบให้ ' + r.name + ' แล้ว' : 'ให้ใครก็ทำได้แล้ว'); return true;
+  /* v.384: เลือกผู้รับงานได้หลายคน (ไม่เลือกใครเลย = ใครก็ทำได้) */
+  const ws = (await Repo.workers(App.ctx)).sort((a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || a.full_name.localeCompare(b.full_name, 'th')), pick = new Set(cur || []);
+  const rows = () => ws.map(w => `<button type="button" class="card ${pick.has(w.user_id) ? 'on' : ''}" data-act="atg" data-id="${w.user_id}"><span class="row">${ic('user')}<span class="grow"><b>${esc(nm(w, 'full_name'))}</b><span class="mute small" style="display:block">${esc(roleName(w.role))}</span></span>${pick.has(w.user_id) ? ic('check') : ''}</span></button>`).join('');
+  const hint = () => pick.size ? `เลือกแล้ว ${pick.size} คน` : 'ยังไม่เลือกใคร = ใครก็ทำได้ (ขึ้นในรายการงานของทุกคน)';
+  const x = await new Promise(res => { let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+    Sheet.open({ title: 'มอบงานนี้ให้ใคร (เลือกได้หลายคน)', body: `${ws.length > 4 ? '<input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา">' : ''}<div class="notice" id="ahint">${esc(hint())}</div><div class="cards" id="alist">${rows()}</div>`, foot: btn('asave', 'check', 'บันทึก'),
+      change(e) { if (e.target.classList && e.target.classList.contains('sxq')) { const q = norm(e.target.value); sheetEl.querySelectorAll('#alist .card').forEach(c => { c.hidden = !!q && !norm(c.textContent).includes(q); }); } },
+      act: { atg(d) { const i = Number(d.id); pick.has(i) ? pick.delete(i) : pick.add(i); sheetEl.querySelector('#alist').innerHTML = rows(); sheetEl.querySelector('#ahint').textContent = hint(); }, asave() { fin([...pick]); Sheet.close(); } }, onClose: () => fin(null) }); });
+  if (x === null) return false;
+  const r = await Repo.assignWork({ kind, id, user_ids: x }, App.ctx, newKey('ASG')); Feedback.ok(r.name ? 'มอบให้ ' + r.name + ' แล้ว' : 'ให้ใครก็ทำได้แล้ว'); return true;
 }
 async function issueScreen([id, mode]) {
   if (id === 'extra') return issueExtra();
@@ -5325,7 +5339,7 @@ async function issueScreen([id, mode]) {
   if (oid && mode === 'pick') { const ps = await pickScreen([oid]), oreload = S.reload; S.reload = async () => { await oreload(); await ps.reload(); }; S.html = () => split(listHtml(), ps.html(), true); S.act = { ...S.act, ...ps.act }; S.scan = ps.scan || S.scan; S.live = ps.live; S.after = ps.after; S.stack = ps.stack; S.parent = '#/issue/' + oid; }
   S.scan = async code => { const o = S.list.find(x => eq(x.issue_no, code)); if (!o) fail('NOT_FOUND', `ไม่พบใบงาน ${code}`); Feedback.tick(); App.go('#/issue/' + o.issue_order_id); };
   S.act = {
-    async assign() { if (await assignSheet('ISSUE', oid, S.d.order.assigned_to)) { await S.reload(); App.render(false); } },
+    async assign() { if (await assignSheet('ISSUE', oid, asg(S.d.order))) { await S.reload(); App.render(false); } },
     async reserve() {
       const r = await Repo.allocate({ issue_order_id: oid, versions: S.d.versions }, App.ctx, S.key), sh = r.lines.filter(l => l.short > 0); await S.reload(); App.render();
       if (sh.length) Feedback.bad('จองได้ไม่ครบ ขาด ' + sh.map(l => `${l.sku} ${fmt(l.short)} ${l.uom}`).join(', ')); else Feedback.ok('จองครบแล้ว');
@@ -6612,7 +6626,7 @@ async function countScreen([id]) {
     const v = await Sheet.choose(x.product.sku, hit.map(l => ({ label: l.lot_no && l.lot_no !== 'NO-LOT' ? l.lot_no : 'ไม่ระบุ Lot', sub: l.lpn || 'วางพื้น', icon: 'tag', value: l }))); if (v) ask(v);
   };
   S.act = {
-    async assign() { if (await assignSheet('COUNT', id, task().assigned_to)) { await S.reload(); App.render(false); } },
+    async assign() { if (await assignSheet('COUNT', id, asg(task()))) { await S.reload(); App.render(false); } },
     line: d => ask(lines().find(l => l.line_no === +d.n)), home: () => App.go(App.home()),
     async post() { if (!await Sheet.confirm('บันทึกผลนับ?', '<p>ส่วนต่างจะถูกปรับเข้าสต็อกและปลดล็อกช่อง แก้ทีหลังได้ด้วยการปรับยอด</p>', 'บันทึก', 'check')) return; const o = await Repo.postCount(id, App.ctx, newKey('CC')); Feedback.ok(o.adjustments ? `ปรับ ${o.adjustments} รายการ ที่ ${o.loc}` : `ยอดตรงตามระบบ ${o.loc}`); App.go('#/count'); },
     async cancel() { if (!App.can('count_post')) fail('FORBIDDEN', 'ไม่มีสิทธิ์ยกเลิกใบนับ'); if (!await Sheet.confirm('ยกเลิกใบนับ?', '<p>ช่องจะถูกปลดล็อก และยังไม่ปรับยอด</p>', 'ยกเลิกใบ', 'x', true)) return; await Repo.cancelCount(id, App.ctx, newKey('CC')); Feedback.ok('ยกเลิกแล้ว'); App.go('#/count'); }
@@ -7263,6 +7277,7 @@ async function runSelfTest() {
     await t.R.assignWork({ kind: 'ISSUE', id: 11, user_id: a.user_id }, ADM, 'W1');
     is([await has(A, 11), await has(B, 11)], [true, false], 'มอบแล้ว: เห็นเฉพาะคนรับ');
     await t.R.assignWork({ kind: 'ISSUE', id: 11, user_id: null }, ADM, 'W2'); is(await has(B, 11), true, 'ถอนกลับให้ทุกคน');
+    { const r2 = await t.R.assignWork({ kind: 'ISSUE', id: 11, user_ids: [a.user_id, b.user_id] }, ADM, 'W2b'); is([r2.assigned_ids.length, r2.name.includes(a.full_name), r2.name.includes(b.full_name), await has(A, 11), await has(B, 11)], [2, true, true, true, true], 'มอบหลายคน: ทั้งสองคนเห็น'); is((await t.R.getIssue(11, ADM)).order.assigned_name.includes(a.full_name), true, 'ชื่อผู้รับแสดงหลายคน'); await t.R.assignWork({ kind: 'ISSUE', id: 11, user_ids: [] }, ADM, 'W2c'); is(await has(B, 11), true, 'เลือกว่างกลับเป็นใครก็ทำได้'); }
     const hasH = async (c, h) => (await t.R.work(c)).mine.some(w => w.href === h);
     const po = t.db().purchase_order.find(x => x.wh_id === 1 && ['OPEN', 'PARTIAL'].includes(x.po_status)); await t.R.assignWork({ kind: 'PO', id: po.po_id, user_id: b.user_id }, ADM, 'W3');
     is([await hasH(A, '#/receive/' + po.po_id), await hasH(B, '#/receive/' + po.po_id), (await t.R.getPO(po.po_id, B)).po.assigned_name], [false, true, b.full_name], 'มอบ PO');
