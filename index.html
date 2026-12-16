@@ -687,6 +687,12 @@ body:not(.gate):not(.bars-off) main .actions.xl .btn{pointer-events:auto;max-wid
 /* v.358: คัดลอกข้อความได้: ปุ่มและการ์ดเคยกันการเลือกข้อความไว้ ตอนนี้เลือกได้ (ยกเว้นแป้นกด ตัวนับ และเมนู) */
 .btn,.card,.card *,.btn *,.fbtn,.fbar *,.seg *,.tile *{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 .stepper,.stepper *,.pad,.pad *,nav,nav *{-webkit-user-select:none;user-select:none}
+/* v.359: แว่นขยายบนรูปสินค้าตอน hover */
+.pth-w{position:relative;flex:none;display:block;width:48px;height:48px;border-radius:8px;cursor:zoom-in}
+.pth-w .pth{width:100%;height:100%;display:block}
+.pth-z{position:absolute;inset:0;display:grid;place-items:center;border-radius:8px;background:rgba(17,24,32,.45);opacity:0;transition:opacity .15s}
+.pth-z svg.i{width:22px;height:22px;color:#fff}
+@media (hover:hover){.pth-w:hover .pth-z{opacity:1}}
 </style>
 </head>
 <body data-sec="receive">
@@ -922,7 +928,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.358';
+const APP_VER = '2026.12.10.359';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4873,7 +4879,10 @@ const empty = (icon, t) => `<div class="empty">${ic(icon)}<span>${esc(t)}</span>
 const plate = (loc, icon) => `<div class="plate">${ic(icon || 'pin')}<b>${esc(loc)}</b></div>`;
 /** คำแนะนำวิธีเก็บของสินค้า (ตั้งที่ ข้อมูลหลัก → สินค้า) แสดงตอนรับและหยิบ */
 const storeNote = p => { const t = p && ((isEn() && p.store_note_en) || p.store_note); return t ? `<div class="notice">${ic('rack')}<span><b>วิธีเก็บ</b> ${esc(t)}</span></div>` : ''; };
-const prod = p => { const t = `<b class="wrap">${esc(p.product_name)}</b><div class="mute small mono wrap">${ic('tag')}${esc(p.sku)}</div>`; return p.photo_key ? `<div class="pwrap"><img class="pth" data-pimg="${esc(p.photo_key)}" alt=""><div class="grow">${t}</div></div>` : t; };
+/* v.359: รูปสินค้าในการ์ด: hover ขึ้นแว่นขยาย คลิกเปิดรูปเต็มใน modal (ไม่เปิดการ์ด) */
+const prod = p => { const t = `<b class="wrap">${esc(p.product_name)}</b><div class="mute small mono wrap">${ic('tag')}${esc(p.sku)}</div>`; return p.photo_key ? `<div class="pwrap"><span class="pth-w" data-pz="${esc(p.photo_key)}" data-pn="${esc(p.product_name)}" role="button" aria-label="ดูรูปเต็ม ${esc(p.product_name)}"><img class="pth" data-pimg="${esc(p.photo_key)}" alt=""><span class="pth-z" aria-hidden="true">${ic('search')}</span></span><div class="grow">${t}</div></div>` : t; };
+const pimgOpen = async (k, name) => { const u = await Files.url(k).catch(() => ''); Sheet.open({ title: name, body: u ? `<img class="fullimg" src="${u}" alt="${esc(name)}">` : `<div class="notice">${ic('alert')}<span>ไฟล์รูปไม่อยู่ในเครื่องนี้</span></div>` }); };
+document.addEventListener('click', e => { const z = e.target.closest && e.target.closest('.pth-w'); if (!z) return; e.preventDefault(); e.stopPropagation(); pimgOpen(z.dataset.pz, z.dataset.pn); }, true);
 const kv = list => `<dl class="kv">${list.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 /** แถบปุ่มล่าง: เกิน 2 ปุ่มแสดงเฉพาะปุ่มหลัก (main ตัวแรก) ที่เหลือเก็บใน "เพิ่มเติม" ซึ่งเปิดเป็นแผ่นล่างจอ */
 /** แถบปุ่มส่งออก: จอกว้างตอนเมนูล่างลอยแสดง ปุ่มเล็กพอดีข้อความ อยู่แถวเดียวกับเมนู ชิดขวา (v.351) */
