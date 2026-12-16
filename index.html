@@ -904,7 +904,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.346';
+const APP_VER = '2026.12.10.347';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3483,10 +3483,10 @@ function createRepo(store) {
           const q = l.storage_mode === 'RACK' && !isRcv(l) ? parseLoc(l.loc_code, setting(db, 'loc_pattern', ctx.wh_id)) || parseLoc(l.loc_code, 'ZRLS') || parseLoc(l.loc_code, 'ZRL') : null;
           const cell = { id: l.location_id, code: l.loc_code, st, n, loose: o.loose > 0, lpns: [...o.pal].map(pid => (get(db, 'pallet', 'pallet_id', pid) || {}).lpn).filter(Boolean), max: l.max_pallet || null, skus: ps.map(p => p.sku), names: ps.map(p => nm(p, 'product_name')), kind: isRcv(l) ? 'จุดพักรับของ' : l.storage_mode === 'RACK' ? 'ช่อง' : 'พื้น' };
           if (q) { const k = racks.get(q.rack) || new Map(); (k.get(q.level) || k.set(q.level, []).get(q.level)).push({ ...cell, slot: q.slot }); racks.set(q.rack, k); rz.set(q.rack, q.zone); } else others.push(cell);
-          return { loc: l.loc_code, zone: l.zone || '', rack: q ? q.rack : '', level: q ? q.level : '', slot: q ? q.slot : '', st: { off: 'ปิด', empty: 'ว่าง', used: 'มีของ', full: 'เต็ม' }[st], n, max: l.max_pallet || '', skus: cell.skus.join(', ') };
+          return { loc: l.loc_code, zone: l.zone || '', rack: q ? q.rack : '', level: q ? q.level : '', slot: q ? q.slot : '', st: { off: 'ปิด', empty: 'ว่าง', used: 'มีของ', full: 'เต็ม' }[st], n, lpn: cell.lpns.join(', '), max: l.max_pallet || '', skus: cell.skus.join(', ') };
         });
         const cells = [...racks.values()].flatMap(k => [...k.values()].flat()).filter(x => x.st !== 'off'), em = cells.filter(x => x.st === 'empty').length;
-        return { kpi: [['ช่องแร็ค', cells.length], ['ว่าง', em], ['ใช้ไป', (cells.length ? Math.round((cells.length - em) / cells.length * 100) : 0) + '%']], cols: [c('loc', 'ช่อง'), c('zone', 'โซน'), c('rack', 'แร็ค'), c('level', 'ชั้น'), c('slot', 'ช่อง'), c('st', 'สถานะ'), c('n', 'พาเลท', 1), c('max', 'สูงสุด', 1), c('skus', 'สินค้า')], rows,
+        return { kpi: [['ช่องแร็ค', cells.length], ['ว่าง', em], ['ใช้ไป', (cells.length ? Math.round((cells.length - em) / cells.length * 100) : 0) + '%']], cols: [c('loc', 'ช่อง'), c('zone', 'โซน'), c('rack', 'แร็ค'), c('level', 'ชั้น'), c('slot', 'ช่อง'), c('st', 'สถานะ'), c('lpn', 'พาเลท (LPN)'), c('max', 'สูงสุด', 1), c('skus', 'สินค้า')], rows,
           racks: [...racks].sort((a, b) => a[0].localeCompare(b[0])).map(([rk, lv]) => { const all = [...lv.values()].flat().filter(x => x.st !== 'off'); return { name: rk, zone: rz.get(rk) || '', total: all.length, used: all.filter(x => x.st !== 'empty').length, levels: [...lv].sort((a, b) => b[0].localeCompare(a[0])).map(([level, slots]) => ({ level, slots })) }; }), others };
       }
       if (name === 'aging') {
