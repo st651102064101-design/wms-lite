@@ -51,6 +51,7 @@ main{display:flex;flex-direction:column;outline:0}main>*{flex:1 0 auto;width:100
 .split.has-detail>.list{display:none}.split:not(.has-detail)>.detail{display:none}
 
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:block;width:100%;text-align:left}
+#nav a.nw{position:relative}#nav a.nw::after{content:"";position:absolute;top:6px;left:calc(50% + 6px);width:10px;height:10px;border-radius:50%;background:#E5322D;box-shadow:0 0 0 2px #fff;pointer-events:none}
 .card.nw{position:relative}.card.nw::after{content:"";position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:50%;background:#E5322D;box-shadow:0 0 0 2px #fff;pointer-events:none;z-index:1}
 button.card,a.card{min-height:72px;color:inherit;text-decoration:none}
 @media (hover:hover){button.card:hover,a.card:hover{border-color:var(--c)}a.card.late:hover{border-left-color:var(--bad)}}
@@ -552,6 +553,7 @@ header svg.i,.top svg.i,.card svg.i,.tile svg.i,.btn svg.i,.ico svg.i,.seg svg.i
   @media (hover:hover){#nav a:not([aria-current]):hover{color:#fff}}
   .split>.list{border-right:0}
   body.gate #nav{display:none}
+  #nav a.nw::after{box-shadow:0 0 0 2px #1E2023}#nav a.nw[aria-current]::after{display:none}
 }
 /* 3) เมนูรายงาน/ข้อมูลหลัก: รายการเรียบในแผ่นขาวเดียว + ตัวเลขสรุปเป็นแผ่นเดียว */
 .grid:has(>a.card.tile){grid-template-columns:1fr;gap:2px;background:#fff;border-radius:var(--r);padding:6px}
@@ -952,7 +954,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.382';
+const APP_VER = '2026.12.10.383';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4771,7 +4773,7 @@ const App = {
   },
   render(top) {
     const s = this.screen; mainEl.innerHTML = s.html(); if (top !== false) { mainEl.scrollTop = 0; const d = mainEl.querySelector('.detail'); if (d) d.scrollTop = 0; }
-    AutoFilter.run(mainEl); if (s.after) s.after(); Dial.sync(); Scanner.focus(); Dots.scan();
+    AutoFilter.run(mainEl); if (s.after) s.after(); Dial.sync(); Scanner.focus(); Dots.scan(); Dots.nav(true);
   },
   /* ขั้นของ wizard ผูกกับปุ่มย้อนกลับของเครื่อง: ย้อนทีละขั้น ไม่หลุดออกทั้งงาน
      ห้ามใช้ history.go(-n) / history.back(): เมื่อประวัติเต็ม 50 รายการ Chrome อาจกระโดดออกนอกแอป
@@ -4843,8 +4845,19 @@ const Dots = {
     if (!mainEl) return; const seen = this.load();
     mainEl.querySelectorAll('.card').forEach(el => { const i = this.id(el); if (!i) { el.classList.remove('nw'); return; } el.dataset.dk = i; el.classList.toggle('nw', !seen.has(i)); });
   },
-  mark(el) { const i = el.dataset.dk; if (!i) return; const seen = this.load(); if (!seen.has(i)) { seen.add(i); this.save(seen); } el.classList.remove('nw'); }
+  mark(el) { const i = el.dataset.dk; if (!i) return; const seen = this.load(); if (!seen.has(i)) { seen.add(i); this.save(seen); } el.classList.remove('nw'); this.nav(false); },
+  /** จุดแดงที่ปุ่ม ติดตาม/งาน ใน navbar: นับงานที่ยังไม่เคยกดเข้าไปดู (ไม่ว่าอยู่หน้าไหน) */
+  items: { todo: [], work: [] }, last: 0,
+  async nav(fetchNow) {
+    try {
+      if (typeof App === 'undefined' || !App.logged || !App.user || document.body.classList.contains('gate')) return;
+      if (fetchNow !== false && Date.now() - this.last > 8000) { this.last = Date.now(); const w = await Repo.work(App.ctx); const ids = a => (a || []).filter(x => x.k !== 'low' && x.href).map(x => x.href); this.items = { todo: ids(w.boss), work: ids(w.mine) }; }
+      const seen = this.load();
+      for (const k of ['todo', 'work']) { const a = document.querySelector('#nav a[href="#/' + k + '"]'); if (a) a.classList.toggle('nw', this.items[k].some(h => !seen.has(h))); }
+    } catch (e) { /* เงียบ: ไม่ให้จุดแดงรบกวนการใช้งาน */ }
+  }
 };
+setInterval(() => { if (!document.hidden) Dots.nav(true); }, 45e3);
 document.addEventListener('click', e => { const c = e.target.closest && e.target.closest('#main .card'); if (c) Dots.mark(c); }, true);
 if (typeof MutationObserver !== 'undefined') { let q = 0; new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; Dots.scan(); }); }).observe(mainEl, { childList: true, subtree: true }); }
 const Dial = {
