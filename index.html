@@ -952,7 +952,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.381';
+const APP_VER = '2026.12.10.382';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4833,7 +4833,8 @@ const Dots = {
   save(set) { try { localStorage.setItem(this.key(), JSON.stringify([...set].slice(-this.max))); } catch (e) { /* เต็ม ข้าม */ } },
   id(el) {
     if (el.closest('#sheet,.tile,[data-nodot]') || document.body.classList.contains('gate')) return '';
-    const route = location.hash.split('?')[0], href = el.getAttribute('href'), d = el.dataset;
+    const route = location.hash.split('?')[0]; if (!/^#\/(todo|work)(\/|$)/.test(route)) return '';   /* เตือนเฉพาะงานที่ต้องทำ (หน้าติดตาม/งาน) */
+    const href = el.getAttribute('href'), d = el.dataset;
     const k = href || [d.act, d.id, d.key, d.c, d.i, d.lpn, d.loc].filter(x => x != null && x !== '').join(':') || '';
     const t = (el.querySelector('b,strong,.cut') || el).textContent.trim().slice(0, 60);
     return href ? href : route + '|' + (k || '') + '|' + t;
