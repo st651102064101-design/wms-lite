@@ -478,7 +478,9 @@ body.fbar-off .fbar{display:none}
 #app .card[data-act=u], main .card[data-act=u]{border:1px solid #E3E7EE;box-shadow:0 1px 3px rgba(17,24,32,.07)}
 #app .card[data-act=u]:hover, #app .card[data-act=u]:focus-visible{border-color:var(--pri);box-shadow:0 2px 8px rgba(47,75,219,.14)}
 /* v.239: หน้า PIN บนจอแคบ ให้เป็นการ์ดกลางจอเหมือนจอกว้าง */
-body.gate main{display:flex;align-items:center;justify-content:center;overflow:auto}
+/* หน้าเข้าระบบ: จัดกลางด้วย auto margin แทน align-items:center กันเนื้อหาที่สูงเกินจอถูกดันหลุดขอบบนจนเลื่อนไม่ถึง (v.307) */
+body.gate main{display:flex;align-items:flex-start;justify-content:center;overflow:auto}
+body.gate main>*{margin-top:auto;margin-bottom:auto}
 body.gate main>.pin{flex:none;height:auto;max-height:none;width:calc(100% - 24px);max-width:440px;margin:auto;justify-content:center;gap:16px;padding:20px 20px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);overflow:visible}
 body.gate .pad{flex:none;grid-template-rows:repeat(4,64px);gap:10px}
 body.gate .pad .btn{font-size:26px}
@@ -813,7 +815,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.306';
+const APP_VER = '2026.12.10.307';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
