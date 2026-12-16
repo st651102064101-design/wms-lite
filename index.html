@@ -904,7 +904,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.342';
+const APP_VER = '2026.12.10.343';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6832,7 +6832,8 @@ async function reportScreen([name, pid]) {
     return `${chips}${show.map(drawRack).join('')}
     ${S.d.others.some(keep) && !S.zone ? floor() : ''}${S.d.rows.length ? '' : need_('คลังนี้ยังไม่มีช่องเก็บ', 'location')}`;
   };
-  const rack = () => `${Scanner.box('ค้นหาสินค้า', { icon: 'search', value: S.q, id: 'rq' })}<div id="rt">${rackBody()}</div><button class="btn thin" data-act="csv">${ic('download')}ส่งออก CSV</button>`;
+  /* v.343: เผื่อที่ท้ายหน้าไว้ให้แถบเมนูลอยไม่บังปุ่มส่งออก CSV */
+  const rack = () => `${Scanner.box('ค้นหาสินค้า', { icon: 'search', value: S.q, id: 'rq' })}<div id="rt">${rackBody()}</div><div style="padding-bottom:110px"><button class="btn thin" data-act="csv">${ic('download')}ส่งออก CSV</button></div>`;
   const peek = async id => {
     const v = await Repo.stockView('l', id, App.ctx), on = v.rows.filter(r => r.on_hand_qty > 0);
     Sheet.open({ title: v.location.loc_code, body: on.length ? `<div class="cards">${on.map(r => `<div class="card"><div class="row"><div class="grow">${prod(r.product)}</div><div style="text-align:right"><div class="mid">${fmt(r.on_hand_qty)}</div><div class="unit">${esc(uomName(r.product.base_uom))}</div></div></div>${lotTxt(r.lot) || palTxt(r.pallet) ? `<div class="pills">${lotTxt(r.lot)}${palTxt(r.pallet)}</div>` : ''}</div>`).join('')}</div>` : empty('box', 'ช่องว่าง'), foot: `<a class="btn main" href="#/stock/l/${id}">${ic('box')}ดูสต็อกและประวัติ</a>` });
