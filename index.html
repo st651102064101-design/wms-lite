@@ -684,6 +684,9 @@ body:not(.gate):not(.bars-off) main .actions.xl .btn{pointer-events:auto;max-wid
 .card.late.on{box-shadow:0 0 0 3px var(--bad-bg)}
 /* v.357: ปุ่มล้างตัวกรอง (X) เป็นวงกลม ไม่ใช่แคปซูล */
 .fclr{width:52px;height:52px;min-height:0;padding:0;border:0;border-radius:50%;background:#fff}
+/* v.358: คัดลอกข้อความได้: ปุ่มและการ์ดเคยกันการเลือกข้อความไว้ ตอนนี้เลือกได้ (ยกเว้นแป้นกด ตัวนับ และเมนู) */
+.btn,.card,.card *,.btn *,.fbtn,.fbar *,.seg *,.tile *{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
+.stepper,.stepper *,.pad,.pad *,nav,nav *{-webkit-user-select:none;user-select:none}
 </style>
 </head>
 <body data-sec="receive">
@@ -919,7 +922,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.357';
+const APP_VER = '2026.12.10.358';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
