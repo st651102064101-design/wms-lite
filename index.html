@@ -904,7 +904,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.345';
+const APP_VER = '2026.12.10.346';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6886,7 +6886,7 @@ const xlsxCol = i => { let n = i + 1, s = ''; while (n > 0) { s = String.fromCha
 const toXlsx = (cols, rows, sheet = 'Labels') => {
   /* v.345: cols = [{k,l}] (หัวคอลัมน์ = l, ค่า = row[k]) หรือชื่อคอลัมน์ล้วน; ตัวเลขเป็นเซลล์ตัวเลข ข้อความเป็นข้อความ */
   cols = cols.map(c => typeof c === 'string' ? { k: c, l: c } : c);
-  const cell = (v, i, r, hd) => v != null && !hd && typeof v === 'number' && isFinite(v) ? `<c r="${xlsxCol(i)}${r}"><v>${v}</v></c>` : `<c r="${xlsxCol(i)}${r}" t="inlineStr"${hd ? ' s="1"' : ''}><is><t xml:space="preserve">${xmlText(v)}</t></is></c>`;
+  const cell = (v, i, r, hd) => v != null && !hd && typeof v === 'number' && isFinite(v) ? `<c r="${xlsxCol(i)}${r}"><v>${v}</v></c>` : `<c r="${xlsxCol(i)}${r}" t="inlineStr"><is><t xml:space="preserve">${xmlText(v)}</t></is></c>`;
   const line = (vals, r, hd) => `<row r="${r}">${vals.map((v, i) => cell(v, i, r, hd)).join('')}</row>`;
   const body = [line(cols.map(c => c.l), 1, true), ...rows.map((x, i) => line(cols.map(c => x[c.k]), i + 2))].join('');
   const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', rs = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships', pk = 'http://schemas.openxmlformats.org/package/2006/relationships';
