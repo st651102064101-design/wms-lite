@@ -813,7 +813,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.304';
+const APP_VER = '2026.12.10.305';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -8568,6 +8568,7 @@ const Bars = {
       else if (hid) { if (y > this.fa) this.fa = y; else if (this.fa - y > 12) fb(false); }
       else { if (y < this.fa) this.fa = y; else if (y - this.fa > 12 && y > 80) fb(true); } }
     if (Date.now() < this.until || document.body.classList.contains('gate')) return;
+    if (matchMedia('(min-width:768px)').matches && document.querySelector('#main .split')) return this.show(); /* จอกว้างหน้าแบ่งสองช่อง (รายการ+รายละเอียด) ไม่ซ่อนแถบ (v.305) */
     if (y <= 8) return this.show();
     if (prev - y > 6) this.set(false); else if (y - prev > 6 && el.scrollHeight - el.clientHeight > 160) this.set(true);
   }
