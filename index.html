@@ -894,18 +894,21 @@ let NAME_LANG = 'th';   // ฝั่งเซิร์ฟเวอร์: ตั
 const nm = (r, base) => ((NAME_LANG === 'en' || (typeof I18N !== 'undefined' && I18N.lang === 'en')) && r && nameLang(r, 'en')) || (r ? r[base] : undefined);
 /** สำเนาแถวสินค้าที่ product_name เป็นชื่อตามภาษาที่เลือก (ใช้กับแถวที่ส่งไปแสดงผล ไม่ใช่เพื่อบันทึก) */
 const lprod = p => p ? { ...p, product_name: nm(p, 'product_name') } : p;
+/** master ที่แนบรูปได้ (ไม่บังคับ): ref_type → [ตาราง, คีย์, รหัส, ชื่อ] */
+const MPH = { CATEGORY: ['category', 'category_id', 'category_code', 'category_name', 'หมวดสินค้า'], WAREHOUSE: ['warehouse', 'wh_id', 'wh_code', 'wh_name', 'คลัง'], SUPPLIER: ['supplier', 'supplier_id', 'supplier_code', 'supplier_name', 'ผู้จำหน่าย'], CUSTOMER: ['customer', 'customer_id', 'customer_code', 'customer_name', 'ลูกค้า'], OWNER: ['owner', 'owner_id', 'owner_code', 'owner_name', 'เจ้าของสินค้า'], USER: ['app_user', 'user_id', 'username', 'full_name', 'ผู้ใช้'] };
+const mphOf = ent => Object.keys(MPH).find(k => MPH[k][0] === ent) || '';
 const COL_DEFAULTS = {
-  warehouse: { names: null },
+  warehouse: { names: null, photo_key: null },
   category: { names: null, photo_key: null },
-  owner: { names: null },
-  customer: { names: null, pick_rule: null, min_shelf_days: null, single_lot: 0 },   // กฎหยิบของลูกค้า: pick_rule NVARCHAR(10) NULL (NULL = FIFO ตามสินค้า | FIFO | LIFO | FEFO), min_shelf_days INT NULL, single_lot BIT
-  app_user: { names: null, owner_id: null, pin_hash: () => pinHash('1234'), all_wh: 0, pin_fail: 0, pin_lock_until: null, pin_locks: 0, pin_len: null, perm_extra: null },   // all_wh BIT, pin_fail INT, pin_lock_until DATETIME2 NULL
+  owner: { names: null, photo_key: null },
+  customer: { photo_key: null, names: null, pick_rule: null, min_shelf_days: null, single_lot: 0 },   // กฎหยิบของลูกค้า: pick_rule NVARCHAR(10) NULL (NULL = FIFO ตามสินค้า | FIFO | LIFO | FEFO), min_shelf_days INT NULL, single_lot BIT
+  app_user: { photo_key: null, names: null, owner_id: null, pin_hash: () => pinHash('1234'), all_wh: 0, pin_fail: 0, pin_lock_until: null, pin_locks: 0, pin_len: null, perm_extra: null },   // all_wh BIT, pin_fail INT, pin_lock_until DATETIME2 NULL
   user_warehouse: { role: null },   // role NVARCHAR(20) NULL = ตำแหน่งที่คลังนี้ (NULL = ใช้ app_user.role)
   lot: { expiry_date: null },
   pallet: { pallet_type_id: null, old_lpn: null, supplier_code: null },   // pallet_type_id INT FK -> pallet_type NULL (ยังไม่ระบุชนิด)
   product: { names: null, pick_rule: 'FIFO', require_qc: 0, store_note: null, store_note_en: null, photo_key: null, weight_kg: null, volume_l: null, unit_cost: null, reorder_qty: null, owner_id: null, category_id: null },   // owner_id INT FK -> owner NULL; category_id INT FK -> category NULL
   location: { is_hold: 0, length_mm: null, width_mm: null, height_mm: null, max_weight_kg: null, max_volume_l: null, max_pallet: null, span: 1 },
-  supplier: { over_receive_pct: null, names: null },
+  supplier: { over_receive_pct: null, names: null, photo_key: null },
   purchase_order: { assigned_to: null, po_type: 'PO', customer_id: null, ref_issue_id: null },
   po_line: { unit_cost: null, lot_id: null },
   count_task: { assigned_to: null },   // assigned_to INT FK -> app_user NULL = ใครก็ทำได้ (ใช้กับ issue_order / purchase_order / count_task)
@@ -943,7 +946,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.368';
+const APP_VER = '2026.12.10.369';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1032,7 +1035,7 @@ const CHECKS = {
   dock_appointment: { status: ['BOOKED', 'ARRIVED', 'DONE', 'NO_SHOW', 'CANCELLED'] },
   problem_report: { status: ['NEW', 'DOING', 'CLOSED'], category: ['SCAN', 'STOCK', 'SLOW', 'OTHER'] },
   audit_log: { result: ['OK', 'DENIED', 'FAIL'] },
-  attachment: { ref_type: ['PO', 'ISSUE', 'ADJ_REQ', 'PRODUCT', 'CATEGORY'] },
+  attachment: { ref_type: ['PO', 'ISSUE', 'ADJ_REQ', 'PRODUCT', 'CATEGORY', 'WAREHOUSE', 'SUPPLIER', 'CUSTOMER', 'OWNER', 'USER'] },
   ship_package: { status: ['OPEN', 'CLOSED'] }
 };
 const UNIQUE = {
@@ -1593,7 +1596,7 @@ function createRepo(store) {
     if (type === 'ISSUE') { const o = issueOf(db, id, ctx); return { no: o.issue_no, sub: o.order_type === 'TRANSFER' ? 'โอนไป ' + nm(get(db, 'warehouse', 'wh_id', o.to_wh_id) || {}, 'wh_name') : customerName(db, o.customer_id), perm: 'issue' }; }
     if (type === 'ADJ_REQ') { const r = reqView(db, reqOf(db, id, ctx)); return { no: `ขอปรับ ${r.product.sku}`, sub: r.location.loc_code, perm: 'adjust' }; }
     if (type === 'PRODUCT') { const pr = need(db, 'product', 'product_id', id, 'สินค้า'); return { no: pr.sku, sub: nm(pr, 'product_name'), perm: null, product: pr }; }
-    if (type === 'CATEGORY') { const c = need(db, 'category', 'category_id', id, 'หมวดสินค้า'); return { no: c.category_code, sub: nm(c, 'category_name'), perm: 'master', category: c }; }
+    if (MPH[type]) { const m = MPH[type], c = need(db, m[0], m[1], id, m[4]); return { no: c[m[2]], sub: nm(c, m[3]), perm: 'master', category: c }; }
     fail('BAD_VALUE', 'แนบไฟล์กับเอกสารนี้ไม่ได้');
   };
   const photoOk = u => !u.owner_id && u.role !== 'VIEWER';
@@ -2296,17 +2299,17 @@ function createRepo(store) {
     async setProductPhoto(d, ctx, key) {
       return tx(key, db => {
         const { user } = begin(db, ctx, 'master'), a = need(db, 'attachment', 'att_id', Number(d.att_id), 'รูป');
-        if (a.ref_type === 'CATEGORY') { const c = need(db, 'category', 'category_id', a.ref_id, 'หมวดสินค้า'); c.photo_key = a.file_key; return { category_id: c.category_id, photo_key: c.photo_key }; }
+        if (MPH[a.ref_type]) { const m = MPH[a.ref_type], c = need(db, m[0], m[1], a.ref_id, m[4]); c.photo_key = a.file_key; return { [m[1]]: a.ref_id, photo_key: c.photo_key }; }
         const pr = need(db, 'product', 'product_id', a.ref_id, 'สินค้า'); if (a.ref_type !== 'PRODUCT') fail('BAD_VALUE', 'ไม่ใช่รูปสินค้า'); pr.photo_key = a.file_key; return { product_id: pr.product_id, photo_key: pr.photo_key };
       });
     },
     async removeAttachment(att_id, ctx, key) {
       return tx(key, db => {
-        const { user } = begin(db, ctx), a = need(db, 'attachment', 'att_id', Number(att_id), 'ไฟล์แนบ'); if (a.wh_id !== ctx.wh_id && !['PRODUCT', 'CATEGORY'].includes(a.ref_type)) fail('WRONG_WH', 'ไฟล์นี้อยู่คนละคลัง');
+        const { user } = begin(db, ctx), a = need(db, 'attachment', 'att_id', Number(att_id), 'ไฟล์แนบ'); if (a.wh_id !== ctx.wh_id && a.ref_type !== 'PRODUCT' && !MPH[a.ref_type]) fail('WRONG_WH', 'ไฟล์นี้อยู่คนละคลัง');
         if (!BOSS_ROLES.includes(user.role) && a.created_by !== user.user_id) fail('FORBIDDEN', 'ลบได้เฉพาะคนแนบหรือหัวหน้า');
         db.attachment = db.attachment.filter(x => x.att_id !== a.att_id);
         if (a.ref_type === 'PRODUCT') { const pr = get(db, 'product', 'product_id', a.ref_id); if (pr && pr.photo_key === a.file_key) { const n = db.attachment.filter(x => x.ref_type === 'PRODUCT' && x.ref_id === a.ref_id).sort((x, y) => x.att_id - y.att_id)[0]; pr.photo_key = n ? n.file_key : null; } }
-        if (a.ref_type === 'CATEGORY') { const c = get(db, 'category', 'category_id', a.ref_id); if (c && c.photo_key === a.file_key) { const n = db.attachment.filter(x => x.ref_type === 'CATEGORY' && x.ref_id === a.ref_id).sort((x, y) => x.att_id - y.att_id)[0]; c.photo_key = n ? n.file_key : null; } }
+        if (MPH[a.ref_type]) { const c = get(db, MPH[a.ref_type][0], MPH[a.ref_type][1], a.ref_id); if (c && c.photo_key === a.file_key) { const n = db.attachment.filter(x => x.ref_type === a.ref_type && x.ref_id === a.ref_id).sort((x, y) => x.att_id - y.att_id)[0]; c.photo_key = n ? n.file_key : null; } }
         return { file_key: a.file_key };
       });
     },
@@ -6456,7 +6459,7 @@ const SelX = {
 };
 if (typeof document !== 'undefined') { let fs = 0; new MutationObserver(() => { if (!fs) fs = setTimeout(() => { fs = 0; SelX.run(document.body); }, 30); }).observe(document.body, { childList: true, subtree: true }); }
 if (typeof document !== 'undefined') { Cam.probe(); let ft = 0; new MutationObserver(() => { if (!ft) ft = setTimeout(() => { ft = 0; fillThumbs(document.body); }, 30); }).observe(document.body, { childList: true, subtree: true }); }
-const ATT_PARENT = { CATEGORY: id => '#/master/category', PRODUCT: id => '#/stock/p/' + id, PO: id => '#/receive/' + id, ISSUE: id => '#/issue/' + id, ADJ_REQ: id => '#/adjreq/' + id };
+const ATT_PARENT = { ...Object.fromEntries(Object.entries(MPH).map(([k, m]) => [k, () => '#/master/' + m[0]])), PRODUCT: id => '#/stock/p/' + id, PO: id => '#/receive/' + id, ISSUE: id => '#/issue/' + id, ADJ_REQ: id => '#/adjreq/' + id };
 const attBtn = (type, id, n) => `<a class="btn thin" href="#/files/${type}/${id}">${ic('clip')}ไฟล์แนบ${n ? ` (${n})` : ''}</a>`;
 /** ไฟล์แนบของเอกสาร (#/files/<PO|ISSUE|ADJ_REQ>/<id>): ถ่ายรูปหรือเลือกรูป/PDF แตะดูเต็ม ลบได้เฉพาะคนแนบหรือหัวหน้า */
 /* v.361: กันเบราว์เซอร์เปิดไฟล์ที่ลากมาทั้งหน้า และรับ Ctrl+V รูปในหน้าแนบไฟล์ */
@@ -6484,14 +6487,14 @@ async function filesScreen([type, id]) {
   const add = async files => {
     const note = ($('#anote') || {}).value || ''; let n = 0;
     for (const file of files) {
-      const blob = await shrink(file, type === 'PRODUCT' || type === 'CATEGORY' ? 640 : 1600), fk = Date.now().toString(36) + Math.random().toString(36).slice(2, 12), name = blob === file ? file.name : file.name.replace(/\.[^.]*$/, '') + '.jpg';
+      const blob = await shrink(file, type === 'PRODUCT' || MPH[type] ? 640 : 1600), fk = Date.now().toString(36) + Math.random().toString(36).slice(2, 12), name = blob === file ? file.name : file.name.replace(/\.[^.]*$/, '') + '.jpg';
       await Files.put(fk, blob);
       try { await Repo.addAttachment({ ref_type: type, ref_id: id, file_key: fk, file_name: name, mime: blob.type || file.type, size_bytes: blob.size, note }, App.ctx, newKey('ATT')); n++; }
       catch (e) { await Files.del(fk).catch(() => {}); await S.reload(); App.render(false); throw e; }
     }
     Feedback.ok(`แนบแล้ว ${n} ไฟล์`); await S.reload(); App.render(false);
   };
-  const choose = cam => { const f = document.createElement('input'); f.type = 'file'; f.accept = cam || type === 'PRODUCT' || type === 'CATEGORY' ? 'image/*' : 'image/*,application/pdf'; if (cam) f.capture = 'environment'; else f.multiple = true;
+  const choose = cam => { const f = document.createElement('input'); f.type = 'file'; f.accept = cam || type === 'PRODUCT' || MPH[type] ? 'image/*' : 'image/*,application/pdf'; if (cam) f.capture = 'environment'; else f.multiple = true;
     f.onchange = () => { const fs = [...(f.files || [])].slice(0, 10 - S.d.rows.length); if (fs.length) add(fs).catch(e => Feedback.bad(e.message)); }; f.click(); };
   S.act = {
     cam: () => choose(true), pick: () => choose(false),
@@ -6711,7 +6714,7 @@ async function masterScreen(p) {
   const lvGroups = rs => { const L = new Map(); rs.forEach(r => { const k = String((lpParts(r) || {}).level ?? ''); if (!L.has(k)) L.set(k, []); L.get(k).push(r); }); return [...L].map(([k, g]) => `${k ? `<div class="cathd lv">ชั้น ${esc(k)} · ${g.length} ช่อง</div>` : ''}<div class="cards">${g.map(r => card(r)).join('')}</div>`).join(''); };
   const listOf = () => { const l = shown(); if (ent === 'location' && l.length) return locGroups(l).map(z => `<details class="grp" open><summary><b class="grow cut">${esc(z.title)}</b><span class="mute small">${[...z.racks.values()].reduce((a, b) => a + b.length, 0)} ช่อง</span>${ic('next')}</summary>${[...z.racks].map(([rk, rs]) => `${rk ? `<div class="cathd">แร็ค ${esc(rk)} · ${rs.length} ช่อง</div>` : ''}${lvGroups(rs)}`).join('')}</details>`).join(''); if (ent === 'app_user' && l.length) return roleGroups(l).map(([role, us]) => `<details class="grp" open><summary><b class="grow cut">${esc(roleName(role))}</b><span class="mute small">${us.length} คน</span>${ic('next')}</summary><div class="cards">${us.map(r => card(r)).join('')}</div></details>`).join(''); return (grpCards(l) || empty(E.icon, S.q ? 'ไม่พบ' : 'ยังไม่มีข้อมูล')) + (l.length > 200 ? `<p class="mute">แสดง 200 จาก ${fmt(l.length)} พิมพ์ค้นหาเพื่อกรอง</p>` : ''); };
   S.after = () => { const i = $('#mq'); if (i) i.dataset.keep = 1; const t = $('#tq'); if (t) t.dataset.keep = 1; }; S.live = e => { if (e && e.target.id === 'mq') { S.q = e.target.value; $('#mlist').innerHTML = listOf(); } if (e && e.target.id === 'tq') { S.tq = e.target.value; const t = $('.navtree'); if (t) t.innerHTML = treeInner(); } }; S.scan = async c => { S.q = c; $('#mlist').innerHTML = listOf(); const i = $('#mq'); if (i) i.select(); };
-  const card = (r, sub) => `<button class="card ${E.active && !r.is_active ? 'off' : ''}${ent === 'location' ? (r.zone === 'DMG' ? ' t-bad' : r.is_hold ? ' t-warn' : isRcv(r) ? ' t-info' : '') : ''}" data-act="edit" data-id="${r[E.pk]}"><div class="row">${ent === 'category' && r.photo_key ? `<img class="pth" data-pimg="${esc(r.photo_key)}" alt="" style="width:48px;height:48px;flex:none">` : ''}<div class="grow"><b class="wrap ${E.doc || ent === 'location' ? 'mono' : ''}">${esc(E.name(r))}</b><div class="mute small cut">${esc(sub == null ? E.sub(r) : sub)}</div>${ent === 'location' && r._lpns && r._lpns.length ? `<div class="mono small wrap">${r._lpns.map(esc).join(' · ')}</div>` : ''}</div>${E.doc ? `<span class="pill ${DOC_ST[r[E.doc]][1]}">${r[E.doc]}</span>` : E.active && !r.is_active ? '<span class="pill">ปิดอยู่</span>' : ''}${ic(E.doc && r[E.doc] !== 'OPEN' ? 'next' : 'edit')}</div></button>`;
+  const card = (r, sub) => `<button class="card ${E.active && !r.is_active ? 'off' : ''}${ent === 'location' ? (r.zone === 'DMG' ? ' t-bad' : r.is_hold ? ' t-warn' : isRcv(r) ? ' t-info' : '') : ''}" data-act="edit" data-id="${r[E.pk]}"><div class="row">${mphOf(ent) && r.photo_key ? `<img class="pth" data-pimg="${esc(r.photo_key)}" alt="" style="width:48px;height:48px;flex:none">` : ''}<div class="grow"><b class="wrap ${E.doc || ent === 'location' ? 'mono' : ''}">${esc(E.name(r))}</b><div class="mute small cut">${esc(sub == null ? E.sub(r) : sub)}</div>${ent === 'location' && r._lpns && r._lpns.length ? `<div class="mono small wrap">${r._lpns.map(esc).join(' · ')}</div>` : ''}</div>${E.doc ? `<span class="pill ${DOC_ST[r[E.doc]][1]}">${r[E.doc]}</span>` : E.active && !r.is_active ? '<span class="pill">ปิดอยู่</span>' : ''}${ic(E.doc && r[E.doc] !== 'OPEN' ? 'next' : 'edit')}</div></button>`;
   S.html = () => split(menu(), E ? `${top_(E.title, E.wh ? nm(App.wh, 'wh_name') : `${S.rows.length} รายการ`, 'back1')}${tools()}${navTree()}<div class="cards" id="mlist">${listOf()}</div><button class="fab" data-act="edit" aria-label="เพิ่ม${E.title}">${ic('plus')}</button>` : empty('gear', 'เลือกหมวด'), !!E);
   S.fab = () => ent === 'location' && App.can('master') && App.cur !== 'rack' ? [{ l: 'สร้างแร็ค', i: 'rack', run: () => S.act.rack() }] : [];
   S.act = {
@@ -6791,7 +6794,7 @@ async function openForm(ent, id, saved) {
   if (E.lines && !id) F.lines.push({ product_id: '', uom_code: '', [E.qty]: 1 });
   Sheet.open({
     title: (id ? (ro ? '' : 'แก้ ') : 'เพิ่ม') + E.title,
-    body: `${ro ? `<div class="notice">${ic('lock')}แก้ได้เฉพาะใบที่ยัง OPEN</div>` : ''}${ent === 'product' || ent === 'category' ? (id ? `<button type="button" class="card" data-act="photo" style="width:100%;text-align:left"><div class="row">${F.row && F.row.photo_key ? `<img class="pth" style="width:64px;height:64px" data-pimg="${esc(F.row.photo_key)}" alt="">` : ic('camera')}<b class="grow">${ent === 'category' ? 'รูปหมวด' : 'รูปสินค้า'}${F.row && F.row.photo_key ? '' : (Cam.ok ? ' (ยังไม่มี แตะเพื่อถ่าย/เพิ่ม)' : ' (ยังไม่มี แตะเพื่อเพิ่ม)')}</b>${ic('next')}</div></button>` : `<div class="notice">${ic('camera')}<span>บันทึกสินค้าก่อน แล้วเปิดแก้ไขเพื่อเพิ่มรูป</span></div>`) : ''}${fieldsHtml(E.fields, field, F.row)}${E.active ? `<label class="tog"><span>ใช้งาน</span><input type="checkbox" name="is_active" ${F.row.is_active ? 'checked' : ''}></label>` : ''}${E.lines || ent === 'product' ? `${ent === 'product' && F.extra.length ? '<h2>บาร์โค้ดเพิ่มเติม</h2><div id="extra" class="cards"></div>' : ''}<h2>${E.lines ? 'รายการ' : 'หน่วยแปลง'}</h2><div id="sub" class="cards"></div>` : ''}`,
+    body: `${ro ? `<div class="notice">${ic('lock')}แก้ได้เฉพาะใบที่ยัง OPEN</div>` : ''}${ent === 'product' || mphOf(ent) ? (id ? `<button type="button" class="card" data-act="photo" style="width:100%;text-align:left"><div class="row">${F.row && F.row.photo_key ? `<img class="pth" style="width:64px;height:64px" data-pimg="${esc(F.row.photo_key)}" alt="">` : ic('camera')}<b class="grow">${ent === 'product' ? 'รูปสินค้า' : 'รูป (ไม่บังคับ)'}${F.row && F.row.photo_key ? '' : (Cam.ok ? ' (ยังไม่มี แตะเพื่อถ่าย/เพิ่ม)' : ' (ยังไม่มี แตะเพื่อเพิ่ม)')}</b>${ic('next')}</div></button>` : `<div class="notice">${ic('camera')}<span>บันทึกก่อน แล้วเปิดแก้ไขเพื่อเพิ่มรูป</span></div>`) : ''}${fieldsHtml(E.fields, field, F.row)}${E.active ? `<label class="tog"><span>ใช้งาน</span><input type="checkbox" name="is_active" ${F.row.is_active ? 'checked' : ''}></label>` : ''}${E.lines || ent === 'product' ? `${ent === 'product' && F.extra.length ? '<h2>บาร์โค้ดเพิ่มเติม</h2><div id="extra" class="cards"></div>' : ''}<h2>${E.lines ? 'รายการ' : 'หน่วยแปลง'}</h2><div id="sub" class="cards"></div>` : ''}`,
     foot: ro ? '' : `<div class="btns ${E.doc && id ? 'two' : ''}">${E.doc && id ? btn('cancel', 'x', 'ยกเลิกใบ', { main: false, red: true }) : ''}${btn('save', 'check', 'บันทึก')}</div>`,
     change(e) {
       const t = e.target, c = t.dataset.c;
@@ -6802,7 +6805,7 @@ async function openForm(ent, id, saved) {
       else if (ent === 'issue_order' && t.name === 'order_type' && !id) { const n = sheetEl.querySelector('[name=issue_no]'); if (Object.values(F.nextNo).includes(n.value)) n.value = F.nextNo[t.value]; }
     },
     act: {
-      photo: () => { Sheet.close(); App.go('#/files/' + (ent === 'category' ? 'CATEGORY' : 'PRODUCT') + '/' + id); },
+      photo: () => { Sheet.close(); App.go('#/files/' + (mphOf(ent) || 'PRODUCT') + '/' + id); },
       addLine: () => { F.lines.push({ product_id: '', uom_code: '', [E.qty]: 1 }); draw(); }, delLine: d => { F.lines.splice(d.i, 1); draw(); }, addUom: () => { const last = F.uoms[F.uoms.length - 1]; F.uoms.push({ uom_code: '', qty_per_base: '', barcode: '', of: last ? last.uom_code : '' }); draw(); }, delUom: d => { F.uoms.splice(d.i, 1); draw(); }, delExtra: d => { F.rm.push(+d.id); draw(); },
       async save() {
         const d = { [E.pk]: id, lines: F.lines, uoms: F.uoms, extra_remove: F.rm }; sheetEl.querySelectorAll('[name]').forEach(i => { d[i.name] = i.type === 'checkbox' ? (i.checked ? 1 : 0) : i.value; });
