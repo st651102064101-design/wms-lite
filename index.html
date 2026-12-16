@@ -946,7 +946,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.369';
+const APP_VER = '2026.12.10.370';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2285,14 +2285,14 @@ function createRepo(store) {
         const { user } = begin(db, ctx), ref = attRef(db, d.ref_type, d.ref_id, ctx); if (!can(db, user, ref.perm) || (ref.product && !photoOk(user))) fail('FORBIDDEN', 'ไม่มีสิทธิ์แนบไฟล์กับเอกสารนี้');
         if ((ref.product || ref.category) && !/^image\//.test(String(d.mime || ''))) fail('BAD_FILE', 'สินค้าและหมวดแนบได้เฉพาะรูป');
         if (attCount(db, d.ref_type, d.ref_id) >= 10) fail('TOO_MANY', `${ref.no} แนบครบ 10 ไฟล์แล้ว ลบไฟล์เก่าก่อน`);
-        const fk = String(d.file_key || ''), mime = String(d.mime || '').toLowerCase(), size = Number(d.size_bytes), name = String(d.file_name || '').trim().slice(-100) || 'file', note = String(d.note || '').trim();
+        let gone = []; const fk = String(d.file_key || ''), mime = String(d.mime || '').toLowerCase(), size = Number(d.size_bytes), name = String(d.file_name || '').trim().slice(-100) || 'file', note = String(d.note || '').trim();
         if (!/^[A-Za-z0-9_-]{8,64}$/.test(fk)) fail('BAD_VALUE', 'รหัสไฟล์ไม่ถูกต้อง'); if (db.attachment.some(x => x.file_key === fk)) fail('DUPLICATE', 'ไฟล์นี้แนบไว้แล้ว');
         if (!/^image\/(jpeg|png|webp|gif)$/.test(mime) && mime !== 'application/pdf') fail('BAD_FILE', 'แนบได้เฉพาะรูปหรือ PDF');
         if (!(size > 0)) fail('BAD_FILE', 'ไฟล์ว่าง'); if (size > 3 * 1024 * 1024) fail('TOO_BIG', `ไฟล์ใหญ่ ${fmt(r3(size / 1048576))} MB เกิน 3 MB`);
         if (note.length > 200) fail('TOO_LONG', 'หมายเหตุยาวเกิน 200 ตัว');
         const a = { att_id: nextId(db, 'attachment', 'att_id'), wh_id: ctx.wh_id, ref_type: d.ref_type, ref_id: Number(d.ref_id), file_key: fk, file_name: name, mime, size_bytes: size, note: note || null, created_at: now(), created_by: user.user_id };
-        { const o = ref.product || ref.category; if (o && !o.photo_key) o.photo_key = fk; }
-        db.attachment.push(a); return { ...a, is_main: !!(ref.product || ref.category) && (ref.product || ref.category).photo_key === fk };
+        if (ref.category) { gone = db.attachment.filter(x => x.ref_type === d.ref_type && x.ref_id === Number(d.ref_id)); db.attachment = db.attachment.filter(x => !gone.includes(x)); ref.category.photo_key = fk; } else if (ref.product && !ref.product.photo_key) ref.product.photo_key = fk;
+        db.attachment.push(a); return { ...a, replaced: gone.map(x => x.file_key), is_main: !!(ref.product || ref.category) && (ref.product || ref.category).photo_key === fk };
       });
     },
     /** ตั้งภาพหลักของสินค้า (หัวหน้าที่มีสิทธิ์แก้ข้อมูลหลัก) */
@@ -6475,9 +6475,9 @@ async function filesScreen([type, id]) {
   const thumb = a => `<button style="position:relative" data-act="view" data-id="${a.att_id}" aria-label="${esc(a.file_name)}">${a.is_main ? '<span class="main">ภาพหลัก</span>' : ''}${pdf(a) ? `<span class="ico-big">${ic('clipboard')}<br>PDF</span>` : `<img data-file="${esc(a.file_key)}" alt="">`}${a.can_del ? `<span class="tdel" data-act="qdel" data-id="${a.att_id}" role="button" aria-label="ลบไฟล์ ${esc(a.file_name)}">${ic('trash')}</span>` : ''}</button>`;
   S.html = () => { const d = S.d;
     return `<div class="pane">${top_('ไฟล์แนบ ' + d.no, d.sub, 'back1')}<div class="thumbs">${d.rows.map(thumb).join('')}</div>${d.rows.length ? '' : empty('clip', 'ยังไม่มีไฟล์แนบ')}
-      ${d.can_add ? `<div class="dropzone">${ic('clip')}<span>ลากรูปมาวางตรงนี้ หรือกด Ctrl+V วางจากคลิปบอร์ด</span></div><label class="fld"><span>หมายเหตุของไฟล์ถัดไป <span class="mute">(ไม่บังคับ)</span></span><input id="anote" maxlength="200" autocomplete="off" placeholder="เช่น กล่องบุบ 2 ใบ"></label>${act(...[Cam.ok && btn('cam', 'camera', 'ถ่ายรูป'), btn('pick', 'clip', type === 'PRODUCT' ? 'เลือกรูป' : 'เลือกไฟล์', { main: !Cam.ok })].filter(Boolean))}` : d.rows.length >= 10 ? `<div class="notice">${ic('alert')}<span>แนบครบ 10 ไฟล์แล้ว</span></div>` : ''}</div>`; };
+      ${d.can_add ? `<div class="dropzone">${ic('clip')}<span>${MPH[type] ? 'มีรูปได้ 1 รูป: รูปใหม่จะแทนรูปเดิม · ' : ''}ลากรูปมาวางตรงนี้ หรือกด Ctrl+V วางจากคลิปบอร์ด</span></div><label class="fld"><span>หมายเหตุของไฟล์ถัดไป <span class="mute">(ไม่บังคับ)</span></span><input id="anote" maxlength="200" autocomplete="off" placeholder="เช่น กล่องบุบ 2 ใบ"></label>${act(...[Cam.ok && btn('cam', 'camera', 'ถ่ายรูป'), btn('pick', 'clip', type === 'PRODUCT' ? 'เลือกรูป' : 'เลือกไฟล์', { main: !Cam.ok })].filter(Boolean))}` : d.rows.length >= 10 ? `<div class="notice">${ic('alert')}<span>แนบครบ 10 ไฟล์แล้ว</span></div>` : ''}</div>`; };
   /* v.361: ลากไฟล์มาวาง หรือ Ctrl+V วางรูปจากคลิปบอร์ดได้ */
-  const take = files => { const ok = [...files].filter(f => /^image\//.test(f.type) || f.type === 'application/pdf'); const left = 10 - S.d.rows.length; if (!ok.length) return []; if (left <= 0) { Feedback.bad('แนบได้สูงสุด 10 ไฟล์'); return []; } return ok.slice(0, left); };
+  const one = !!MPH[type]; const take = files => { const ok = [...files].filter(f => /^image\//.test(f.type) || f.type === 'application/pdf'); const left = one ? 1 : 10 - S.d.rows.length; if (!ok.length) return []; if (left <= 0) { Feedback.bad('แนบได้สูงสุด 10 ไฟล์'); return []; } return ok.slice(0, left); };
   S.after = () => { Files.fill(mainEl); window.__filesAdd = files => { const fs = take(files); if (fs.length) add(fs).catch(e => Feedback.bad(e.message)); };
     const pane = mainEl.querySelector('.pane'); if (!pane || !S.d.can_add) return;
     const hasFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes('Files');
@@ -6489,13 +6489,13 @@ async function filesScreen([type, id]) {
     for (const file of files) {
       const blob = await shrink(file, type === 'PRODUCT' || MPH[type] ? 640 : 1600), fk = Date.now().toString(36) + Math.random().toString(36).slice(2, 12), name = blob === file ? file.name : file.name.replace(/\.[^.]*$/, '') + '.jpg';
       await Files.put(fk, blob);
-      try { await Repo.addAttachment({ ref_type: type, ref_id: id, file_key: fk, file_name: name, mime: blob.type || file.type, size_bytes: blob.size, note }, App.ctx, newKey('ATT')); n++; }
+      try { const r = await Repo.addAttachment({ ref_type: type, ref_id: id, file_key: fk, file_name: name, mime: blob.type || file.type, size_bytes: blob.size, note }, App.ctx, newKey('ATT')); n++; for (const k of (r && r.replaced) || []) await Files.del(k).catch(() => {}); }
       catch (e) { await Files.del(fk).catch(() => {}); await S.reload(); App.render(false); throw e; }
     }
     Feedback.ok(`แนบแล้ว ${n} ไฟล์`); await S.reload(); App.render(false);
   };
-  const choose = cam => { const f = document.createElement('input'); f.type = 'file'; f.accept = cam || type === 'PRODUCT' || MPH[type] ? 'image/*' : 'image/*,application/pdf'; if (cam) f.capture = 'environment'; else f.multiple = true;
-    f.onchange = () => { const fs = [...(f.files || [])].slice(0, 10 - S.d.rows.length); if (fs.length) add(fs).catch(e => Feedback.bad(e.message)); }; f.click(); };
+  const choose = cam => { const f = document.createElement('input'); f.type = 'file'; f.accept = cam || type === 'PRODUCT' || MPH[type] ? 'image/*' : 'image/*,application/pdf'; if (cam) f.capture = 'environment'; else f.multiple = !MPH[type];
+    f.onchange = () => { const fs = [...(f.files || [])].slice(0, MPH[type] ? 1 : 10 - S.d.rows.length); if (fs.length) add(fs).catch(e => Feedback.bad(e.message)); }; f.click(); };
   S.act = {
     cam: () => choose(true), pick: () => choose(false),
     /* v.363: ถังขยะที่รูป (ขึ้นตอน hover หรือเสมอบนจอสัมผัส) ลบได้เลยหลังยืนยัน */
