@@ -657,6 +657,13 @@ header #btnSet:active svg.i{transform:scale(.88)}
 .rk-cell.full .rk-lbl{border-color:var(--warn);color:var(--warn)}
 .rk-cell.hit{outline:3px solid #2563EB;outline-offset:2px}.rk-cell.dim{opacity:.25}
 @media (hover:hover){.rk-cell.used:hover,.rk-cell.empty:hover{outline:2px solid #2563EB;outline-offset:2px}}
+/* v.339: พื้น / จุดพัก แบบพื้นคลัง */
+.fl{margin-top:10px;display:flex;flex-wrap:wrap;gap:14px;padding:16px;border-radius:12px;background:linear-gradient(180deg,#E9ECF0,#D5DAE0);box-shadow:inset 0 2px 6px rgba(0,0,0,.08)}
+.fl-bay{position:relative;width:128px;padding:20px 6px 6px;border:3px solid #F5C518;border-radius:4px;background:rgba(255,255,255,.18)}
+.fl-code{position:absolute;top:2px;left:6px;font-size:11px;font-weight:700;color:#475569}
+.fl .rk-cell{height:66px;width:100%}
+.fl .rk-cell.empty{border:2px dashed #B8C0CA;background:rgba(255,255,255,.55)}
+.fl-bay.lp .rk-lbl::after{content:"✓";display:inline-grid;place-items:center;width:14px;height:14px;margin-left:4px;border-radius:50%;background:#16A34A;color:#fff;font-size:10px;vertical-align:middle}
 </style>
 </head>
 <body data-sec="receive">
@@ -892,7 +899,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.338';
+const APP_VER = '2026.12.10.339';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4094,6 +4101,7 @@ let Repo = API ? remoteRepo(API) : createRepo(DB);   // let: โหมดฝึ�
    7) ICONS: SVG ทั้งหมด stroke 2px ตาราง 24x24
    ===================================================================== */
 const ICONS = {
+  grid: 'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
   inbox: 'M12 3v11M7.5 9.5 12 14l4.5-4.5M3 14v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5', outbox: 'M12 14V3M7.5 7.5 12 3l4.5 4.5M3 14v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5',
   box: 'M12 3 4 7v10l8 4 8-4V7zM4 7l8 4 8-4M12 11v10M8 5l8 4', gear: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5',
   scan: 'M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3M7 8v8M11 8v8M14 8v8M17 8v8',
@@ -6804,13 +6812,16 @@ async function reportScreen([name, pid]) {
       if (x.st === 'empty' || x.st === 'off') return `<button class="${cls} empty" data-act="slot" data-id="${x.id}" aria-label="${al}">${ic('box')}<span>${x.st === 'off' ? 'ปิด' : 'ว่าง'}</span></button>`;
       const lbl = x.lpns && x.lpns.length ? x.lpns[0] + (x.lpns.length > 1 ? ` +${x.lpns.length - 1}` : '') : what(x);
       return `<button class="${cls} used${x.st === 'full' ? ' full' : ''}" data-act="slot" data-id="${x.id}" aria-label="${al}">${x.lpns && x.lpns.length ? PAL : LOOSE}<span class="rk-lbl">${esc(lbl)}</span></button>`; };
+    /* v.339: พื้น / จุดพัก วาดเป็นพื้นสีเทา มีกรอบเส้นเหลืองแต่ละตำแหน่ง ของวางบนพาเลทหรือวางพื้น */
+    const floor = () => { const xs = S.d.others, used = xs.filter(x => x.st !== 'empty' && x.st !== 'off').length, open = !(S.fold && S.fold.has('~floor'));
+      return `<section class="rk"><div class="rk-hd">${ic('grid')}<b class="rk-nm">พื้น / จุดพัก</b><span class="rk-meta">วางพื้น · ${xs.length} ตำแหน่ง</span><span class="rk-cnt">${used} / ${xs.length} ตำแหน่ง</span><button class="rk-fold${open ? '' : ' shut'}" data-act="rfold" data-r="~floor" aria-label="${open ? 'ย่อ' : 'ขยาย'} พื้น / จุดพัก" aria-expanded="${open}">${ic('down')}</button></div>${open ? `<div class="fl">${xs.map(x => `<div class="fl-bay${x.lpns && x.lpns.length ? ' lp' : ''}"><span class="fl-code mono">${esc(x.code)}</span>${cell(x)}</div>`).join('')}</div>` : ''}</section>`; };
     const drawRack = k => {
       const cols = [...new Set(k.levels.flatMap(l => l.slots.map(x => String(x.slot))))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })), nLv = fixed ? maxLv : k.levels.length, open = !(S.fold && S.fold.has(k.name));
       const by = new Map(k.levels.map(l => [fixed ? Number(l.level) : l.level, l])), order = fixed ? Array.from({ length: maxLv }, (_, i) => maxLv - i) : k.levels.map(l => l.level);
       const bays = order.map(n => { const l = by.get(n); return `<div class="rk-r"><div class="rk-lv">ชั้น ${esc(String(Number(n) || n))}</div><div class="rk-bay" style="--n:${cols.length}">${cols.map(c => cell(l && l.slots.find(x => String(x.slot) === c))).join('')}</div></div>`; }).join('');
       return `<section class="rk"><div class="rk-hd">${ic('rack')}<b class="rk-nm mono">${esc(k.name)}</b>${k.zone ? `<span class="rk-zone">โซน ${esc(k.zone)}</span>` : ''}<span class="rk-meta">${nLv} ชั้น · ${cols.length} ช่อง / ชั้น</span><span class="rk-cnt">${k.used} / ${k.total} ช่อง</span><button class="rk-fold${open ? '' : ' shut'}" data-act="rfold" data-r="${esc(k.name)}" aria-label="${open ? 'ย่อ' : 'ขยาย'} ${esc(k.name)}" aria-expanded="${open}">${ic('down')}</button></div>${open ? `<div class="rk-body"><div class="rk-r"><div></div><div class="rk-bay hd" style="--n:${cols.length}">${cols.map(c => `<div class="rk-col">${c ? 'ช่อง ' + esc(c) : 'ช่อง'}</div>`).join('')}</div></div>${bays}</div>` : ''}</section>`; };
     return `${chips}${show.map(drawRack).join('')}
-    ${S.d.others.length && !S.zone ? `<section class="rack"><div class="rhead"><h2>พื้น / จุดพัก</h2></div><div class="others">${S.d.others.map(x => slot(x, true)).join('')}</div></section>` : ''}${S.d.rows.length ? '' : need_('คลังนี้ยังไม่มีช่องเก็บ', 'location')}`;
+    ${S.d.others.length && !S.zone ? floor() : ''}${S.d.rows.length ? '' : need_('คลังนี้ยังไม่มีช่องเก็บ', 'location')}`;
   };
   const rack = () => `${Scanner.box('ค้นหาสินค้า', { icon: 'search', value: S.q, id: 'rq' })}<div id="rt">${rackBody()}</div><button class="btn thin" data-act="csv">${ic('download')}ส่งออก CSV</button>`;
   const peek = async id => {
