@@ -596,6 +596,9 @@ header button:hover svg.i{color:var(--fx);transform:scale(1.1)}
 .fbtn{border-radius:999px;padding:6px 18px}
 /* หัวหน้าเมนูหลักที่ไม่มีปุ่มกลับ: ชิดขอบเดียวกับการ์ด (v.315) */
 .top.noback{margin-left:0}
+/* ปุ่มตกลงของช่องยิง (ติ๊กถูก) ให้เห็นชัด (v.316) */
+.scanwrap.open .btn.sq{background:var(--pri);border-color:var(--pri);box-shadow:0 2px 8px rgba(16,24,40,.25)}
+.scanwrap.open .btn.sq svg.i{color:#fff;width:30px;height:30px;stroke-width:3}
 </style>
 </head>
 <body data-sec="receive">
@@ -830,7 +833,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.315';
+const APP_VER = '2026.12.10.316';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
