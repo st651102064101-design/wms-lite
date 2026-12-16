@@ -698,6 +698,12 @@ body:not(.gate):not(.bars-off) main .actions.xl .btn{pointer-events:auto;max-wid
 .pz-bar .btn{min-width:64px;min-height:52px}
 .pz-box{overflow:auto;max-height:60vh;border-radius:var(--r);background:#fff}
 .pz-img{display:block;width:100%;height:auto}
+/* v.363: ถังขยะลบไฟล์แนบที่รูป */
+.thumbs .tdel{position:absolute;top:6px;right:6px;width:44px;height:44px;border-radius:50%;background:#fff;color:var(--bad);display:none;place-items:center;box-shadow:0 2px 8px rgba(16,24,40,.2);z-index:2}
+.thumbs .tdel svg.i{color:var(--bad);width:22px;height:22px}
+.thumbs .tdel:active{transform:scale(.92)}
+@media (hover:hover){.thumbs button:hover .tdel{display:grid}}
+@media (hover:none){.thumbs .tdel{display:grid}}
 </style>
 </head>
 <body data-sec="receive">
@@ -933,7 +939,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.362';
+const APP_VER = '2026.12.10.363';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6454,7 +6460,7 @@ async function filesScreen([type, id]) {
   if (!ATT_PARENT[type]) fail('NOT_FOUND', 'ไม่พบหน้านี้');
   const S = { parent: ATT_PARENT[type](id) }; S.reload = async () => { S.d = await Repo.listAttachments({ ref_type: type, ref_id: id }, App.ctx); }; await S.reload();
   const kb = n => n >= 1048576 ? fmt(r3(n / 1048576)) + ' MB' : fmt(Math.ceil(n / 1024)) + ' KB', pdf = a => a.mime === 'application/pdf';
-  const thumb = a => `<button style="position:relative" data-act="view" data-id="${a.att_id}" aria-label="${esc(a.file_name)}">${a.is_main ? '<span class="main">ภาพหลัก</span>' : ''}${pdf(a) ? `<span class="ico-big">${ic('clipboard')}<br>PDF</span>` : `<img data-file="${esc(a.file_key)}" alt="">`}</button>`;
+  const thumb = a => `<button style="position:relative" data-act="view" data-id="${a.att_id}" aria-label="${esc(a.file_name)}">${a.is_main ? '<span class="main">ภาพหลัก</span>' : ''}${pdf(a) ? `<span class="ico-big">${ic('clipboard')}<br>PDF</span>` : `<img data-file="${esc(a.file_key)}" alt="">`}${a.can_del ? `<span class="tdel" data-act="qdel" data-id="${a.att_id}" role="button" aria-label="ลบไฟล์ ${esc(a.file_name)}">${ic('trash')}</span>` : ''}</button>`;
   S.html = () => { const d = S.d;
     return `<div class="pane">${top_('ไฟล์แนบ ' + d.no, d.sub, 'back1')}<div class="thumbs">${d.rows.map(thumb).join('')}</div>${d.rows.length ? '' : empty('clip', 'ยังไม่มีไฟล์แนบ')}
       ${d.can_add ? `<div class="dropzone">${ic('clip')}<span>ลากรูปมาวางตรงนี้ หรือกด Ctrl+V วางจากคลิปบอร์ด</span></div><label class="fld"><span>หมายเหตุของไฟล์ถัดไป <span class="mute">(ไม่บังคับ)</span></span><input id="anote" maxlength="200" autocomplete="off" placeholder="เช่น กล่องบุบ 2 ใบ"></label>${act(...[Cam.ok && btn('cam', 'camera', 'ถ่ายรูป'), btn('pick', 'clip', type === 'PRODUCT' ? 'เลือกรูป' : 'เลือกไฟล์', { main: !Cam.ok })].filter(Boolean))}` : d.rows.length >= 10 ? `<div class="notice">${ic('alert')}<span>แนบครบ 10 ไฟล์แล้ว</span></div>` : ''}</div>`; };
@@ -6480,6 +6486,8 @@ async function filesScreen([type, id]) {
     f.onchange = () => { const fs = [...(f.files || [])].slice(0, 10 - S.d.rows.length); if (fs.length) add(fs).catch(e => Feedback.bad(e.message)); }; f.click(); };
   S.act = {
     cam: () => choose(true), pick: () => choose(false),
+    /* v.363: ถังขยะที่รูป (ขึ้นตอน hover หรือเสมอบนจอสัมผัส) ลบได้เลยหลังยืนยัน */
+    async qdel(d) { const a = S.d.rows.find(x => x.att_id === +d.id); if (!a || !a.can_del) return; if (!await Sheet.confirm('ลบไฟล์นี้?', `<p>${esc(a.file_name)}</p>`, 'ลบไฟล์', 'trash', true)) return; const r = await Repo.removeAttachment(a.att_id, App.ctx, newKey('ATTD')); await Files.del(r.file_key).catch(() => {}); Feedback.ok('ลบไฟล์แล้ว'); await S.reload(); App.render(false); },
     async view(d) {
       const a = S.d.rows.find(x => x.att_id === +d.id), u = await Files.url(a.file_key), imgs = S.d.rows.filter(x => !pdf(x)), ix = imgs.indexOf(a), go = n => { const o = imgs[(ix + n + imgs.length) % imgs.length]; Sheet.close(); setTimeout(() => S.act.view({ id: o.att_id }), 60); };
       const nav = imgs.length > 1 && ix >= 0 ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px"><button class="btn thin" style="flex:1" data-act="prev" aria-label="ก่อนหน้า">‹</button><b style="white-space:nowrap">${ix + 1} / ${imgs.length}</b><button class="btn thin" style="flex:1" data-act="next" aria-label="ถัดไป">›</button></div>` : '';
