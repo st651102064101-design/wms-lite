@@ -863,7 +863,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.333';
+const APP_VER = '2026.12.10.334';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6767,7 +6767,7 @@ async function reportScreen([name, pid]) {
   const rackBody = () => {
     const all = S.d.racks, nums = all.flatMap(k => k.levels.map(l => Number(l.level))), maxLv = Math.max(0, ...nums), fixed = nums.length && nums.every(Number.isFinite) && maxLv > 0 && maxLv <= 12;
     const zones = [...new Set(all.map(k => k.zone).filter(Boolean))].sort(), show = all.filter(k => !S.zone || k.zone === S.zone);
-    const chips = zones.length > 1 ? `<div class="seg" role="group" aria-label="โซน" style="margin-bottom:12px">${[['', 'ทั้งหมด'], ...zones.map(z => [z, 'โซน ' + z])].map(([z, l]) => `<button data-act="rzone" data-z="${esc(z)}" aria-pressed="${(S.zone || '') === z}">${esc(l)}</button>`).join('')}</div>` : '';
+    const chips = zones.length > 1 ? `<div class="seg" role="group" aria-label="โซน" style="margin-bottom:20px">${[['', 'ทั้งหมด'], ...zones.map(z => [z, 'โซน ' + z])].map(([z, l]) => `<button data-act="rzone" data-z="${esc(z)}" aria-pressed="${(S.zone || '') === z}">${esc(l)}</button>`).join('')}</div>` : '';
     const lvRows = k => { if (!fixed) return k.levels.map(l => `<div class="lv"><b>ชั้น ${Number(l.level)}</b>${l.slots.map(x => slot(x)).join('')}</div>`).join(''); const by = new Map(k.levels.map(l => [Number(l.level), l])); let h = ''; for (let n = maxLv; n >= 1; n--) { const l = by.get(n); h += `<div class="lv"><b>ชั้น ${n}</b>${l ? l.slots.map(x => slot(x)).join('') : '<div class="slot st-empty none">ไม่มีช่อง</div>'}</div>`; } return h; };
     const sum_ = k => { const usedLv = k.levels.filter(l => l.slots.some(x => x.st !== 'empty' && x.st !== 'off')).length; return fixed && !k.levels.some(l => l.slots.length > 1) ? `${usedLv}/${maxLv} ชั้น` : `${k.used}/${k.total} ช่อง`; };
     return `${chips}${show.map(k => `<section class="rack"><div class="rhead"><h2 class="mono">${esc(k.name)}</h2><div class="bar"><i style="width:${k.total ? Math.round(k.used / k.total * 100) : 0}%"></i></div><span class="mute num">${sum_(k)}</span></div>${lvRows(k)}</section>`).join('')}
