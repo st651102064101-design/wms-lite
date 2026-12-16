@@ -962,7 +962,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.394';
+const APP_VER = '2026.12.10.395';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4683,6 +4683,9 @@ document.addEventListener('pointerdown', e => { const b = e.target.closest && e.
 ['pointerup', 'pointercancel', 'blur'].forEach(n => window.addEventListener(n, () => Hold.stop()));
 document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-step]')) e.preventDefault(); });
 document.addEventListener('focusin', e => { if (e.target.id === 'qty') e.target.select(); });
+/* v.395: หน้าเข้าระบบ (จอกว้าง) ไม่ให้เบราว์เซอร์เลื่อนกล่องขึ้นเองเมื่อโฟกัสช่องค้นหา ซึ่งทำให้หัวการ์ดหลุดจอ */
+const gateKeepTop = () => { if (!document.body.classList.contains('gate')) return; for (let p = document.activeElement && document.activeElement.parentElement; p; p = p.parentElement) { if (p.scrollTop) p.scrollTop = 0; if (p.scrollLeft) p.scrollLeft = 0; } if (window.scrollY) window.scrollTo(0, 0); };
+document.addEventListener('focusin', () => { gateKeepTop(); requestAnimationFrame(gateKeepTop); setTimeout(gateKeepTop, 60); }, true);
 const dateLot = () => { const d = new Date(); return 'R' + String(d.getFullYear()).slice(2) + pad(d.getMonth() + 1) + pad(d.getDate()); };
 /** ข้อความวงเงินปรับยอดของคลังที่เลือก: ส่วนต่างไม่เกินวงเงินทำเองได้ (เท่ากับวงเงินยังทำเองได้) มากกว่านั้นต้องให้ผู้จัดการอนุมัติ */
 const limitNote = kind => {
