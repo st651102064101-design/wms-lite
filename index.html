@@ -625,6 +625,9 @@ header #btnSet{transition:transform .15s ease,background-color .15s ease}
 header #btnSet:active{transform:scale(.92)}
 header #btnSet:active svg.i{transform:scale(.88)}
 @media (hover:hover){header #btnSet:hover{background:var(--soft)}header #btnSet:hover svg.i{transform:scale(1.1)}}
+/* v.332: ผังแร็ค — ช่องว่างเขียน "ว่าง" ชัด · ชั้นที่ยังไม่ตั้งช่องเป็นกรอบประจาง */
+.slot b.ev{font-family:inherit;font-weight:500;font-size:13px}
+.slot.none{opacity:.5;pointer-events:none;font-size:13px;font-weight:500}
 </style>
 </head>
 <body data-sec="receive">
@@ -860,7 +863,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.331';
+const APP_VER = '2026.12.10.332';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3433,17 +3436,17 @@ function createRepo(store) {
         return { kpi: [['รายการ', rows.length], ['เข้า', sum(rows, x => x.in || 0)], ['ออก', sum(rows, x => x.out || 0)]], cols, rows };
       }
       if (name === 'rack') {
-        const occ = occupancy(db, here), racks = new Map(), others = [], rows = db.location.filter(l => l.wh_id === ctx.wh_id && !String(l.loc_code).startsWith('~')).sort((a, b) => a.loc_code.localeCompare(b.loc_code)).map(l => {
+        const occ = occupancy(db, here), racks = new Map(), rz = new Map(), others = [], rows = db.location.filter(l => l.wh_id === ctx.wh_id && !String(l.loc_code).startsWith('~')).sort((a, b) => a.loc_code.localeCompare(b.loc_code)).map(l => {
           const o = occ(l.location_id), n = o.pal.size, st = !l.is_active ? 'off' : !o.rows ? 'empty' : l.max_pallet && n >= l.max_pallet ? 'full' : 'used', ps = [...o.products].map(x => get(db, 'product', 'product_id', x));
           // รหัสช่องที่ตั้งก่อนเปลี่ยนรูปแบบยังต้องขึ้นเป็นแร็ค จึงลองรูปแบบอื่นถ้ารูปแบบปัจจุบันอ่านไม่ออก
           const q = l.storage_mode === 'RACK' && !isRcv(l) ? parseLoc(l.loc_code, setting(db, 'loc_pattern', ctx.wh_id)) || parseLoc(l.loc_code, 'ZRLS') || parseLoc(l.loc_code, 'ZRL') : null;
           const cell = { id: l.location_id, code: l.loc_code, st, n, loose: o.loose > 0, max: l.max_pallet || null, skus: ps.map(p => p.sku), names: ps.map(p => nm(p, 'product_name')), kind: isRcv(l) ? 'จุดพักรับของ' : l.storage_mode === 'RACK' ? 'ช่อง' : 'พื้น' };
-          if (q) { const k = racks.get(q.rack) || new Map(); (k.get(q.level) || k.set(q.level, []).get(q.level)).push({ ...cell, slot: q.slot }); racks.set(q.rack, k); } else others.push(cell);
+          if (q) { const k = racks.get(q.rack) || new Map(); (k.get(q.level) || k.set(q.level, []).get(q.level)).push({ ...cell, slot: q.slot }); racks.set(q.rack, k); rz.set(q.rack, q.zone); } else others.push(cell);
           return { loc: l.loc_code, zone: l.zone || '', rack: q ? q.rack : '', level: q ? q.level : '', slot: q ? q.slot : '', st: { off: 'ปิด', empty: 'ว่าง', used: 'มีของ', full: 'เต็ม' }[st], n, max: l.max_pallet || '', skus: cell.skus.join(', ') };
         });
         const cells = [...racks.values()].flatMap(k => [...k.values()].flat()).filter(x => x.st !== 'off'), em = cells.filter(x => x.st === 'empty').length;
         return { kpi: [['ช่องแร็ค', cells.length], ['ว่าง', em], ['ใช้ไป', (cells.length ? Math.round((cells.length - em) / cells.length * 100) : 0) + '%']], cols: [c('loc', 'ช่อง'), c('zone', 'โซน'), c('rack', 'แร็ค'), c('level', 'ชั้น'), c('slot', 'ช่อง'), c('st', 'สถานะ'), c('n', 'พาเลท', 1), c('max', 'สูงสุด', 1), c('skus', 'สินค้า')], rows,
-          racks: [...racks].sort((a, b) => a[0].localeCompare(b[0])).map(([rk, lv]) => { const all = [...lv.values()].flat().filter(x => x.st !== 'off'); return { name: rk, total: all.length, used: all.filter(x => x.st !== 'empty').length, levels: [...lv].sort((a, b) => b[0].localeCompare(a[0])).map(([level, slots]) => ({ level, slots })) }; }), others };
+          racks: [...racks].sort((a, b) => a[0].localeCompare(b[0])).map(([rk, lv]) => { const all = [...lv.values()].flat().filter(x => x.st !== 'off'); return { name: rk, zone: rz.get(rk) || '', total: all.length, used: all.filter(x => x.st !== 'empty').length, levels: [...lv].sort((a, b) => b[0].localeCompare(a[0])).map(([level, slots]) => ({ level, slots })) }; }), others };
       }
       if (name === 'aging') {
         // สินค้าไม่ติดตาม lot: lot.received_at คือครั้งแรกสุดที่เคยรับ จึงคำนวณจากใบรับล่าสุดย้อนกลับจนครบยอดคงเหลือ (FIFO)
@@ -6759,9 +6762,17 @@ async function reportScreen([name, pid]) {
   /* ผังแร็ค: ช่องว่างเป็นกรอบประจาง ช่องมีของบอกสินค้าเลย ไม่ต้องมีคำอธิบายสี */
   const hit = x => !S.q || [x.code, ...x.skus, ...x.names].some(s => norm(s).includes(norm(S.q)));
   const what = x => { if (x.st === 'off') return 'ปิด'; if (x.st === 'empty') return ''; const i = Math.max(0, S.q ? x.skus.findIndex((s, k) => [s, x.names[k]].some(v => norm(v).includes(norm(S.q)))) : 0); return `${x.skus[i].replace(/^SKU-/i, '')}${x.skus.length > 1 ? ` +${x.skus.length - 1}` : ''}`; };
-  const slot = (x, code) => `<button class="slot st-${x.st} ${code ? 'code' : ''} ${S.q ? (hit(x) ? 'hit' : 'dim') : ''}" data-act="slot" data-id="${x.id}" aria-label="${esc(x.code + (x.names.length ? ': ' + x.names.join(', ') : x.st === 'empty' ? ' ว่าง' : ''))}"><small>${esc(code ? x.code : x.slot)}${x.st === 'full' ? ' · เต็ม' : ''}${x.loose ? ' · หลวม' : ''}</small>${what(x) ? `<b>${esc(what(x))}</b>` : ''}</button>`;
-  const rackBody = () => `${S.d.racks.map(k => `<section class="rack"><div class="rhead"><h2 class="mono">${esc(k.name)}</h2><div class="bar"><i style="width:${k.total ? Math.round(k.used / k.total * 100) : 0}%"></i></div><span class="mute num">${k.used}/${k.total}</span></div>${k.levels.map(l => `<div class="lv"><b>ชั้น ${Number(l.level)}</b>${l.slots.map(x => slot(x)).join('')}</div>`).join('')}</section>`).join('')}
-    ${S.d.others.length ? `<section class="rack"><div class="rhead"><h2>พื้น / จุดพัก</h2></div><div class="others">${S.d.others.map(x => slot(x, true)).join('')}</div></section>` : ''}${S.d.rows.length ? '' : need_('คลังนี้ยังไม่มีช่องเก็บ', 'location')}`;
+  const slot = (x, code) => `<button class="slot st-${x.st} ${code ? 'code' : ''} ${S.q ? (hit(x) ? 'hit' : 'dim') : ''}" data-act="slot" data-id="${x.id}" aria-label="${esc(x.code + (x.names.length ? ': ' + x.names.join(', ') : x.st === 'empty' ? ' ว่าง' : ''))}"><small>${esc(code ? x.code : x.slot)}${x.st === 'full' ? ' · เต็ม' : ''}${x.loose ? ' · หลวม' : ''}</small>${what(x) ? `<b>${esc(what(x))}</b>` : x.st === 'empty' ? '<b class="ev">ว่าง</b>' : ''}</button>`;
+  /* v.332: ผังแร็คอ่านง่ายขึ้น: ปุ่มกรองโซน · หัวแร็คบอก "ใช้กี่ชั้นจากทั้งหมด" · ชั้นที่ยังไม่ตั้งช่องขึ้นเป็นกรอบประ "ไม่มีช่อง" ให้ทุกแร็คเห็นครบทุกชั้นเท่ากัน */
+  const rackBody = () => {
+    const all = S.d.racks, nums = all.flatMap(k => k.levels.map(l => Number(l.level))), maxLv = Math.max(0, ...nums), fixed = nums.length && nums.every(Number.isFinite) && maxLv > 0 && maxLv <= 12;
+    const zones = [...new Set(all.map(k => k.zone).filter(Boolean))].sort(), show = all.filter(k => !S.zone || k.zone === S.zone);
+    const chips = zones.length > 1 ? `<div class="seg" role="group" aria-label="โซน">${[['', 'ทั้งหมด'], ...zones.map(z => [z, 'โซน ' + z])].map(([z, l]) => `<button data-act="rzone" data-z="${esc(z)}" aria-pressed="${(S.zone || '') === z}">${esc(l)}</button>`).join('')}</div>` : '';
+    const lvRows = k => { if (!fixed) return k.levels.map(l => `<div class="lv"><b>ชั้น ${Number(l.level)}</b>${l.slots.map(x => slot(x)).join('')}</div>`).join(''); const by = new Map(k.levels.map(l => [Number(l.level), l])); let h = ''; for (let n = maxLv; n >= 1; n--) { const l = by.get(n); h += `<div class="lv"><b>ชั้น ${n}</b>${l ? l.slots.map(x => slot(x)).join('') : '<div class="slot st-empty none">ไม่มีช่อง</div>'}</div>`; } return h; };
+    const sum_ = k => { const usedLv = k.levels.filter(l => l.slots.some(x => x.st !== 'empty' && x.st !== 'off')).length; return fixed && !k.levels.some(l => l.slots.length > 1) ? `${usedLv}/${maxLv} ชั้น` : `${k.used}/${k.total} ช่อง`; };
+    return `${chips}${show.map(k => `<section class="rack"><div class="rhead"><h2 class="mono">${esc(k.name)}</h2><div class="bar"><i style="width:${k.total ? Math.round(k.used / k.total * 100) : 0}%"></i></div><span class="mute num">${sum_(k)}</span></div>${lvRows(k)}</section>`).join('')}
+    ${S.d.others.length && !S.zone ? `<section class="rack"><div class="rhead"><h2>พื้น / จุดพัก</h2></div><div class="others">${S.d.others.map(x => slot(x, true)).join('')}</div></section>` : ''}${S.d.rows.length ? '' : need_('คลังนี้ยังไม่มีช่องเก็บ', 'location')}`;
+  };
   const rack = () => `${Scanner.box('ค้นหาสินค้า', { icon: 'search', value: S.q, id: 'rq' })}<div id="rt">${rackBody()}</div><button class="btn thin" data-act="csv">${ic('download')}ส่งออก CSV</button>`;
   const peek = async id => {
     const v = await Repo.stockView('l', id, App.ctx), on = v.rows.filter(r => r.on_hand_qty > 0);
@@ -6776,7 +6787,7 @@ async function reportScreen([name, pid]) {
   S.after = () => { const i = $('#rq'); if (i) i.dataset.keep = 1; };
   S.live = async e => { if (!e) return; if (e.target.id === 'rq') { S.q = e.target.value; if (name === 'rack') findIn(); else $('#rt').innerHTML = table(); } if (e.target.id === 'rp') { S.pid = Number(e.target.value) || null; await S.reload(); App.render(false); } };
   S.scan = async code => { if (name === 'card') { const x = await Repo.resolve(code, App.ctx, 'product'); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่รู้จักสินค้า ${code}`); S.pid = x.product.product_id; Feedback.tick(); await S.reload(); return App.render(false); } S.q = code; const i = $('#rq'); if (i) i.value = code; if (name === 'rack') findIn(); else { const rt = $('#rt'); if (rt) rt.innerHTML = table(); } if (i) i.select(); };
-  S.act = { trk: d => { const x = (S.d.stages || []).find(y => y.k === d.k); if (x) stageSheet(x); }, rreorder: d => reorderSheet(+d.id, { sku: d.sku, name: d.name }, async () => { await S.reload(); App.render(false); }), slot: d => peek(+d.id), async days(d) { S.days = +d.n; await S.reload(); App.render(false); }, csv() { saveFile(`${name}_${App.wh.wh_code}_${stamp()}.csv`, toCsv(S.d.cols, name === 'rack' ? S.d.rows : rows()), 'text/csv;charset=utf-8'); Feedback.ok('ส่งออกแล้ว'); } };
+  S.act = { rzone: d => { S.zone = d.z || ''; findIn(); }, trk: d => { const x = (S.d.stages || []).find(y => y.k === d.k); if (x) stageSheet(x); }, rreorder: d => reorderSheet(+d.id, { sku: d.sku, name: d.name }, async () => { await S.reload(); App.render(false); }), slot: d => peek(+d.id), async days(d) { S.days = +d.n; await S.reload(); App.render(false); }, csv() { saveFile(`${name}_${App.wh.wh_code}_${stamp()}.csv`, toCsv(S.d.cols, name === 'rack' ? S.d.rows : rows()), 'text/csv;charset=utf-8'); Feedback.ok('ส่งออกแล้ว'); } };
   S.act = { ...S.act,
     async rfc() { const fc = fcols(); const v = await Sheet.choose('กรองตามคอลัมน์', fc.map(o => ({ label: o.c.l, sub: `${fmt(o.vs.length)} ค่า${S.fk === o.c.k ? ' · เลือกอยู่' : ''}`, icon: 'search', value: { k: o.c.k } }))); if (v) { S.fk = v.k; S.fv = ''; App.render(false); } },
     async rfv() { const o = fcols().find(x => x.c.k === S.fk); if (!o) return; const cnt = x => S.d.rows.filter(r => String(r[S.fk] == null ? '' : r[S.fk]) === x).length; const v = await Sheet.choose(o.c.l, [{ label: 'ทั้งหมด', sub: S.fv ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...o.vs.sort((a, b) => a.localeCompare(b, 'th', { numeric: true })).map(x => ({ label: x, sub: `${fmt(cnt(x))} แถว${S.fv === x ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k: x } }))]); if (v) { S.fv = v.k; App.render(false); } },
