@@ -672,7 +672,7 @@ header #btnSet:active svg.i{transform:scale(.88)}
 .fl .rk-cell.empty{border:2px dashed #B8C0CA;background:rgba(255,255,255,.55)}
 .fl-bay.lp .rk-lbl::after{content:"✓";display:inline-grid;place-items:center;width:14px;height:14px;margin-left:4px;border-radius:50%;background:#16A34A;color:#fff;font-size:10px;vertical-align:middle}
 /* v.340: หน้าเลือกผู้ใช้ตอนจอกว้าง: เลื่อนเฉพาะในรายการ ไม่มีแถบเลื่อนของหน้าด้านนอก */
-@media (min-width:768px) and (min-height:501px){body.gate main{overflow:hidden}body.gate main>.pane{max-height:calc(100dvh - 32px)}}
+@media (min-width:768px) and (min-height:501px){body.gate main{overflow:hidden;overflow:clip}body.gate main>.pane{max-height:calc(100dvh - 32px)}html:has(body.gate){overflow:hidden;overflow:clip}}
 /* v.341: เสาแบ่งช่องในชั้นแร็ค (เหล็กแนวตั้งระหว่างช่อง) */
 .rk-cell+.rk-cell::before{content:"";position:absolute;left:-7px;top:-8px;bottom:-14px;width:6px;border-radius:2px;background:linear-gradient(90deg,#1E3A8A,#3B82F6 55%,#1E3A8A);z-index:0}
 .rk-cell{z-index:1}
@@ -951,7 +951,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.379';
+const APP_VER = '2026.12.10.380';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
