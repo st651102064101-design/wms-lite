@@ -526,7 +526,7 @@ header svg.i,.top svg.i,.card svg.i,.tile svg.i,.btn svg.i,.ico svg.i,.seg svg.i
 @media (min-width:768px) and (min-height:501px){
   #app,body.bars-off:not(.gate) #app{grid-template:var(--head) minmax(0,1fr)/minmax(0,1fr);grid-template-areas:"head" "main"}
   main::after{content:'';flex:0 0 100px}
-  #gfab{margin-bottom:10px}
+  #gfab,#app:not(:has(main .actions)) #gfab{justify-self:center;margin:0 0 100px}
   #nav{grid-area:main;z-index:7;align-self:end;justify-self:center;margin-bottom:12px;display:flex;gap:4px;background:#1E2023;border:0;border-radius:999px;padding:6px;box-shadow:0 8px 24px rgba(16,24,40,.18);overflow:visible;height:auto}
   #nav a{height:52px;min-width:56px;padding:0 16px;flex-direction:row;gap:8px;border:0!important;border-radius:999px;color:#A3A8AF;background:none;font-size:16px}
   #nav a svg.i,#nav a[aria-current] svg.i{color:currentColor;width:24px;height:24px}
@@ -806,7 +806,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.299';
+const APP_VER = '2026.12.10.300';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
