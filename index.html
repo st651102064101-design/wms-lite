@@ -860,7 +860,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.328';
+const APP_VER = '2026.12.10.329';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6014,6 +6014,8 @@ async function stockScreen([k, id]) {
       if (x.stock_state === 'LOW') return `<span class="pill warn">${ic('alert')}ใกล้หมด</span><span class="mute small">เหลือ ${fmt(x.available)} · สั่งเมื่อต่ำกว่า ${fmt(x.reorder)}</span>`;
       return `<span class="pill ok">พร้อมใช้</span>${x.allocated ? `<span class="pill warn">${ic('mark')}จอง ${fmt(x.allocated)}</span>` : ''}`;
     };
+    /* v.329: บรรทัดเล็กใต้ยอดในการ์ดสต็อก: จำนวนลังที่เหลือตอนนี้ (เฉพาะสินค้าที่ตั้งหน่วยลังไว้และมีลังเต็มอย่างน้อย 1) */
+    const ctnLine = x => { const c = (x.uoms || []).find(u => !u.is_base && ['CTN', 'CT'].includes(String(u.uom_code).toUpperCase()) && Number(u.qty_per_base) > 0); if (!c) return ''; const q = Number(c.qty_per_base), n = Math.floor(x.on_hand / q + 1e-9); if (n <= 0) return ''; const rest = r3(x.on_hand - n * q); return `<div class="mute small" style="margin-top:4px">= ${fmt(n)} ${esc(uomName(c.uom_code))}${rest > 0 ? ` + ${fmt(rest)} ${esc(baseName(x.product))}` : ''}</div>`; };
     const locLine = x => {
       const rows = (x.rows || []).filter(i => i.on_hand_qty > 0);
       if (!rows.length) return '';
@@ -6021,7 +6023,7 @@ async function stockScreen([k, id]) {
       return `<div class="mute small" style="margin-top:6px">${rows.slice(0, 3).map(i => `<span class="mono">${esc(i.location.loc_code)}</span> ${fmt(i.on_hand_qty)}`).join(' · ')}${rows.length > 3 ? ` · +${rows.length - 3}` : ''}</div>`;
     };
     const html = sec('ช่องเก็บ', r.locations.map(l => mini('#/stock/l/' + l.location_id, 'pin', l.loc_code, locWords(l))).join('')) + sec('พาเลท (LPN)', r.pallets.map(p => mini('#/stock/t/' + p.pallet_id, 'pallet', p.lpn, p.status)).join('')) + sec('S/N', r.serials.map(s => mini('#/stock/s/' + s.serial_id, 'tag', s.serial_no, s.product.product_name + ' · ' + SN_ST[s.status][0])).join(''))
-      + sec('', P.map((x, n, all) => (n === 0 || all[n - 1].cat !== x.cat ? `<div class="cathd" style="background:none;font-size:13px;color:#64748b;padding:8px 2px 2px">${esc(x.cat)} · ${P.filter(y => y.cat === x.cat).length}</div>` : '') + `<a class="card ${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div style="text-align:right"><div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(baseName(x.product))}</div></div></div><div class="pills" style="margin-top:8px">${stLine(x)}</div>${locLine(x)}</a>`).join('') + catRows(r.products, S.cats || []));
+      + sec('', P.map((x, n, all) => (n === 0 || all[n - 1].cat !== x.cat ? `<div class="cathd" style="background:none;font-size:13px;color:#64748b;padding:8px 2px 2px">${esc(x.cat)} · ${P.filter(y => y.cat === x.cat).length}</div>` : '') + `<a class="card ${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div style="text-align:right"><div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(baseName(x.product))}</div>${ctnLine(x)}</div></div><div class="pills" style="margin-top:8px">${stLine(x)}</div>${locLine(x)}</a>`).join('') + catRows(r.products, S.cats || []));
     return html || (S.q || S.st || S.cat ? empty('search', 'ไม่พบ ลองล้างตัวกรอง') : empty('box', 'ยังไม่มีสินค้า') + link_('product', 'เพิ่มสินค้า'));
   };
   const ST_NAME = { '': 'ทั้งหมด', LOW: 'ใกล้หมด', OUT: 'หมด' };
