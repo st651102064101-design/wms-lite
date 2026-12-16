@@ -611,6 +611,10 @@ header button:hover svg.i{color:var(--fxi);transform:scale(1.1)}
 .trk-d svg.i{width:15px;height:15px;stroke-width:3.5}
 .trk-s.now .trk-d{box-shadow:0 0 0 4px rgba(15,118,110,.2)}
 .trk-s b{font-size:13px;line-height:1.2}
+button.trk-s{background:none;border:0;font:inherit;color:inherit;padding:0}
+.trk-s.clk{cursor:pointer}.trk-s.clk:active .trk-d{transform:scale(.9)}
+@media (hover:hover){.trk-s.clk:hover .trk-d{transform:scale(1.1)}.trk-s.clk:hover b{text-decoration:underline}}
+.trk-d{transition:transform .18s ease}
 .trk-s span{font-size:11px;color:#64748b;line-height:1.2}
 .trk-s:not(.on) b{color:#94a3b8}
 </style>
@@ -847,7 +851,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.323';
+const APP_VER = '2026.12.10.324';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3394,13 +3398,18 @@ function createRepo(store) {
         const inSt = ss => ords.filter(o => ss.includes(o.issue_status)), shipped = inSt(['SHIPPED']), packed = inSt(['PACKED', 'SHIPPED']), booked = inSt(['ALLOCATED', 'PICKING', 'PICKED', 'PACKED', 'SHIPPED']);
         const pkAt = packed.flatMap(o => db.ship_package.filter(x => x.issue_order_id === o.issue_order_id && x.closed_at).map(x => x.closed_at)).sort()[0] || null, shAt = shipped.map(o => o.shipped_at).filter(Boolean).sort().pop() || null;
         const pickAt = firstAt(t => t.txn_type === 'PICK');
+        /* v.324: แตะขั้นไหนในแถบ จะดูรายการของขั้นนั้นได้ (ล่าสุดก่อน ไม่เกิน 100 รายการ) */
+        const tItems = f => groupTxn(db, raw.filter(f)).reverse().slice(0, 100).map(g => ({ at: g.at, text: TXN_NAME[g.type] + ' ' + Math.abs(g.qty) + (g.lot_no && g.lot_no !== 'NO-LOT' ? ' · ' + g.lot_no : ''), sub: [[g.from, g.to].filter(Boolean).join(' → '), g.ref, g.by].filter(Boolean).join(' · '), href: '' }));
+        const oItems = (list, atOf) => list.map(o => ({ at: atOf(o), text: o.issue_no, sub: ISSUE_NAME[o.issue_status] || o.issue_status, href: '#/issue/' + o.issue_order_id })).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 100);
+        const pkOf = o => db.ship_package.filter(x => x.issue_order_id === o.issue_order_id && x.closed_at).map(x => x.closed_at).sort()[0] || null;
+        const toStore = t => { const l = locOf(t.to_location_id); return (t.txn_type === 'RECEIVE' || t.txn_type === 'MOVE') && l && !isRcv(l); }, fromStore = t => { const l = locOf(t.from_location_id); return (t.txn_type === 'MOVE' || t.txn_type === 'SPLIT') && l && !isRcv(l); };
         const stages = [
-          { k: 'recv', label: 'รับเข้า', at: firstAt(t => t.txn_type === 'RECEIVE'), done: raw.some(t => t.txn_type === 'RECEIVE') },
-          { k: 'store', label: 'เก็บในคลัง', sub: (n => n ? 'ย้าย ' + n + ' ครั้ง' : '')(raw.filter(t => { const l = locOf(t.from_location_id); return (t.txn_type === 'MOVE' || t.txn_type === 'SPLIT') && l && !isRcv(l); }).length), at: firstAt(t => { const l = locOf(t.to_location_id); return (t.txn_type === 'RECEIVE' || t.txn_type === 'MOVE') && l && !isRcv(l); }), done: false },
-          { k: 'book', label: 'จองใบงาน', at: null, note: booked.length ? booked.length + ' ใบ' : '', done: booked.length > 0 },
-          { k: 'pick', label: 'หยิบ', at: pickAt, done: !!pickAt },
-          { k: 'pack', label: 'แพ็ค', at: pkAt, note: packed.length && !pkAt ? packed.length + ' ใบ' : '', done: packed.length > 0 },
-          { k: 'ship', label: 'ส่งออก', at: shAt, note: shipped.length && !shAt ? shipped.length + ' ใบ' : '', done: shipped.length > 0 }];
+          { k: 'recv', label: 'รับเข้า', at: firstAt(t => t.txn_type === 'RECEIVE'), done: raw.some(t => t.txn_type === 'RECEIVE'), items: tItems(t => t.txn_type === 'RECEIVE') },
+          { k: 'store', label: 'เก็บในคลัง', sub: (n => n ? 'ย้าย ' + n + ' ครั้ง' : '')(raw.filter(t => { const l = locOf(t.from_location_id); return (t.txn_type === 'MOVE' || t.txn_type === 'SPLIT') && l && !isRcv(l); }).length), at: firstAt(toStore), done: false, items: tItems(t => toStore(t) || fromStore(t)) },
+          { k: 'book', label: 'จองใบงาน', at: null, note: booked.length ? booked.length + ' ใบ' : '', done: booked.length > 0, items: oItems(booked, () => null) },
+          { k: 'pick', label: 'หยิบ', at: pickAt, done: !!pickAt, items: tItems(t => t.txn_type === 'PICK') },
+          { k: 'pack', label: 'แพ็ค', at: pkAt, note: packed.length && !pkAt ? packed.length + ' ใบ' : '', done: packed.length > 0, items: oItems(packed, pkOf) },
+          { k: 'ship', label: 'ส่งออก', at: shAt, note: shipped.length && !shAt ? shipped.length + ' ใบ' : '', done: shipped.length > 0, items: oItems(shipped, o => o.shipped_at) }];
         stages.forEach(x => { if (x.at) x.done = true; });
         const lastDone = stages.reduce((a, x, i) => x.done ? i : a, -1);   /* ขั้นที่ข้ามไป (เช่น ไม่เคยย้าย) ถือว่าผ่านแล้วถ้าขั้นหลังผ่านแล้ว */
         stages.forEach((x, i) => { if (i < lastDone && !x.done) { x.done = true; x.skipped = true; } });
@@ -6722,7 +6731,9 @@ const REPORTS = { whs: ['ภาพรวมทุกคลัง', 'warehouse'],
 const REPORT_GROUPS = [['ภาพรวม', ['whs', 'category', 'owner', 'value', 'move', 'aging', 'transit']], ['สต็อก', ['card', 'stock', 'ledger', 'rack', 'replen', 'reorder', 'expiry', 'abc', 'dead']], ['รับเข้า / ส่งออก', ['po', 'issue', 'shipped', 'packed']], ['ตรวจสอบย้อนหลัง', ['adjust', 'barcode', 'shift']]];
 const KPI_LINK = { 'มูลค่าคงคลัง': '#/report/value', 'PO ค้าง': '#/report/po', 'ใบงานเลยกำหนด': '#/report/issue', 'ช่องกำลังนับ': '#/count', 'ถึงจุดเติม': '#/report/replen' };
 /** แถบสถานะสินค้า (v.319): ขั้นที่ผ่านแล้วติ๊กพร้อมวันเวลา ขั้นที่ยังไม่ถึงเป็นสีเทา */
-const stageBar = st => { const last = st.reduce((a, x, i) => x.done ? i : a, -1); return `<div class="trk" role="list" aria-label="สถานะสินค้า">${st.map((x, i) => `<div class="trk-s${x.done ? ' on' : ''}${i === last ? ' now' : ''}" role="listitem"><div class="trk-d">${x.done ? ic('check') : ''}</div><b>${esc(x.label)}</b><span>${x.at ? esc(when(x.at)) : x.done ? esc(x.note || (x.skipped ? 'ไม่มีบันทึก' : '')) : 'รอ...'}</span>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</div>`).join('')}</div>`; };
+const stageBar = st => { const last = st.reduce((a, x, i) => x.done ? i : a, -1); return `<div class="trk" role="list" aria-label="สถานะสินค้า">${st.map((x, i) => { const ck = x.done && x.items && x.items.length, tag = ck ? `button type="button" data-act="trk" data-k="${x.k}" aria-label="ดูรายการ ${esc(x.label)}"` : 'div'; return `<${tag} class="trk-s${x.done ? ' on' : ''}${i === last ? ' now' : ''}${ck ? ' clk' : ''}" role="listitem"><div class="trk-d">${x.done ? ic('check') : ''}</div><b>${esc(x.label)}</b><span>${x.at ? esc(when(x.at)) : x.done ? esc(x.note || (x.skipped ? 'ไม่มีบันทึก' : '')) : 'รอ...'}</span>${x.sub ? `<span>${esc(x.sub)}</span>` : ''}</${ck ? 'button' : 'div'}>`; }).join('')}</div>`; };
+/** หน้าต่างรายการของขั้นที่แตะ (v.324) */
+const stageSheet = x => Sheet.open({ title: x.label, body: `<div class="cards">${x.items.map(i => `<${i.href ? `a href="${esc(i.href)}"` : 'div'} class="card"><div class="row"><div class="grow"><b>${esc(i.text)}</b><div class="mute small">${i.at ? esc(when(i.at)) + (i.sub ? ' · ' : '') : ''}${esc(i.sub || '')}</div></div>${i.href ? ic('next') : ''}</div></${i.href ? 'a' : 'div'}>`).join('')}</div>${x.items.length >= 100 ? '<p class="mute small">แสดง 100 รายการล่าสุด</p>' : ''}` });
 async function reportScreen([name, pid]) {
   const R = REPORTS[name], S = { parent: name ? '#/report' : App.home(), days: 30, q: '' }, dated = name === 'card' || name === 'ledger' || name === 'adjust' || name === 'barcode' || name === 'move' || name === 'shipped' || name === 'packed' || name === 'owner' || name === 'shift', ranged = name === 'expiry' || name === 'dead' || name === 'abc'; if (ranged) S.days = 90; if (pid) S.pid = Number(pid);
   S.reload = async () => { if (!R) { S.d = await Repo.report('dash', {}, App.ctx); return; } if (name === 'card') S.products = await Repo.listProducts(); let from = null; if (dated && S.days) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - S.days + 1); from = dt(d); } S.d = await Repo.report(name, { from, product_id: S.pid, days: ranged ? S.days : null }, App.ctx); };
@@ -6753,7 +6764,7 @@ async function reportScreen([name, pid]) {
   S.after = () => { const i = $('#rq'); if (i) i.dataset.keep = 1; };
   S.live = async e => { if (!e) return; if (e.target.id === 'rq') { S.q = e.target.value; if (name === 'rack') findIn(); else $('#rt').innerHTML = table(); } if (e.target.id === 'rp') { S.pid = Number(e.target.value) || null; await S.reload(); App.render(false); } };
   S.scan = async code => { if (name === 'card') { const x = await Repo.resolve(code, App.ctx, 'product'); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่รู้จักสินค้า ${code}`); S.pid = x.product.product_id; Feedback.tick(); await S.reload(); return App.render(false); } S.q = code; const i = $('#rq'); if (i) i.value = code; if (name === 'rack') findIn(); else { const rt = $('#rt'); if (rt) rt.innerHTML = table(); } if (i) i.select(); };
-  S.act = { rreorder: d => reorderSheet(+d.id, { sku: d.sku, name: d.name }, async () => { await S.reload(); App.render(false); }), slot: d => peek(+d.id), async days(d) { S.days = +d.n; await S.reload(); App.render(false); }, csv() { saveFile(`${name}_${App.wh.wh_code}_${stamp()}.csv`, toCsv(S.d.cols, name === 'rack' ? S.d.rows : rows()), 'text/csv;charset=utf-8'); Feedback.ok('ส่งออกแล้ว'); } };
+  S.act = { trk: d => { const x = (S.d.stages || []).find(y => y.k === d.k); if (x) stageSheet(x); }, rreorder: d => reorderSheet(+d.id, { sku: d.sku, name: d.name }, async () => { await S.reload(); App.render(false); }), slot: d => peek(+d.id), async days(d) { S.days = +d.n; await S.reload(); App.render(false); }, csv() { saveFile(`${name}_${App.wh.wh_code}_${stamp()}.csv`, toCsv(S.d.cols, name === 'rack' ? S.d.rows : rows()), 'text/csv;charset=utf-8'); Feedback.ok('ส่งออกแล้ว'); } };
   S.act = { ...S.act,
     async rfc() { const fc = fcols(); const v = await Sheet.choose('กรองตามคอลัมน์', fc.map(o => ({ label: o.c.l, sub: `${fmt(o.vs.length)} ค่า${S.fk === o.c.k ? ' · เลือกอยู่' : ''}`, icon: 'search', value: { k: o.c.k } }))); if (v) { S.fk = v.k; S.fv = ''; App.render(false); } },
     async rfv() { const o = fcols().find(x => x.c.k === S.fk); if (!o) return; const cnt = x => S.d.rows.filter(r => String(r[S.fk] == null ? '' : r[S.fk]) === x).length; const v = await Sheet.choose(o.c.l, [{ label: 'ทั้งหมด', sub: S.fv ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...o.vs.sort((a, b) => a.localeCompare(b, 'th', { numeric: true })).map(x => ({ label: x, sub: `${fmt(cnt(x))} แถว${S.fv === x ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k: x } }))]); if (v) { S.fv = v.k; App.render(false); } },
