@@ -693,22 +693,11 @@ body:not(.gate):not(.bars-off) main .actions.xl .btn{pointer-events:auto;max-wid
 .pth-z{position:absolute;inset:0;display:grid;place-items:center;border-radius:8px;background:rgba(17,24,32,.45);opacity:0;transition:opacity .15s}
 .pth-z svg.i{width:22px;height:22px;color:#fff}
 @media (hover:hover){.pth-w:hover .pth-z{opacity:1}}
-/* v.360: ดูรูปสินค้าเต็มจอ */
-.pv{position:fixed;inset:0;z-index:200;background:#111820;display:flex;flex-direction:column}
-.pv-top{display:flex;align-items:center;gap:12px;padding:12px 16px;background:rgba(255,255,255,.06);color:#fff}
-.pv-top b{flex:1;min-width:0;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pv-z{display:flex;align-items:center;gap:6px}
-.pv-z button{min-width:48px;height:48px;border:0;border-radius:999px;background:#fff;color:var(--ink);font-weight:700;font-size:18px;padding:0 12px}
-.pv-x{width:52px;height:52px;border:0;border-radius:50%;background:#fff;display:grid;place-items:center;flex:none}
-.pv-x svg.i{color:var(--ink)}
-.pv-stage{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:12px}
-.pv-img{display:block;max-width:none;width:100%;height:auto;background:#fff;border-radius:12px;object-fit:contain}
-.pv .notice{background:#fff}
-/* v.361: โซนลากวางไฟล์แนบ */
-.dropzone{display:flex;align-items:center;justify-content:center;gap:10px;padding:16px;border:2px dashed var(--c);border-radius:var(--r);background:#fff;color:var(--c);font-weight:600;font-size:16px;text-align:center}
-.dropzone svg.i{color:var(--c);flex:none}
-.pane.dropon{outline:3px solid var(--c);outline-offset:4px;border-radius:var(--r)}
-.pane.dropon .dropzone{background:var(--c-bg)}
+/* v.362: ดูรูปสินค้าใน modal ซูมได้ */
+.pz-bar{display:flex;gap:10px;justify-content:center;align-items:center;margin-bottom:10px}
+.pz-bar .btn{min-width:64px;min-height:52px}
+.pz-box{overflow:auto;max-height:60vh;border-radius:var(--r);background:#fff}
+.pz-img{display:block;width:100%;height:auto}
 </style>
 </head>
 <body data-sec="receive">
@@ -944,7 +933,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.361';
+const APP_VER = '2026.12.10.362';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4897,16 +4886,13 @@ const plate = (loc, icon) => `<div class="plate">${ic(icon || 'pin')}<b>${esc(lo
 const storeNote = p => { const t = p && ((isEn() && p.store_note_en) || p.store_note); return t ? `<div class="notice">${ic('rack')}<span><b>วิธีเก็บ</b> ${esc(t)}</span></div>` : ''; };
 /* v.359: รูปสินค้าในการ์ด: hover ขึ้นแว่นขยาย คลิกเปิดรูปเต็มใน modal (ไม่เปิดการ์ด) */
 const prod = p => { const t = `<b class="wrap">${esc(p.product_name)}</b><div class="mute small mono wrap">${ic('tag')}${esc(p.sku)}</div>`; return p.photo_key ? `<div class="pwrap"><span class="pth-w" data-pz="${esc(p.photo_key)}" data-pn="${esc(p.product_name)}" role="button" aria-label="ดูรูปเต็ม ${esc(p.product_name)}"><img class="pth" data-pimg="${esc(p.photo_key)}" alt=""><span class="pth-z" aria-hidden="true">${ic('search')}</span></span><div class="grow">${t}</div></div>` : t; };
-/* v.360: ดูรูปสินค้าเต็มจอ มีปุ่มซูมเข้า/ออก/รีเซ็ต (ปิดด้วย X หรือปุ่ม Esc) */
-const pimgOpen = async (k, name) => { const u = await Files.url(k).catch(() => ''); const old = document.querySelector('.pv'); if (old) old.remove();
-  const v = document.createElement('div'); v.className = 'pv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', name);
-  v.innerHTML = u ? `<div class="pv-top"><b>${esc(name)}</b><div class="pv-z"><button type="button" data-z="-1" aria-label="ซูมออก">−</button><button type="button" data-z="0" aria-label="รีเซ็ต">100%</button><button type="button" data-z="1" aria-label="ซูมเข้า">+</button></div><button type="button" class="pv-x" data-x aria-label="ปิด">${ic('x')}</button></div><div class="pv-stage"><img class="pv-img" src="${u}" alt="${esc(name)}"></div>` : `<div class="pv-top"><b>${esc(name)}</b><button type="button" class="pv-x" data-x aria-label="ปิด">${ic('x')}</button></div><div class="pv-stage"><div class="notice">${ic('alert')}<span>ไฟล์รูปไม่อยู่ในเครื่องนี้</span></div></div>`;
-  document.body.appendChild(v);
-  const img = v.querySelector('.pv-img'); let z = 1; const apply = () => { if (img) img.style.cssText = z === 1 ? 'width:auto;max-width:100%;height:calc(100vh - 120px);height:calc(100dvh - 120px);object-fit:contain' : `width:${z * 100}%;max-width:none;max-height:none;height:auto`; v.querySelector('[data-z="0"]').textContent = Math.round(z * 100) + '%'; };
-  const close = () => { v.remove(); document.removeEventListener('keydown', key, true); };
-  const key = e => { if (e.key === 'Escape') { e.preventDefault(); close(); } else if (e.key === '+' || e.key === '=') { z = Math.min(4, z + 0.5); apply(); } else if (e.key === '-') { z = Math.max(1, z - 0.5); apply(); } };
-  v.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.hasAttribute('data-x')) return close(); const d = +b.dataset.z; if (b.dataset.z === '0') z = 1; else z = Math.min(4, Math.max(1, z + d * 0.5)); apply(); });
-  document.addEventListener('keydown', key, true); apply(); };
+/* v.362: ดูรูปสินค้าใน modal (Sheet) พร้อมปุ่มซูมเข้า/ออก/รีเซ็ต */
+const pimgOpen = async (k, name) => { const u = await Files.url(k).catch(() => ''); let z = 1;
+  const apply = () => { const im = sheetEl.querySelector('.pz-img'), zr = sheetEl.querySelector('#pzr'); if (im) im.style.width = (z * 100) + '%'; if (zr) zr.textContent = Math.round(z * 100) + '%'; };
+  const zoom = d => { z = d === 0 ? 1 : Math.min(4, Math.max(1, z + d * 0.5)); apply(); };
+  Sheet.open({ title: name, body: u ? `<div class="pz-bar"><button class="btn thin" data-act="pzo" aria-label="ซูมออก">−</button><button class="btn thin" id="pzr" data-act="pzr" aria-label="รีเซ็ตขนาด">100%</button><button class="btn thin" data-act="pzi" aria-label="ซูมเข้า">+</button></div><div class="pz-box"><img class="pz-img" src="${u}" alt="${esc(name)}"></div>` : `<div class="notice">${ic('alert')}<span>ไฟล์รูปไม่อยู่ในเครื่องนี้</span></div>`,
+    act: { pzi: () => zoom(1), pzo: () => zoom(-1), pzr: () => zoom(0) } });
+  apply(); };
 document.addEventListener('click', e => { const z = e.target.closest && e.target.closest('.pth-w'); if (!z) return; e.preventDefault(); e.stopPropagation(); pimgOpen(z.dataset.pz, z.dataset.pn); }, true);
 const kv = list => `<dl class="kv">${list.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 /** แถบปุ่มล่าง: เกิน 2 ปุ่มแสดงเฉพาะปุ่มหลัก (main ตัวแรก) ที่เหลือเก็บใน "เพิ่มเติม" ซึ่งเปิดเป็นแผ่นล่างจอ */
