@@ -567,14 +567,15 @@ header svg.i,.top svg.i,.card svg.i,.tile svg.i,.btn svg.i,.ico svg.i,.seg svg.i
 /* ไอคอนตอบสนองเมื่อชี้/กด (v.297) */
 :root{--fx:#1D4ED8}
 svg.i{transition:transform .18s ease,color .18s ease}
-a.card:active svg.i:first-child,button.card:active svg.i:first-child,.tile:active svg.i,#nav a:active svg.i,header button:active svg.i,.stepper button:active svg.i{transform:scale(.88)}
+#nav a:active svg.i,header button:active svg.i,.stepper button:active svg.i{transform:scale(.88)}
+/* การ์ด: กดหรือชี้ที่การ์ดเฉย ๆ ไอคอนไม่ขยับ (v.310) — ขยับเฉพาะตอนชี้/กดที่ตัวไอคอนเอง */
+.card svg.i:active,.tile svg.i:active{transform:scale(.88)}
 a.card:not([class*=" t-"]):active svg.i:first-child,button.card:not([class*=" t-"]):active svg.i:first-child,.tile:not(.on):active svg.i,#nav a:not([aria-current]):active svg.i{color:var(--fx)}
 @media (hover:hover){
 a.card:hover,button.card:hover{border-color:var(--fx)}
 a.card:not([class*=" t-"]):hover svg.i:first-child,button.card:not([class*=" t-"]):hover svg.i:first-child{color:var(--fx)}
-a.card:hover svg.i:first-child,button.card:hover svg.i:first-child{transform:scale(1.14)}
-a.card:hover svg.i:last-child:not(:first-child),button.card:hover svg.i:last-child:not(:first-child){color:var(--fx);transform:translateX(3px)}
-.tile:hover svg.i{transform:scale(1.14)}.tile:not(.on):hover svg.i{color:var(--fx)}
+a.card svg.i:hover,button.card svg.i:hover,.tile svg.i:hover{transform:scale(1.14)}
+.tile:not(.on):hover svg.i{color:var(--fx)}
 #nav a:hover svg.i{transform:translateY(-2px) scale(1.08)}#nav a:not([aria-current]):hover svg.i{color:var(--fx)}
 header button:hover svg.i{color:var(--fx);transform:scale(1.1)}
 .fab:hover,#gfab:hover{transform:scale(1.06)}
@@ -583,6 +584,8 @@ header button:hover svg.i{color:var(--fx);transform:scale(1.1)}
 @media (prefers-reduced-motion:reduce){svg.i{transition:color .18s}a.card:hover svg.i,button.card:hover svg.i,.tile:hover svg.i,#nav a:hover svg.i,header button:hover svg.i{transform:none!important}}
 /* เมนูล่างจอแคบ: ปุ่มที่เลือกอยู่ให้ไอคอนกับข้อความอยู่แถวเดียวและกระชับ (v.309) */
 @media (max-width:767px) and (min-height:621px){#nav a[aria-current]{flex:0 1 auto;flex-direction:row;gap:6px;padding:0 12px}#nav a[aria-current] svg.i{width:22px;height:22px}#nav a[aria-current] span{font-size:15px;line-height:1}}
+/* ตัวกรองแบบค้นหาในหน้าต่างเลือก (v.310) */
+.sx-off{display:none!important}
 </style>
 </head>
 <body data-sec="receive">
@@ -817,7 +820,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.309';
+const APP_VER = '2026.12.10.310';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4545,7 +4548,7 @@ const Sheet = {
   },
   close(v) { if (!sheetEl.classList.contains('show')) return; sheetEl.classList.remove('show'); sheetEl.innerHTML = ''; $('#app').inert = false; const d = this.done; this.done = this.scan = null; this.act = {}; if (d) d(v); if (this.from && this.from.isConnected) this.from.focus({ preventScroll: true }); Scanner.focus(); },
   confirm(title, body, label, icon, red) { return new Promise(res => this.open({ title, body, foot: `<button class="btn main ${red ? 'red' : ''}" data-act="yes">${ic(icon)}${label}</button>`, act: { yes: () => this.close(true) }, onClose: v => res(v === true) })); },
-  choose(title, list) { return new Promise(res => this.open({ title, body: `<div class="cards">${list.map((x, i) => `<button class="card ${x.on ? 'on' : ''}" data-act="sel" data-i="${i}"><span class="row">${ic(x.icon)}<span class="grow"><b>${esc(x.label)}</b><br><span class="mute small">${esc(x.sub)}</span></span>${x.on ? ic('check') : ''}</span></button>`).join('')}</div>`, act: { sel: d => this.close(list[d.i].value) }, onClose: res })); }
+  choose(title, list, o = {}) { const p = new Promise(res => this.open({ title, body: `${o.search ? '<input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา">' : ''}<div class="cards">${list.map((x, i) => `<button class="card ${x.on ? 'on' : ''}" data-act="sel" data-i="${i}"><span class="row">${ic(x.icon)}<span class="grow"><b>${esc(x.label)}</b><br><span class="mute small">${esc(x.sub)}</span></span>${x.on ? ic('check') : ''}</span></button>`).join('')}</div>`, act: { sel: d => this.close(list[d.i].value) }, onClose: res })); if (o.search) { const q = sheetEl.querySelector('.sxq'); q.addEventListener('input', () => { const t = norm(q.value); sheetEl.querySelectorAll('.cards > .card').forEach((c, i) => { c.classList.toggle('sx-off', !!t && !list[i].always && !norm(c.textContent).includes(t)); }); }); } return p; }
 };
 
 /** เมนูตามตำแหน่ง: พนักงานเห็นแค่งานของตัวเอง ผู้จัดการ/แอดมินมีเรื่องที่รอตัดสินใจเป็นหน้าแรก */
@@ -5397,8 +5400,8 @@ const WF = {
   },
   act(S, all) {
     return {
-      async wft() { const gs = workGroups(all(S)); const v = await Sheet.choose('ประเภทงาน', [{ label: 'ทุกประเภท', sub: S.wt ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...gs.map(([t, g]) => ({ label: t, sub: `${fmt(g.length)} งาน${S.wt === t ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k: t } }))]); if (v) { S.wt = v.k; App.render(false); } },
-      async wfs() { const v = await Sheet.choose('สถานะงาน', Object.entries(WF_ST).map(([k, l]) => ({ label: l, sub: S.ws === k ? 'เลือกอยู่' : '', icon: 'search', value: { k } }))); if (v) { S.ws = v.k; App.render(false); } },
+      async wft() { const gs = workGroups(all(S)); const v = await Sheet.choose('ประเภทงาน', [{ label: 'ทุกประเภท', sub: S.wt ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' }, always: true }, ...gs.map(([t, g]) => ({ label: t, sub: `${fmt(g.length)} งาน${S.wt === t ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k: t } }))], { search: true }); if (v) { S.wt = v.k; App.render(false); } },
+      async wfs() { const v = await Sheet.choose('สถานะงาน', Object.entries(WF_ST).map(([k, l]) => ({ label: l, sub: S.ws === k ? 'เลือกอยู่' : '', icon: 'search', value: { k } })), { search: true }); if (v) { S.ws = v.k; App.render(false); } },
       wfx() { S.wt = ''; S.ws = ''; App.render(false); }
     };
   }
