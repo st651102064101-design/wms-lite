@@ -833,7 +833,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.317';
+const APP_VER = '2026.12.10.318';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5433,7 +5433,8 @@ async function todoScreen() {
   S.act = { ...WF.act(S, s => s.w.boss), wreorder: d => reorderSheet(+d.id, { sku: d.sku, name: d.name }, async () => { await S.reload(); App.render(false); }) };
   S.html = () => { const n = S.w.mine.length, isAp = x => x.k === 'approve' || (x.k === 'adjreq' && x.icon !== 'x'), ap = S.w.boss.filter(isAp), rest = S.w.boss.filter(x => !isAp(x)); return `<div class="pane">${top_('ติดตาม')}${Scanner.box('ยิงอะไรก็ได้')}${WF.bar(S, S.w.boss)}${ap.length ? `<h2>รออนุมัติ · ${ap.length}</h2><div class="cards">${WF.html(S, ap) || '<p class="mute">ไม่มีที่ตรงตัวกรอง</p>'}</div>` : `<div class="notice ok">${ic('check')}<span>ไม่มีเรื่องรออนุมัติ</span></div><div class="card"><b>งานที่ต้องให้ผู้จัดการอนุมัติ</b><ul class="mute small"><li>ปรับยอดเกินวงเงิน 100 หน่วยต่อรายการ เช่น ปรับสติ๊กเกอร์ Label จาก 200 เป็น 80 (ต่าง 120)</li><li>ผลนับต่างจากระบบเกินวงเงิน เช่น นับช่อง OPEN-01 ได้ 40 ระบบมี 100 (ต่าง 60) รอผู้จัดการกดบันทึก</li></ul><span class="mute small">ต่างไม่เกิน 100 หน่วย ทำเอง/บันทึกเองได้ ไม่เข้าคิวนี้</span></div>`}${rest.length ? `<h2>งานที่ต้องติดตาม · ${rest.length}</h2>` : ''}<div class="cards">${WF.html(S, rest) || (ap.length ? '' : empty('check', 'ไม่มีเรื่องต้องตามต่อ'))}</div>
     <a class="card" href="#/work"><div class="row"><span class="wk">${ic('clipboard')}</span><div class="grow"><b>งานหน้างาน</b><div class="mute small">${n ? `${n} งานรอพนักงาน` : 'ไม่มีงานค้าง'}</div></div>${ic('next')}</div></a></div>`; };
-  S.scan = goScan;
+  /* v.318: ยิงสินค้าในหน้าติดตาม → เปิดสต็อกการ์ด (ประวัติทั้งหมดของสินค้านั้น) ส่วนรหัสอื่นทำงานเหมือนเดิม */
+  S.scan = async code => { const t = await Repo.whereTo(code, App.ctx); const m = /^#\/stock\/p\/(\d+)$/.exec(t.href); Feedback.tick(); back_ = location.hash; App.go(m ? '#/report/card/' + m[1] : t.href); };
   S.fab = () => [App.can('doc') && { l: 'สร้าง PO', i: 'clipboard', run: newDoc('purchase_order') }, App.can('doc') && { l: 'สร้างใบงาน เบิก / ขาย / โอน', i: 'outbox', run: newDoc('issue_order') },
     App.can('count_post') && { l: 'เปิดใบนับ', i: 'count', run: () => App.go('#/count') }, ...RETURN_FAB()];
   return S;
