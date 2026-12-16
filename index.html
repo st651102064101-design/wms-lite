@@ -962,7 +962,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.393';
+const APP_VER = '2026.12.10.394';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6180,7 +6180,7 @@ async function stockScreen([k, id]) {
     };
     /* v.329: บรรทัดเล็กใต้ยอดในการ์ดสต็อก: จำนวนลังที่เหลือตอนนี้ (เฉพาะสินค้าที่ตั้งหน่วยลังไว้และมีลังเต็มอย่างน้อย 1) */
     /* v.393: คำอธิบายหน่วยในการ์ดสต็อก เช่น "1 ลัง = 4 แพ็ก · 1 แพ็ก = 6 ซอง" ให้ผู้ใช้รู้ความหมายของตัวเลขทันที */
-    const unitLegend = x => { const lv = [{ q: 1, n: baseName(x.product) }, ...(x.uoms || []).filter(u => !u.is_base && Number(u.qty_per_base) > 0).map(u => ({ q: Number(u.qty_per_base), n: uomName(u.uom_code) }))].sort((a, b) => a.q - b.q); const out = []; for (let i = 1; i < lv.length; i++) { const r = lv[i].q / lv[i - 1].q; if (!(r > 0) || lv[i].q === lv[i - 1].q) continue; out.push(`1 ${esc(lv[i].n)} = ${fmt(r3(r))} ${esc(lv[i - 1].n)}`); } return out.length ? `<div class="mute small" style="margin-top:2px;opacity:.85">${out.join(' · ')}</div>` : ''; };
+    const unitLegend = x => { const lv = [{ q: 1, n: baseName(x.product) }, ...(x.uoms || []).filter(u => !u.is_base && Number(u.qty_per_base) > 0).map(u => ({ q: Number(u.qty_per_base), n: uomName(u.uom_code) }))].sort((a, b) => a.q - b.q); const out = []; for (let i = 1; i < lv.length; i++) { const r = lv[i].q / lv[i - 1].q; if (!(r > 0) || lv[i].q === lv[i - 1].q || lv[i].n === lv[i - 1].n) continue; out.push(`1 ${esc(lv[i].n)} = ${fmt(r3(r))} ${esc(lv[i - 1].n)}`); } return out.length ? `<div class="mute small" style="margin-top:2px;opacity:.85">${out.join(' · ')}</div>` : ''; };
     const ctnLine = x => { const c = (x.uoms || []).find(u => !u.is_base && ['CTN', 'CT'].includes(String(u.uom_code).toUpperCase()) && Number(u.qty_per_base) > 0); if (!c) return ''; const q = Number(c.qty_per_base), n = Math.floor(x.on_hand / q + 1e-9); if (n <= 0) return ''; const rest = r3(x.on_hand - n * q); return `<div class="mute small" style="margin-top:4px">= ${fmt(n)} ${esc(uomName(c.uom_code))}${rest > 0 ? ` + ${fmt(rest)} ${esc(baseName(x.product))}` : ''}</div>`; };
     const locLine = x => {
       const rows = (x.rows || []).filter(i => i.on_hand_qty > 0);
