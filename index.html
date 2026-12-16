@@ -51,6 +51,7 @@ main{display:flex;flex-direction:column;outline:0}main>*{flex:1 0 auto;width:100
 .split.has-detail>.list{display:none}.split:not(.has-detail)>.detail{display:none}
 
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px;display:block;width:100%;text-align:left}
+.card.nw{position:relative}.card.nw::after{content:"";position:absolute;top:8px;right:8px;width:10px;height:10px;border-radius:50%;background:#E5322D;box-shadow:0 0 0 2px #fff;pointer-events:none;z-index:1}
 button.card,a.card{min-height:72px;color:inherit;text-decoration:none}
 @media (hover:hover){button.card:hover,a.card:hover{border-color:var(--c)}a.card.late:hover{border-left-color:var(--bad)}}
 .card.on{border:2px solid var(--c);padding:13px;background:var(--c-bg)}
@@ -951,7 +952,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.380';
+const APP_VER = '2026.12.10.381';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4770,7 +4771,7 @@ const App = {
   },
   render(top) {
     const s = this.screen; mainEl.innerHTML = s.html(); if (top !== false) { mainEl.scrollTop = 0; const d = mainEl.querySelector('.detail'); if (d) d.scrollTop = 0; }
-    AutoFilter.run(mainEl); if (s.after) s.after(); Dial.sync(); Scanner.focus();
+    AutoFilter.run(mainEl); if (s.after) s.after(); Dial.sync(); Scanner.focus(); Dots.scan();
   },
   /* ขั้นของ wizard ผูกกับปุ่มย้อนกลับของเครื่อง: ย้อนทีละขั้น ไม่หลุดออกทั้งงาน
      ห้ามใช้ history.go(-n) / history.back(): เมื่อประวัติเต็ม 50 รายการ Chrome อาจกระโดดออกนอกแอป
@@ -4824,6 +4825,27 @@ const Update = {
 const fabOf = s => ((s && (typeof s.fab === 'function' ? s.fab() : s.fab)) || []).filter(Boolean);
 const newDoc = ent => () => openForm(ent, null, () => App.route());
 /** ปุ่ม + ลอย เฉพาะหน้าที่มีงานสร้าง/เริ่มใหม่ มีงานเดียวกดแล้วทำเลย หลายงานกดแล้วเมนูกางขึ้น ปุ่ม .fab เดิมของหน้า (เพิ่มข้อมูลหลัก, นัดรถ) ใช้เป็นรายการแรก */
+/** v.381: จุดแดงมุมขวาบนของการ์ดที่ผู้ใช้ยังไม่เคยกดเข้าไปดู (แบบ notification dot) เก็บรายการที่เห็นแล้วต่อผู้ใช้ในเครื่อง */
+const Dots = {
+  max: 4000,
+  key() { return 'wms.seen.' + ((typeof App !== 'undefined' && App.user && App.user.user_id) || 0); },
+  load() { try { return new Set(JSON.parse(localStorage.getItem(this.key()) || '[]')); } catch (e) { return new Set(); } },
+  save(set) { try { localStorage.setItem(this.key(), JSON.stringify([...set].slice(-this.max))); } catch (e) { /* เต็ม ข้าม */ } },
+  id(el) {
+    if (el.closest('#sheet,.tile,[data-nodot]') || document.body.classList.contains('gate')) return '';
+    const route = location.hash.split('?')[0], href = el.getAttribute('href'), d = el.dataset;
+    const k = href || [d.act, d.id, d.key, d.c, d.i, d.lpn, d.loc].filter(x => x != null && x !== '').join(':') || '';
+    const t = (el.querySelector('b,strong,.cut') || el).textContent.trim().slice(0, 60);
+    return href ? href : route + '|' + (k || '') + '|' + t;
+  },
+  scan() {
+    if (!mainEl) return; const seen = this.load();
+    mainEl.querySelectorAll('.card').forEach(el => { const i = this.id(el); if (!i) { el.classList.remove('nw'); return; } el.dataset.dk = i; el.classList.toggle('nw', !seen.has(i)); });
+  },
+  mark(el) { const i = el.dataset.dk; if (!i) return; const seen = this.load(); if (!seen.has(i)) { seen.add(i); this.save(seen); } el.classList.remove('nw'); }
+};
+document.addEventListener('click', e => { const c = e.target.closest && e.target.closest('#main .card'); if (c) Dots.mark(c); }, true);
+if (typeof MutationObserver !== 'undefined') { let q = 0; new MutationObserver(() => { if (q) return; q = requestAnimationFrame(() => { q = 0; Dots.scan(); }); }).observe(mainEl, { childList: true, subtree: true }); }
 const Dial = {
   list: [], bound: false,
   items() {
