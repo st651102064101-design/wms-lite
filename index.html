@@ -638,10 +638,10 @@ header #btnSet:active svg.i{transform:scale(.88)}
 .rk-meta{margin-left:auto;color:var(--mute);font-size:13px}
 .rk-cnt{background:#DDF3E5;color:#12693A;border:1px solid #A7DDB9;border-radius:999px;padding:2px 10px;font-weight:700;font-size:13px;white-space:nowrap}
 .rk-fold{border:0;background:none;width:36px;height:36px;display:grid;place-items:center;border-radius:10px;color:inherit;cursor:pointer}.rk-fold svg.i{transform:rotate(180deg);transition:transform .18s}.rk-fold.shut svg.i{transform:none}
-.rk-body{margin-top:10px;overflow-x:auto}
-.rk-r{display:grid;grid-template-columns:54px 1fr;align-items:center;gap:8px;min-width:max-content}
+.rk-body{margin-top:10px;overflow-x:auto;overflow-y:hidden;padding-bottom:10px}
+.rk-r{display:grid;grid-template-columns:54px max-content;align-items:center;gap:8px;min-width:max-content}
 .rk-lv{background:#EEF2FF;color:#1E3A8A;border:1px solid #C7D2FE;border-radius:8px;font-weight:700;font-size:13px;text-align:center;padding:6px 0}
-.rk-bay{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(78px,1fr));gap:6px;padding:6px 16px 4px;border-bottom:7px solid #F2802B;box-shadow:0 2px 0 #C2560C}
+.rk-bay{position:relative;display:grid;grid-template-columns:repeat(var(--n),minmax(84px,128px));justify-content:start;gap:8px;padding:6px 16px 4px;border-bottom:7px solid #F2802B;box-shadow:0 2px 0 #C2560C}
 .rk-bay.hd{border-bottom:0;box-shadow:none;padding:6px 16px 2px}
 .rk-bay::before,.rk-bay::after{content:"";position:absolute;top:0;bottom:-9px;width:10px;background:repeating-linear-gradient(180deg,transparent 0 7px,rgba(255,255,255,.55) 7px 10px),linear-gradient(90deg,#1E3A8A,#3B82F6 55%,#1E3A8A)}
 .rk-bay.hd::before,.rk-bay.hd::after{bottom:0}
@@ -892,7 +892,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.337';
+const APP_VER = '2026.12.10.338';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
