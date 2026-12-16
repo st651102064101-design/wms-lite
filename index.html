@@ -230,9 +230,9 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 }
 @media (min-width:768px){
   body.gate main{display:flex;overflow:auto}
-  body.gate main>.pin{flex:none;height:auto;max-height:none;max-width:440px;margin:auto;justify-content:center;gap:20px;padding:28px 32px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);overflow:visible}
+  body.gate main>.pin{flex:none;height:auto;max-height:none;max-width:440px;margin:0 auto;justify-content:center;gap:20px;padding:28px 32px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);overflow:visible}
   body.gate .pin-top b{font-size:26px}.pad{flex:none;grid-template-rows:repeat(4,76px);gap:12px}.pad .btn{font-size:28px}
-  body.gate main>.pane{max-width:560px;width:100%;margin:auto;padding:28px 32px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);height:auto;max-height:calc(100vh - 48px);overflow:hidden;display:flex;flex-direction:column}
+  body.gate main>.pane{max-width:560px;width:100%;margin:0 auto;padding:28px 32px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);height:auto;max-height:100%;overflow:hidden;display:flex;flex-direction:column}
   body.gate main>.pane>h1,body.gate main>.pane>.lq,body.gate main>.pane>p{flex:none}
   body.gate main>.pane{max-width:760px!important}
   body.gate #llist .cards{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -479,11 +479,11 @@ body.fbar-off .fbar{display:none}
 /* v.238: การ์ดผู้ใช้หน้าเข้าระบบ เห็นขอบชัดขึ้น */
 #app .card[data-act=u], main .card[data-act=u]{border:1px solid #E3E7EE;box-shadow:0 1px 3px rgba(17,24,32,.07)}
 #app .card[data-act=u]:hover, #app .card[data-act=u]:focus-visible{border-color:var(--pri);box-shadow:0 2px 8px rgba(47,75,219,.14)}
-/* v.239: หน้า PIN บนจอแคบ ให้เป็นการ์ดกลางจอเหมือนจอกว้าง */
-body.gate main{display:flex;align-items:center;justify-content:center;overflow:auto}
+/* v.239/v.397: กลางจอเมื่อพอดี · ยาวเกินไม่ตัดขอบบน (safe center) */
+body.gate main{display:flex;align-items:safe center;justify-content:safe center;overflow:auto;padding:24px 12px;box-sizing:border-box}
 /* จอแคบ (เครื่องยิง): วางเนื้อหาชิดบน ไม่จัดกลาง เพราะการจัดกลางดันส่วนบนหลุดขอบบนจนเลื่อนไม่ถึง (v.308) */
-@media (max-width:767px){body.gate main{align-items:flex-start;justify-content:flex-start}body.gate main>*{margin-top:12px!important;margin-bottom:12px!important}}
-body.gate main>.pin{flex:none;height:auto;max-height:none;width:calc(100% - 24px);max-width:440px;margin:auto;justify-content:center;gap:16px;padding:20px 20px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);overflow:visible}
+@media (max-width:767px){body.gate main{align-items:flex-start;justify-content:flex-start;padding:12px}body.gate main>*{margin-top:0!important;margin-bottom:0!important}}
+body.gate main>.pin{flex:none;height:auto;max-height:none;width:calc(100% - 24px);max-width:440px;margin:0 auto;justify-content:center;gap:16px;padding:20px 20px;background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 8px 30px rgba(17,24,32,.1);overflow:visible}
 body.gate .pad{flex:none;grid-template-rows:repeat(4,64px);gap:10px}
 body.gate .pad .btn{font-size:26px}
 /* v.241: ปุ่มตัวกรองบนจอแคบไม่บีบข้อความจนเหลือตัวเดียว */
@@ -681,8 +681,8 @@ header #btnSet:active svg.i{transform:scale(.88)}
 .fl .rk-cell{height:66px;width:100%}
 .fl .rk-cell.empty{border:2px dashed #B8C0CA;background:rgba(255,255,255,.55)}
 .fl-bay.lp .rk-lbl::after{content:"✓";display:inline-grid;place-items:center;width:14px;height:14px;margin-left:4px;border-radius:50%;background:#16A34A;color:#fff;font-size:10px;vertical-align:middle}
-/* v.340: หน้าเลือกผู้ใช้ตอนจอกว้าง: เลื่อนเฉพาะในรายการ ไม่มีแถบเลื่อนของหน้าด้านนอก */
-@media (min-width:768px) and (min-height:501px){body.gate main{overflow:hidden;overflow:clip}body.gate main>.pane{max-height:calc(var(--vvh,100dvh) - 32px)}html:has(body.gate){overflow:hidden;overflow:clip}}
+/* v.340/v.397: จอกว้าง — กล่องสูงไม่เกินพื้นที่ main (กันตัดขอบบนจาก center+clip) · เลื่อนในรายการ */
+@media (min-width:768px) and (min-height:501px){body.gate main{overflow:auto}body.gate main>.pane{max-height:100%}html:has(body.gate){overflow:hidden;overflow:clip}}
 /* v.341: เสาแบ่งช่องในชั้นแร็ค (เหล็กแนวตั้งระหว่างช่อง) */
 .rk-cell+.rk-cell::before{content:"";position:absolute;left:-7px;top:-8px;bottom:-14px;width:6px;border-radius:2px;background:linear-gradient(90deg,#1E3A8A,#3B82F6 55%,#1E3A8A);z-index:0}
 .rk-cell{z-index:1}
@@ -962,7 +962,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.396';
+const APP_VER = '2026.12.10.397';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
