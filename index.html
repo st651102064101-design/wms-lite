@@ -806,7 +806,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.300';
+const APP_VER = '2026.12.10.301';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4642,6 +4642,7 @@ const Update = {
       /* เปิดจากเซิร์ฟเวอร์ของคลัง (no-store) ไม่ต้องถามผู้ใช้: ข้อมูลอยู่ที่เซิร์ฟเวอร์ รีโหลดเองตอนเปิดแอป หรือตอนกลับมาหน้าหลัก (ไม่ขัดจังหวะงานที่กำลังทำ) */
       if (API) { const go = () => location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash);
         if (!this.started) return go(); this.pending = go; return; }
+      if (!window.AndroidRfid) return; /* เว็บธรรมดาไม่ถาม (v.301) เฉพาะแอปบนเครื่องยิงเท่านั้น */
       if (await Sheet.confirm('มีเวอร์ชันใหม่', `<p>ตอนนี้ ${APP_VER} → ใหม่ ${esc(v)}</p><p class="mute">ข้อมูลในเครื่องไม่หาย</p>`, 'อัปเดตเลย', 'download')) location.replace(location.pathname + '?v=' + encodeURIComponent(v) + location.hash);
     } catch (e) { /* ออฟไลน์หรือดึงไม่ได้: ใช้เวอร์ชันเดิมต่อ */ }
   },
