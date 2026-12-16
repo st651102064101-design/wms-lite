@@ -818,6 +818,7 @@ const COL_DEFAULTS = {
   purchase_order: { assigned_to: null, po_type: 'PO', customer_id: null, ref_issue_id: null },
   po_line: { unit_cost: null, lot_id: null },
   count_task: { assigned_to: null },   // assigned_to INT FK -> app_user NULL = ใครก็ทำได้ (ใช้กับ issue_order / purchase_order / count_task)
+  issue_allocation: { allocated_at: null },   // v.325: เวลาที่จอง (จองก่อนหน้านี้ไม่มีเวลา = NULL) allocated_at DATETIME NULL
   issue_order: { assigned_to: null, to_wh_id: null, parent_issue_id: null, cancelled_at: null, cancelled_by: null, cancel_note: null, carrier: null, tracking_no: null, vehicle_no: null, driver_name: null, shipped_at: null, shipped_by: null },   // ข้อมูลส่งออก NVARCHAR NULL, shipped_at DATETIME2 NULL, shipped_by FK NULL
   goods_receipt_line: { disposition: 'GOOD' },
   epc_map: { is_prefix: 0 },   // is_prefix BIT: 1 = epc เป็นส่วนหัว แท็กที่ขึ้นต้นแบบนี้ทั้งหมดเป็นสินค้านี้ (ผู้ขายเดียวกัน ต่างกันแค่เลขท้าย)
@@ -851,7 +852,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.324';
+const APP_VER = '2026.12.10.325';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2715,7 +2716,7 @@ function createRepo(store) {
           const q = qtyOf(d.manual.qty); if (!(q > 0)) fail('BAD_QTY', 'จำนวนต้องมากกว่า 0'); if (q > l.short_base) fail('OVER_ALLOC', `จองได้อีก ${fmt(l.short_base)} ${l.product.base_uom}`); if (q > f.available_qty) fail('OVER_AVAILABLE', `แถวนี้พร้อมใช้ ${fmt(f.available_qty)}`);
           if (l.product.is_serial_tracked && !Number.isInteger(q)) fail('BAD_QTY', 'สินค้า S/N ต้องเป็นจำนวนเต็ม');
           const row = get(db, 'inventory', 'stock_id', f.stock_id); inv.change(row, 0, q);
-          db.issue_allocation.push({ alloc_id: nextId(db, 'issue_allocation', 'alloc_id'), issue_order_id: o.issue_order_id, line_no: l.line_no, stock_id: row.stock_id, alloc_qty_base: q, picked_qty_base: 0, alloc_status: 'OPEN' });
+          db.issue_allocation.push({ alloc_id: nextId(db, 'issue_allocation', 'alloc_id'), issue_order_id: o.issue_order_id, line_no: l.line_no, stock_id: row.stock_id, alloc_qty_base: q, picked_qty_base: 0, alloc_status: 'OPEN', allocated_at: now() });
           rebalance(db, row); syncIssue(db, o); return { issue_no: o.issue_no, issue_status: o.issue_status, lines: [{ line_no: l.line_no, sku: l.product.sku, uom: l.product.base_uom, got: q, short: r3(l.short_base - q) }] };
         }
         for (const l of issueLines(db, o, ctx)) {
@@ -2724,7 +2725,7 @@ function createRepo(store) {
             if (left <= 0) break;
             const row = get(db, 'inventory', 'stock_id', f.stock_id), q = r3(Math.min(left, f.available_qty));
             inv.change(row, 0, q); left = r3(left - q);
-            db.issue_allocation.push({ alloc_id: nextId(db, 'issue_allocation', 'alloc_id'), issue_order_id: o.issue_order_id, line_no: l.line_no, stock_id: row.stock_id, alloc_qty_base: q, picked_qty_base: 0, alloc_status: 'OPEN' });
+            db.issue_allocation.push({ alloc_id: nextId(db, 'issue_allocation', 'alloc_id'), issue_order_id: o.issue_order_id, line_no: l.line_no, stock_id: row.stock_id, alloc_qty_base: q, picked_qty_base: 0, alloc_status: 'OPEN', allocated_at: now() });
             rebalance(db, row);
           }
           res.push({ line_no: l.line_no, sku: l.product.sku, uom: l.product.base_uom, got: r3(l.short_base - left), short: left });
@@ -3401,12 +3402,13 @@ function createRepo(store) {
         /* v.324: แตะขั้นไหนในแถบ จะดูรายการของขั้นนั้นได้ (ล่าสุดก่อน ไม่เกิน 100 รายการ) */
         const tItems = f => groupTxn(db, raw.filter(f)).reverse().slice(0, 100).map(g => ({ at: g.at, text: TXN_NAME[g.type] + ' ' + Math.abs(g.qty) + (g.lot_no && g.lot_no !== 'NO-LOT' ? ' · ' + g.lot_no : ''), sub: [[g.from, g.to].filter(Boolean).join(' → '), g.ref, g.by].filter(Boolean).join(' · '), href: '' }));
         const oItems = (list, atOf) => list.map(o => ({ at: atOf(o), text: o.issue_no, sub: ISSUE_NAME[o.issue_status] || o.issue_status, href: '#/issue/' + o.issue_order_id })).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 100);
+        const bookAt = list => db.issue_allocation.filter(a => list.some(o => o.issue_order_id === a.issue_order_id) && a.allocated_at && db.issue_line.some(l => l.issue_order_id === a.issue_order_id && l.line_no === a.line_no && l.product_id === p.product_id)).map(a => a.allocated_at).sort()[0] || null;
         const pkOf = o => db.ship_package.filter(x => x.issue_order_id === o.issue_order_id && x.closed_at).map(x => x.closed_at).sort()[0] || null;
         const toStore = t => { const l = locOf(t.to_location_id); return (t.txn_type === 'RECEIVE' || t.txn_type === 'MOVE') && l && !isRcv(l); }, fromStore = t => { const l = locOf(t.from_location_id); return (t.txn_type === 'MOVE' || t.txn_type === 'SPLIT') && l && !isRcv(l); };
         const stages = [
           { k: 'recv', label: 'รับเข้า', at: firstAt(t => t.txn_type === 'RECEIVE'), done: raw.some(t => t.txn_type === 'RECEIVE'), items: tItems(t => t.txn_type === 'RECEIVE') },
           { k: 'store', label: 'เก็บในคลัง', sub: (n => n ? 'ย้าย ' + n + ' ครั้ง' : '')(raw.filter(t => { const l = locOf(t.from_location_id); return (t.txn_type === 'MOVE' || t.txn_type === 'SPLIT') && l && !isRcv(l); }).length), at: firstAt(toStore), done: false, items: tItems(t => toStore(t) || fromStore(t)) },
-          { k: 'book', label: 'จองใบงาน', at: null, note: booked.length ? booked.length + ' ใบ' : '', done: booked.length > 0, items: oItems(booked, () => null) },
+          { k: 'book', label: 'จองใบงาน', at: bookAt(booked), note: booked.length && !bookAt(booked) ? booked.length + ' ใบ' : '', done: booked.length > 0, items: oItems(booked, o => bookAt([o])) },
           { k: 'pick', label: 'หยิบ', at: pickAt, done: !!pickAt, items: tItems(t => t.txn_type === 'PICK') },
           { k: 'pack', label: 'แพ็ค', at: pkAt, note: packed.length && !pkAt ? packed.length + ' ใบ' : '', done: packed.length > 0, items: oItems(packed, pkOf) },
           { k: 'ship', label: 'ส่งออก', at: shAt, note: shipped.length && !shAt ? shipped.length + ' ใบ' : '', done: shipped.length > 0, items: oItems(shipped, o => o.shipped_at) }];
