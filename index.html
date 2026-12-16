@@ -847,7 +847,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.320';
+const APP_VER = '2026.12.10.321';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3403,6 +3403,8 @@ function createRepo(store) {
           { k: 'pack', label: 'แพ็ค', at: pkAt, note: packed.length && !pkAt ? packed.length + ' ใบ' : '', done: packed.length > 0 },
           { k: 'ship', label: 'ส่งออก', at: shAt, note: shipped.length && !shAt ? shipped.length + ' ใบ' : '', done: shipped.length > 0 }];
         stages.forEach(x => { if (x.at) x.done = true; });
+        const lastDone = stages.reduce((a, x, i) => x.done ? i : a, -1);   /* ขั้นที่ข้ามไป (เช่น ไม่เคยย้าย) ถือว่าผ่านแล้วถ้าขั้นหลังผ่านแล้ว */
+        stages.forEach((x, i) => { if (i < lastDone && !x.done) { x.done = true; x.skipped = true; } });
         return { kpi: [['ยกมา', open], ['เข้า', sum(rows, x => x.in || 0)], ['ออก', sum(rows, x => x.out || 0)], ['คงเหลือ', bal]], cols, rows: rows.reverse(), stages };
       }
       if (name === 'ledger') {
@@ -6721,7 +6723,7 @@ const REPORTS = { whs: ['ภาพรวมทุกคลัง', 'warehouse'],
 const REPORT_GROUPS = [['ภาพรวม', ['whs', 'category', 'owner', 'value', 'move', 'aging', 'transit']], ['สต็อก', ['card', 'stock', 'ledger', 'rack', 'replen', 'reorder', 'expiry', 'abc', 'dead']], ['รับเข้า / ส่งออก', ['po', 'issue', 'shipped', 'packed']], ['ตรวจสอบย้อนหลัง', ['adjust', 'barcode', 'shift']]];
 const KPI_LINK = { 'มูลค่าคงคลัง': '#/report/value', 'PO ค้าง': '#/report/po', 'ใบงานเลยกำหนด': '#/report/issue', 'ช่องกำลังนับ': '#/count', 'ถึงจุดเติม': '#/report/replen' };
 /** แถบสถานะสินค้า (v.319): ขั้นที่ผ่านแล้วติ๊กพร้อมวันเวลา ขั้นที่ยังไม่ถึงเป็นสีเทา */
-const stageBar = st => { const last = st.reduce((a, x, i) => x.done ? i : a, -1); return `<div class="trk" role="list" aria-label="สถานะสินค้า">${st.map((x, i) => `<div class="trk-s${x.done ? ' on' : ''}${i === last ? ' now' : ''}" role="listitem"><div class="trk-d">${x.done ? ic('check') : ''}</div><b>${esc(x.label)}</b><span>${x.at ? esc(when(x.at)) : x.done ? esc(x.note || '') : 'รอ...'}</span></div>`).join('')}</div>`; };
+const stageBar = st => { const last = st.reduce((a, x, i) => x.done ? i : a, -1); return `<div class="trk" role="list" aria-label="สถานะสินค้า">${st.map((x, i) => `<div class="trk-s${x.done ? ' on' : ''}${i === last ? ' now' : ''}" role="listitem"><div class="trk-d">${x.done ? ic('check') : ''}</div><b>${esc(x.label)}</b><span>${x.at ? esc(when(x.at)) : x.done ? esc(x.note || (x.skipped ? 'ไม่มีบันทึก' : '')) : 'รอ...'}</span></div>`).join('')}</div>`; };
 async function reportScreen([name, pid]) {
   const R = REPORTS[name], S = { parent: name ? '#/report' : App.home(), days: 30, q: '' }, dated = name === 'card' || name === 'ledger' || name === 'adjust' || name === 'barcode' || name === 'move' || name === 'shipped' || name === 'packed' || name === 'owner' || name === 'shift', ranged = name === 'expiry' || name === 'dead' || name === 'abc'; if (ranged) S.days = 90; if (pid) S.pid = Number(pid);
   S.reload = async () => { if (!R) { S.d = await Repo.report('dash', {}, App.ctx); return; } if (name === 'card') S.products = await Repo.listProducts(); let from = null; if (dated && S.days) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - S.days + 1); from = dt(d); } S.d = await Repo.report(name, { from, product_id: S.pid, days: ranged ? S.days : null }, App.ctx); };
