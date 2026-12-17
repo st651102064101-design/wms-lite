@@ -83,6 +83,9 @@ button.card,a.card{min-height:72px;color:inherit;text-decoration:none}
 .pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .loc-pill[data-href]{cursor:pointer}.loc-pill[data-href]:hover,.loc-pill[data-href]:focus-visible{outline:2px solid var(--c);outline-offset:1px}
 .loc-big[data-href]{display:inline-block}
+/* v.413: สถานะปกติ (พร้อมใช้) ไม่ใช้แคปซูล — กันเข้าใจว่าเป็นปุ่ม; ใกล้หมด/หมด/จอง และป้ายช่องยังเป็น pill */
+.stk-st{display:inline-flex;align-items:center;gap:4px;font-size:15px;font-weight:700;line-height:1.25;white-space:nowrap}
+.stk-st.ok{color:var(--ok)}
 .pwrap{display:flex;gap:10px;align-items:center}.pth{width:48px;height:48px;border-radius:8px;object-fit:cover;flex:none;background:var(--soft)}.thumbs .main{position:absolute;left:4px;top:4px;background:var(--ok);color:#fff;font-size:11px;padding:1px 6px;border-radius:8px}.thumbs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .thumbs button{aspect-ratio:1;padding:0;border:1px solid var(--line);border-radius:var(--r);overflow:hidden;background:var(--soft);display:grid;place-items:center;color:var(--mute);font-size:13px;text-align:center}
 .thumbs img{width:100%;height:100%;object-fit:cover;display:block}.thumbs .ico-big svg{width:36px;height:36px}
@@ -993,7 +996,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.412';
+const APP_VER = '2026.12.10.413';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6277,7 +6280,7 @@ async function stockScreen([k, id]) {
     const stLine = x => {
       if (x.stock_state === 'OUT') return `<span class="pill bad">${ic('x')}หมด</span>`;
       if (x.stock_state === 'LOW') return `<span class="pill warn">${ic('alert')}ใกล้หมด</span><span class="mute small">เหลือ ${fmt(x.available)} · สั่งเมื่อต่ำกว่า ${fmt(x.reorder)}</span>`;
-      return `<span class="pill ok">พร้อมใช้</span>${x.allocated ? `<span class="pill warn">${ic('mark')}จอง ${fmt(x.allocated)}</span>` : ''}`;
+      return `<span class="stk-st ok">พร้อมใช้</span>${x.allocated ? `<span class="pill warn">${ic('mark')}จอง ${fmt(x.allocated)}</span>` : ''}`;
     };
     /* v.329: บรรทัดเล็กใต้ยอดในการ์ดสต็อก: จำนวนลังที่เหลือตอนนี้ (เฉพาะสินค้าที่ตั้งหน่วยลังไว้และมีลังเต็มอย่างน้อย 1) */
     /* v.393: คำอธิบายหน่วยในการ์ดสต็อก เช่น "1 ลัง = 4 แพ็ก · 1 แพ็ก = 6 ซอง" ให้ผู้ใช้รู้ความหมายของตัวเลขทันที */
@@ -6300,7 +6303,7 @@ async function stockScreen([k, id]) {
     const f = (act, label, val, on) => `<button class="fbtn ${on ? 'on' : ''}" data-act="${act}"><span class="mute small">${label}</span><b class="cut">${esc(val)}</b>${ic('down')}</button>`;
     return `<div class="fbar"><div class="frow">${f('fst', 'สถานะ', ST_NAME[S.st], !!S.st)}${f('fcat', 'หมวด', S.cat || 'ทุกหมวด', !!S.cat)}${S.st || S.cat ? `<button class="fclr" data-act="fclr" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`; };
   const listHtml = () => `${top_('สต็อก')}${methodSeg('stock', false)}${Scanner.box('ยิงหรือค้นหา', { icon: 'search', value: S.q, id: 'q' })}<div id="chips">${chips()}</div><div class="cards" id="res">${results()}</div>${App.can('count') ? moreCard('#/stock/extra', Rfid.ready ? 'นับสต็อก · เขียนแท็ก · เรดาร์' : 'นับสต็อก') : ''}`;
-  const rowCard = i => `<button class="card ${S.sel === i.stock_id ? 'on' : ''} ${i.on_hand_qty ? '' : 'off'}" data-act="sel" data-id="${i.stock_id}" aria-pressed="${S.sel === i.stock_id}"><div class="row"><div class="grow">${k === 'p' || k === 's' ? `${locBig(i.location)}<div class="mute small">${esc(locWords(i.location))}</div>` : prod(i.product)}</div><div style="text-align:right"><span class="mid">${fmt(i.on_hand_qty)}</span> <span class="unit">${esc(baseName(i.product))}</span></div></div><div class="pills"><span class="pill ok">พร้อมใช้ ${fmt(i.available_qty)}</span>${i.allocated_qty ? `<span class="pill warn">${ic('mark')}จอง ${fmt(i.allocated_qty)}</span>` : ''}${holdPill(i.location)}${expPill(i.lot)}${packTxt(i.on_hand_qty, i.product)}${k === 't' ? '' : i.pallet ? palTxt(i.pallet) : noPal}${lotTxt(i.lot)}${k === 'l' || k === 'p' || k === 's' ? '' : locPill(i.location)}${i.src ? `<div class="mute small" style="width:100%">รับจาก ${esc(i.src.supplier || '-')} · PO ${esc(i.src.po_no || '-')} · ${esc(i.src.gr_no || '')}</div>` : ''}</div></button>`;
+  const rowCard = i => `<button class="card ${S.sel === i.stock_id ? 'on' : ''} ${i.on_hand_qty ? '' : 'off'}" data-act="sel" data-id="${i.stock_id}" aria-pressed="${S.sel === i.stock_id}"><div class="row"><div class="grow">${k === 'p' || k === 's' ? `${locBig(i.location)}<div class="mute small">${esc(locWords(i.location))}</div>` : prod(i.product)}</div><div style="text-align:right"><span class="mid">${fmt(i.on_hand_qty)}</span> <span class="unit">${esc(baseName(i.product))}</span></div></div><div class="pills"><span class="stk-st ok">พร้อมใช้ ${fmt(i.available_qty)}</span>${i.allocated_qty ? `<span class="pill warn">${ic('mark')}จอง ${fmt(i.allocated_qty)}</span>` : ''}${holdPill(i.location)}${expPill(i.lot)}${packTxt(i.on_hand_qty, i.product)}${k === 't' ? '' : i.pallet ? palTxt(i.pallet) : noPal}${lotTxt(i.lot)}${k === 'l' || k === 'p' || k === 's' ? '' : locPill(i.location)}${i.src ? `<div class="mute small" style="width:100%">รับจาก ${esc(i.src.supplier || '-')} · PO ${esc(i.src.po_no || '-')} · ${esc(i.src.gr_no || '')}</div>` : ''}</div></button>`;
   const detail = () => {
     const v = S.v, title = v.serial ? v.serial.serial_no : v.product ? v.product.product_name : v.pallet ? v.pallet.lpn : v.location.loc_code, sub = v.serial ? v.product.product_name : v.product ? v.product.sku + (v.owner_name ? ' · ของ ' + v.owner_name : '') : v.pallet ? (v.location ? v.location.loc_code : '') + ' · ' + v.pallet.status : locWords(v.location);
     const on = v.rows.filter(r => r.on_hand_qty > 0), zero = v.rows.filter(r => !r.on_hand_qty), can = App.can('adjust'), sel = v.rows.find(r => r.stock_id === S.sel);
