@@ -34,9 +34,9 @@ svg.i{width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .uom-lad-n{font-weight:700;color:var(--ink)}
 .uom-lad-x{display:inline-flex;align-items:center;gap:2px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--c);letter-spacing:-0.02em}
 .uom-lad-x svg{width:14px;height:10px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
-.stk-uom .uom-lad-go{display:inline-flex;align-items:center;margin-left:2px;vertical-align:middle}
-.stk-uom .uom-lad-go svg.i{width:16px;height:16px;color:var(--mute)}
-@media (hover:hover){.stk-uom:hover .uom-lad-go svg.i,.stk-uom:focus-visible .uom-lad-go svg.i{color:var(--ink)}}
+.uom-lad-go{display:inline-flex;align-items:center;margin-left:2px;vertical-align:middle}
+.uom-lad-go svg.i{width:16px;height:16px;color:var(--mute)}
+@media (hover:hover){.stk-uom:hover .uom-lad-go svg.i,.stk-uom:focus-visible .uom-lad-go svg.i,button.card:hover .uom-lad-go svg.i{color:var(--ink)}}
 .row,.card.row{display:flex;align-items:center;gap:12px}.num{font-variant-numeric:tabular-nums}
 
 #rest:empty,#msg:empty{display:none}
@@ -996,7 +996,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.413';
+const APP_VER = '2026.12.10.414';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5073,14 +5073,26 @@ const uomLadderHtml = pairs => {
   const arr = '<svg viewBox="0 0 14 10" aria-hidden="true"><path d="M1 5h10M8 2l4 3-4 3"/></svg>';
   return `<span class="uom-lad">${uomLadderSteps(pairs).map((s, i) => (i ? `<span class="uom-lad-x">×${fmt(s.x)}${arr}</span>` : '') + `<span class="uom-lad-n">${esc(s.n)}</span>`).join('')}</span>`;
 };
-/** ชีตอ่านหน่วยแปลง + คงเหลือตอนนี้; มีสิทธิ์ master = ปุ่มแก้หน่วยแปลง */
+/** v.414: ชีตอ่านหน่วย — สินค้า→หน้ารายละเอียด · ตารางหน่วย (master)→แก้หน่วย · คงเหลืออ่านอย่างเดียว · ไม่มีปากกาหัวชีต */
 const uomInfoOpen = x => {
   const p = x.product, uoms = x.uoms || p.uoms || [], lv = uomLevels(p, uoms), pairs = uomPairs(lv), pack = packs(x.on_hand, uoms, p.base_label);
-  const counts = lv.filter(l => l.q > 1).map(l => { const n = Math.floor(Number(x.on_hand) / l.q + 1e-9); return n > 0 ? `<span class="pill">${fmt(n)} ${esc(l.n)}</span>` : ''; }).filter(Boolean).join('');
-  const table = pairs.length ? `<div style="margin-bottom:10px">${uomLadderHtml(pairs)}</div>${pairs.map(t => `<div>1 ${esc(t.hi.n)} = ${fmt(t.r)} ${esc(t.lo.n)}</div>`).join('')}` : '<span class="mute">ไม่มีหน่วยแปลง</span>';
-  Sheet.open({ title: 'หน่วยของสินค้า', body: `<div class="card">${prod(p)}</div><h2>ตารางหน่วย</h2><div class="card">${table}</div><h2>คงเหลือตอนนี้</h2><div class="card"><div class="big">${fmt(x.on_hand)} <span class="unit">${esc(baseName(p))}</span></div>${pack ? `<div class="mute" style="margin-top:6px">= ${esc(pack)}</div>` : ''}${counts ? `<div class="pills" style="margin-top:8px">${counts}</div>` : ''}</div>`,
-    foot: App.can('master') ? btn('edituom', 'edit', 'แก้หน่วยแปลง') : '',
-    act: { edituom() { const pid = p.product_id, scr = App.screen; Sheet.close(); openForm('product', pid, async () => { if (scr && scr.reload) { await scr.reload(); App.render(false); } }); } } });
+  const canEdit = App.can('master');
+  const editUom = () => { const pid = p.product_id, scr = App.screen; Sheet.close(); openForm('product', pid, async () => { if (scr && scr.reload) { await scr.reload(); App.render(false); } }); };
+  const tableInner = pairs.length ? `${uomLadderHtml(pairs)}${canEdit ? `<span class="uom-lad-go" aria-hidden="true">${ic('next')}</span>` : ''}` : `<span class="mute">${canEdit ? 'ยังไม่มีหน่วยแปลง · แตะเพื่อเพิ่ม' : 'ไม่มีหน่วยแปลง'}</span>${canEdit ? `<span class="uom-lad-go" aria-hidden="true">${ic('next')}</span>` : ''}`;
+  const tableCard = canEdit
+    ? `<button type="button" class="card" data-act="edituom" style="text-align:left;width:100%" aria-label="แก้หน่วยแปลง">${tableInner}</button>`
+    : `<div class="card">${tableInner}</div>`;
+  Sheet.open({
+    title: 'หน่วยของสินค้า',
+    body: `<button type="button" class="card" data-act="goprod" style="text-align:left;width:100%" aria-label="ดูสต็อก ${esc(p.product_name)}"><div class="row"><div class="grow">${prod(p)}</div>${ic('next')}</div></button>
+      <h2>ตารางหน่วย</h2>${tableCard}
+      <h2>คงเหลือตอนนี้</h2><div class="card"><div class="big">${fmt(x.on_hand)} <span class="unit">${esc(baseName(p))}</span></div>${pack ? `<div class="mute" style="margin-top:6px">= ${esc(pack)}</div>` : ''}</div>`,
+    foot: canEdit ? btn('edituom', 'edit', 'แก้หน่วยแปลง') : '',
+    act: {
+      edituom: editUom,
+      goprod() { Sheet.close(); App.go('#/stock/p/' + p.product_id); }
+    }
+  });
 };
 const link_ = (ent, label) => `<a class="btn thin" href="#/master/${ent}">${ic('plus')}${label}</a>`;
 const need_ = (msg, ent) => `<div class="notice">${ic('alert')}<span>${msg}</span></div>${link_(ent, 'เพิ่ม' + ENT[ent].title)}`;
