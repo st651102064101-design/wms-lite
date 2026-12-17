@@ -642,10 +642,12 @@ button.trk-s{background:none;border:0;font:inherit;color:inherit;padding:0}
 .trk-s span{font-size:11px;color:#64748b;line-height:1.2}
 .trk-s:not(.on) b{color:#94a3b8}
 /* v.326: การ์ดงานด่วน/เลยกำหนด ไอคอนสีแดง · ตอนชี้/กด วงกลมไอคอนเต็มสีและไอคอนเป็นสีขาว (ไม่ใช้ดำ/น้ำเงิน) */
-a.card.late .wk{background:var(--bad-bg)}
-a.card.late .wk svg.i{color:var(--bad)}
-a.card:active .wk{background:var(--c,var(--ink))}a.card:active .wk svg.i{color:#fff}a.card.late:active .wk{background:var(--bad)}
-@media (hover:hover){a.card:hover .wk{background:var(--c,var(--ink))}a.card:hover .wk svg.i{color:#fff}a.card.late:hover .wk{background:var(--bad)}}
+a.card.late .wk,.card.t-bad .wk{background:var(--bad-bg)}
+a.card.late .wk svg.i,.card.t-bad .wk svg.i{color:var(--bad)}
+.card.t-warn .wk{background:var(--warn-bg)}.card.t-warn .wk svg.i{color:var(--warn)}
+.card.t-info .wk{background:var(--info-bg)}.card.t-info .wk svg.i{color:var(--info)}
+a.card:active .wk{background:var(--c,var(--ink))}a.card:active .wk svg.i{color:#fff}a.card.late:active .wk,.card.t-bad:active .wk{background:var(--bad)}.card.t-warn:active .wk{background:var(--warn)}.card.t-info:active .wk{background:var(--info)}
+@media (hover:hover){a.card:hover .wk{background:var(--c,var(--ink))}a.card:hover .wk svg.i{color:#fff}a.card.late:hover .wk,.card.t-bad:hover .wk{background:var(--bad)}.card.t-warn:hover .wk{background:var(--warn)}.card.t-info:hover .wk{background:var(--info)}}
 /* v.328: ปุ่มข้อมูลหลัก (ลิงก์ไอคอนปรับแต่ง) มีการตอบสนองเหมือนปุ่มอื่นตอนชี้และกด */
 header #btnSet,header #btnBell{transition:transform .15s ease,background-color .15s ease}
 header #btnSet span{display:none}
@@ -972,7 +974,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.407';
+const APP_VER = '2026.12.10.408';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4736,7 +4738,7 @@ const Sheet = {
   },
   close(v) { if (!sheetEl.classList.contains('show')) return; sheetEl.classList.remove('show'); sheetEl.innerHTML = ''; $('#app').inert = false; const d = this.done; this.done = this.scan = null; this.act = {}; if (d) d(v); if (this.from && this.from.isConnected) this.from.focus({ preventScroll: true }); Scanner.focus(); },
   confirm(title, body, label, icon, red) { return new Promise(res => this.open({ title, body, foot: `<button class="btn main ${red ? 'red' : ''}" data-act="yes">${ic(icon)}${label}</button>`, act: { yes: () => this.close(true) }, onClose: v => res(v === true) })); },
-  choose(title, list, o = {}) { /* v.365: รายการเกิน 4 รายการมีช่องค้นหาอัตโนมัติ (ปิดได้ด้วย search:false) */ o = { ...o, search: o.search === undefined ? list.length > 4 : !!o.search }; const p = new Promise(res => this.open({ title, body: `${o.search ? '<input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา">' : ''}<div class="cards">${list.map((x, i) => `<button class="card ${x.on ? 'on' : ''}" data-act="sel" data-i="${i}"><span class="row">${x.img ? `<img class="pth" data-pimg="${esc(x.img)}" alt="" style="width:40px;height:40px;flex:none">` : ic(x.icon)}<span class="grow"><b>${esc(x.label)}</b><br><span class="mute small">${esc(x.sub)}</span></span>${x.on ? ic('check') : ''}</span></button>`).join('')}</div>`, act: { sel: d => this.close(list[d.i].value) }, onClose: res })); if (o.search) { const q = sheetEl.querySelector('.sxq'); q.addEventListener('input', () => { const t = norm(q.value); sheetEl.querySelectorAll('.cards > .card').forEach((c, i) => { c.classList.toggle('sx-off', !!t && !list[i].always && !norm(c.textContent).includes(t)); }); }); } return p; }
+  choose(title, list, o = {}) { /* v.365: รายการเกิน 4 รายการมีช่องค้นหาอัตโนมัติ (ปิดได้ด้วย search:false) · v.408: x.tone = bad|warn|info|ok */ o = { ...o, search: o.search === undefined ? list.length > 4 : !!o.search }; const p = new Promise(res => this.open({ title, body: `${o.search ? '<input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา">' : ''}<div class="cards">${list.map((x, i) => `<button class="card ${x.on ? 'on' : ''}${x.tone ? ' t-' + x.tone : ''}" data-act="sel" data-i="${i}"><span class="row">${x.img ? `<img class="pth" data-pimg="${esc(x.img)}" alt="" style="width:40px;height:40px;flex:none">` : ic(x.icon)}<span class="grow"><b>${esc(x.label)}</b><br><span class="mute small">${esc(x.sub)}</span></span>${x.on ? ic('check') : ''}</span></button>`).join('')}</div>`, act: { sel: d => this.close(list[d.i].value) }, onClose: res })); if (o.search) { const q = sheetEl.querySelector('.sxq'); q.addEventListener('input', () => { const t = norm(q.value); sheetEl.querySelectorAll('.cards > .card').forEach((c, i) => { c.classList.toggle('sx-off', !!t && !list[i].always && !norm(c.textContent).includes(t)); }); }); } return p; }
 };
 
 /** เมนูตามตำแหน่ง: พนักงานเห็นแค่งานของตัวเอง ผู้จัดการ/แอดมินมีเรื่องที่รอตัดสินใจเป็นหน้าแรก */
@@ -4945,7 +4947,7 @@ const GLOBAL = {
     const w = await Repo.work(App.ctx), list = bellList(w, App.user.role);
     Bell.set(list.length);
     if (!list.length) return Feedback.bar('ok', 'bell', 'ไม่มีงานค้าง', 2500);
-    const v = await Sheet.choose('แจ้งเตือน', list.map(x => ({ label: x.title, sub: x.sub || '', icon: x.icon || 'bell', value: x.href })));
+    const v = await Sheet.choose('แจ้งเตือน', list.map(x => ({ label: x.title, sub: x.sub || '', icon: x.icon || 'bell', tone: workTone(x), value: x.href })));
     if (!v) return;
     const seen = Dots.load(); seen.add(v); Dots.save(seen); Dots.nav(false);
     App.go(v);
@@ -5671,9 +5673,16 @@ const workGroups = list => {
   WORK_SECS.forEach(([k, t]) => { const g = rest.filter(x => x.sec === k); if (g.length) out.push([t, g]); });
   return out;
 };
+/** v.408: โทนสีตามความสำคัญ — bad=ด่วน · warn=ควรตาม · info=ปกติ */
+const workTone = x => {
+  if (!x) return '';
+  if (x.late || x.k === 'late' || x.k === 'problem' || (x.k === 'adjreq' && x.icon === 'x')) return 'bad';
+  if (x.k === 'po' || x.k === 'draft' || x.k === 'approve' || x.k === 'adjreq' || x.k === 'low') return 'warn';
+  return 'info';
+};
 const workHtml = list => workGroups(list).map(([t, g]) => `<div class="cathd">${esc(t)} · ${g.length}</div>` + g.map(workCard).join('')).join('');
-const workCard0 = x => `<a class="card ${x.late ? 'late' : ''} ${x.me ? 'me' : ''}" href="${x.href}" data-sec="${x.sec}"><div class="row"><span class="wk">${ic(x.icon)}</span><div class="grow"><b class="wrap">${esc(x.title)}</b><div class="mute small cut">${esc(x.sub)}</div></div>${x.draft ? `<span class="pill warn">ร่าง</span>` : ''}${ic('next')}</div></a>`;
-const workCard = x => x.reorder ? `<div class="card" data-sec="${x.sec}"><div class="row"><a class="row grow" href="${x.href}" style="color:inherit;text-decoration:none;min-width:0"><span class="wk">${ic(x.icon)}</span><div class="grow"><b class="wrap">${esc(x.title)}</b><div class="mute small wrap">${esc(x.sub)}</div></div></a>${App.can('doc') ? `<button class="rbtn" data-act="wreorder" data-id="${x.reorder.pid}" data-sku="${esc(x.reorder.sku)}" data-name="${esc(x.reorder.name)}">${ic('clipboard')}<span>สั่งเพิ่ม</span></button>` : ''}</div></div>` : workCard0(x);
+const workCard0 = x => { const tn = workTone(x); return `<a class="card ${x.late ? 'late' : ''}${tn ? ' t-' + tn : ''} ${x.me ? 'me' : ''}" href="${x.href}" data-sec="${x.sec}"><div class="row"><span class="wk">${ic(x.icon)}</span><div class="grow"><b class="wrap">${esc(x.title)}</b><div class="mute small cut">${esc(x.sub)}</div></div>${x.draft ? `<span class="pill warn">ร่าง</span>` : ''}${ic('next')}</div></a>`; };
+const workCard = x => { const tn = workTone(x); return x.reorder ? `<div class="card${tn ? ' t-' + tn : ''}" data-sec="${x.sec}"><div class="row"><a class="row grow" href="${x.href}" style="color:inherit;text-decoration:none;min-width:0"><span class="wk">${ic(x.icon)}</span><div class="grow"><b class="wrap">${esc(x.title)}</b><div class="mute small wrap">${esc(x.sub)}</div></div></a>${App.can('doc') ? `<button class="rbtn" data-act="wreorder" data-id="${x.reorder.pid}" data-sku="${esc(x.reorder.sku)}" data-name="${esc(x.reorder.name)}">${ic('clipboard')}<span>สั่งเพิ่ม</span></button>` : ''}</div></div>` : workCard0(x); };
 const goScan = async code => { const t = await Repo.whereTo(code, App.ctx); Feedback.tick(); back_ = location.hash; App.go(t.href); };
 /** ตัวกรองหน้างาน/ติดตาม: ประเภทงาน + สถานะ (ค้างนาน/ร่าง) เป็นปุ่มเปิดรายการเลือก */
 const WF_ST = { '': 'ทั้งหมด', late: 'ค้างนาน', draft: 'ร่าง' };
@@ -8167,6 +8176,11 @@ async function runSelfTest() {
     is([bOp.every(x => (op.mine || []).some(m => m.href === x.href)), bOp.some(x => x.k === 'low'), bSup.some(x => x.k === 'low')], [true, false, false], 'ขอบเขต');
     is(bSup.length >= bOp.length, true, 'หัวหน้าอย่างน้อยเท่าพนักงาน');
     is(bSup.some(x => (sup.boss || []).some(b => b.href === x.href && b.k !== 'low')), true, 'รวมงานหัวหน้า');
+  });
+  await T('Home', 'โทนสีงาน: เลยกำหนด=bad · PO ค้าง/จุดสั่ง=warn · งานปกติ=info', async () => {
+    is([workTone({ late: true }), workTone({ k: 'late' }), workTone({ k: 'problem' }), workTone({ k: 'adjreq', icon: 'x' })], ['bad', 'bad', 'bad', 'bad'], 'ด่วน');
+    is([workTone({ k: 'po' }), workTone({ k: 'draft' }), workTone({ k: 'approve' }), workTone({ k: 'low' }), workTone({ k: 'adjreq', icon: 'adjust' })], ['warn', 'warn', 'warn', 'warn', 'warn'], 'ควรตาม');
+    is([workTone({ k: 'receive' }), workTone({ k: 'issue' }), workTone({ k: 'count' }), workTone({ k: 'dock' })], ['info', 'info', 'info', 'info'], 'ปกติ');
   });
   await T('Role', 'ครบ 5 ตำแหน่ง และทุกตำแหน่งมีคนใช้งาน', async t => { is(ROLES.map(r => t.db().app_user.some(u => u.role === r && u.is_active)), ROLES.map(() => true), 'มีคนทุกตำแหน่ง'); is([ROLES.every(r => ROLE_TH[r] && ROLE_EN[r]), CHECKS.app_user.role.length], [true, 5], 'ชื่อและ CHECK'); });
   await T('Role', 'ผู้ดูข้อมูล: ดูรายงานได้ แต่แก้อะไรไม่ได้เลย', async t => {
