@@ -25,9 +25,9 @@ svg.i{width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .card .stk-qty{flex:none;text-align:right;max-width:42%}
 .card .row>.grow .wrap,.card .pwrap>.grow .wrap{overflow-wrap:normal;word-break:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:100%}
 .card .stk-note{margin-top:4px}
-/* คลิกได้แต่ไม่เส้นประ/ไม่เปลี่ยนสีลิงก์; hover เฉพาะบรรทัด และกันการ์ดแม่ขึ้นขอบสี */
+/* คลิกได้แต่ไม่เส้นประ; hover เฉพาะบรรทัด · การ์ดที่ยังไม่เลือกไม่ขึ้นขอบ · การ์ด.on คงพื้นฟ้า */
 .stk-uom{cursor:pointer;display:inline-block;max-width:100%;border-radius:6px;padding:2px 4px;margin:0 -4px}
-@media (hover:hover){.stk-uom:hover,.stk-uom:focus-visible{background:var(--soft)}a.card:has(.stk-uom:hover),a.card:has(.stk-uom:focus-visible){border-color:var(--line);box-shadow:none}}
+@media (hover:hover){.stk-uom:hover,.stk-uom:focus-visible{background:var(--soft)}a.card:not(.on):has(.stk-uom:hover),a.card:not(.on):has(.stk-uom:focus-visible){border-color:var(--line);box-shadow:none}a.card.on:hover,button.card.on:hover{background:var(--c-bg);border-color:var(--c)}}
 .stk-uom:focus-visible{outline:2px solid var(--c);outline-offset:1px}
 .row,.card.row{display:flex;align-items:center;gap:12px}.num{font-variant-numeric:tabular-nums}
 
@@ -525,7 +525,7 @@ body.gate .pad .btn{font-size:26px}
 /* 1) สี เงา กรอบ */
 .card,.kpi>a,.kpi>div,.lstats>div,.ln,.btn:not(.main),.seg button,.seg a,.stepper button,.stepper input,#btnUser,.fsearch,.rep,.pad .btn,.fld input,.fld select,.fld textarea,.ln input,.ln select,.scanwrap:not(:has(.scanbox:not([hidden]))){box-shadow:none}
 .btn.main{box-shadow:none}
-@media (hover:hover){button.card:hover,a.card:hover{box-shadow:none;background:#FAFBFC}}
+@media (hover:hover){button.card:hover,a.card:hover{box-shadow:none;background:#FAFBFC}a.card.on:hover,button.card.on:hover{background:var(--c-bg)}}
 h1{font-weight:700}.tile{font-weight:600}
 header svg.i,.top svg.i,.card svg.i,.tile svg.i,.btn svg.i,.ico svg.i,.seg svg.i,.plate svg.i{color:var(--ink)}
 .empty svg.i{color:#9CA3AF}
@@ -972,7 +972,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.401';
+const APP_VER = '2026.12.10.402';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
