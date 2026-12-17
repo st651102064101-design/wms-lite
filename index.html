@@ -25,6 +25,7 @@ svg.i{width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .card .stk-qty{flex:none;text-align:right;max-width:42%}
 .card .row>.grow .wrap,.card .pwrap>.grow .wrap{overflow-wrap:normal;word-break:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:100%}
 .card .stk-note{margin-top:4px}
+.stk-uom{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px;opacity:.9}.stk-uom:hover,.stk-uom:focus-visible{opacity:1;color:var(--c)}
 .row,.card.row{display:flex;align-items:center;gap:12px}.num{font-variant-numeric:tabular-nums}
 
 #rest:empty,#msg:empty{display:none}
@@ -968,7 +969,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.399';
+const APP_VER = '2026.12.10.400';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4975,6 +4976,8 @@ const pimgOpen = async (k, name) => { const u = await Files.url(k).catch(() => '
 document.addEventListener('click', e => { const z = e.target.closest && e.target.closest('.pth-w'); if (!z) return; e.preventDefault(); e.stopPropagation(); pimgOpen(z.dataset.pz, z.dataset.pn); }, true);
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('.loc-pill[data-href]'); if (!a) return; e.preventDefault(); e.stopPropagation(); App.go(a.getAttribute('data-href')); }, true);
 document.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const a = e.target.closest && e.target.closest('.loc-pill[data-href]'); if (!a) return; e.preventDefault(); e.stopPropagation(); App.go(a.getAttribute('data-href')); }, true);
+document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('.stk-uom[data-act=uominfo]'); if (!el) return; e.preventDefault(); e.stopPropagation(); App.click(el, e); }, true);
+document.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const el = e.target.closest && e.target.closest('.stk-uom[data-act=uominfo]'); if (!el) return; e.preventDefault(); e.stopPropagation(); App.click(el, e); }, true);
 const kv = list => `<dl class="kv">${list.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 /** แถบปุ่มล่าง: เกิน 2 ปุ่มแสดงเฉพาะปุ่มหลัก (main ตัวแรก) ที่เหลือเก็บใน "เพิ่มเติม" ซึ่งเปิดเป็นแผ่นล่างจอ */
 /** แถบปุ่มส่งออก: จอกว้างตอนเมนูล่างลอยแสดง ปุ่มเล็กพอดีข้อความ อยู่แถวเดียวกับเมนู ชิดขวา (v.351) */
@@ -5006,6 +5009,18 @@ const palStatus = x => { if (!x.pallet) return noPal; const floor = x.location &
 const locWords = l => { const p = lpParts(l); if (p.zone === LP_FLOOR) return isRcv(l) ? 'จุดพักรับ' : { FLOOR: 'วางพื้น', BULK: 'กองรวม' }[l.storage_mode] || l.storage_mode;
   return [`โซน ${p.zone}`, `แร็ค ${p.rack}`, `ชั้น ${Number(p.level)}`, p.slot ? `ช่อง ${Number(p.slot)}` : 'ไม่แบ่งช่อง'].join(' · '); };
 const packTxt = (q, p) => { const t = packs(q, p.uoms, p.base_label); return t ? `<span class="pill">${ic('box')}${esc(t)}</span>` : ''; };
+/** ระดับหน่วยเล็ก→ใหญ่ + คู่แปลง 1 ใหญ่ = N เล็ก (ใช้ทั้งบรรทัดการ์ดและชีตดูหน่วย) */
+const uomLevels = (p, uoms) => [{ q: 1, n: baseName(p), code: p.base_uom }, ...(uoms || []).filter(u => !u.is_base && Number(u.qty_per_base) > 0).map(u => ({ q: Number(u.qty_per_base), n: uomName(u.uom_code), code: u.uom_code }))].sort((a, b) => a.q - b.q);
+const uomPairs = lv => { const out = []; for (let i = 1; i < lv.length; i++) { const r = lv[i].q / lv[i - 1].q; if (!(r > 0) || lv[i].q === lv[i - 1].q || lv[i].n === lv[i - 1].n) continue; out.push({ hi: lv[i], lo: lv[i - 1], r: r3(r) }); } return out; };
+/** ชีตอ่านหน่วยแปลง + คงเหลือตอนนี้; มีสิทธิ์ master = ปุ่มแก้หน่วยแปลง */
+const uomInfoOpen = x => {
+  const p = x.product, uoms = x.uoms || p.uoms || [], lv = uomLevels(p, uoms), pairs = uomPairs(lv), pack = packs(x.on_hand, uoms, p.base_label);
+  const counts = lv.filter(l => l.q > 1).map(l => { const n = Math.floor(Number(x.on_hand) / l.q + 1e-9); return n > 0 ? `<span class="pill">${fmt(n)} ${esc(l.n)}</span>` : ''; }).filter(Boolean).join('');
+  const table = pairs.length ? pairs.map(t => `<div>1 ${esc(t.hi.n)} = ${fmt(t.r)} ${esc(t.lo.n)}</div>`).join('') : '<span class="mute">ไม่มีหน่วยแปลง</span>';
+  Sheet.open({ title: 'หน่วยของสินค้า', body: `<div class="card">${prod(p)}</div><h2>ตารางหน่วย</h2><div class="card">${table}</div><h2>คงเหลือตอนนี้</h2><div class="card"><div class="big">${fmt(x.on_hand)} <span class="unit">${esc(baseName(p))}</span></div>${pack ? `<div class="mute" style="margin-top:6px">= ${esc(pack)}</div>` : ''}${counts ? `<div class="pills" style="margin-top:8px">${counts}</div>` : ''}</div>`,
+    foot: App.can('master') ? btn('edituom', 'edit', 'แก้หน่วยแปลง') : '',
+    act: { edituom() { const pid = p.product_id, scr = App.screen; Sheet.close(); openForm('product', pid, async () => { if (scr && scr.reload) { await scr.reload(); App.render(false); } }); } } });
+};
 const link_ = (ent, label) => `<a class="btn thin" href="#/master/${ent}">${ic('plus')}${label}</a>`;
 const need_ = (msg, ent) => `<div class="notice">${ic('alert')}<span>${msg}</span></div>${link_(ent, 'เพิ่ม' + ENT[ent].title)}`;
 const split = (list, detail, has) => `<div class="split ${has ? 'has-detail' : ''}"><div class="list"><div class="pane">${list}</div></div><div class="detail"><div class="pane">${detail}</div></div></div>`;
@@ -6201,7 +6216,8 @@ async function stockScreen([k, id]) {
     };
     /* v.329: บรรทัดเล็กใต้ยอดในการ์ดสต็อก: จำนวนลังที่เหลือตอนนี้ (เฉพาะสินค้าที่ตั้งหน่วยลังไว้และมีลังเต็มอย่างน้อย 1) */
     /* v.393: คำอธิบายหน่วยในการ์ดสต็อก เช่น "1 ลัง = 4 แพ็ก · 1 แพ็ก = 6 ซอง" ให้ผู้ใช้รู้ความหมายของตัวเลขทันที */
-    const unitLegend = x => { const lv = [{ q: 1, n: baseName(x.product) }, ...(x.uoms || []).filter(u => !u.is_base && Number(u.qty_per_base) > 0).map(u => ({ q: Number(u.qty_per_base), n: uomName(u.uom_code) }))].sort((a, b) => a.q - b.q); const out = []; for (let i = 1; i < lv.length; i++) { const r = lv[i].q / lv[i - 1].q; if (!(r > 0) || lv[i].q === lv[i - 1].q || lv[i].n === lv[i - 1].n) continue; out.push(`1 ${esc(lv[i].n)} = ${fmt(r3(r))} ${esc(lv[i - 1].n)}`); } return out.length ? `<div class="mute small" style="margin-top:2px;opacity:.85">${out.join(' · ')}</div>` : ''; };
+    /* v.400: คลิกเปิดชีตตารางหน่วย + คงเหลือแปลงแล้ว; master มีปุ่มแก้หน่วยแปลง */
+    const unitLegend = x => { const pairs = uomPairs(uomLevels(x.product, x.uoms)); if (!pairs.length) return ''; return `<div class="mute small stk-uom" role="button" tabindex="0" data-act="uominfo" data-id="${x.product.product_id}" aria-label="ดูหน่วยของ ${esc(x.product.product_name)}" style="margin-top:2px">${pairs.map(t => `1 ${esc(t.hi.n)} = ${fmt(t.r)} ${esc(t.lo.n)}`).join(' · ')}</div>`; };
     const ctnLine = x => { const c = (x.uoms || []).find(u => !u.is_base && ['CTN', 'CT'].includes(String(u.uom_code).toUpperCase()) && Number(u.qty_per_base) > 0); if (!c) return ''; const q = Number(c.qty_per_base), n = Math.floor(x.on_hand / q + 1e-9); if (n <= 0) return ''; const rest = r3(x.on_hand - n * q); return `<div class="mute small" style="margin-top:4px">= ${fmt(n)} ${esc(uomName(c.uom_code))}${rest > 0 ? ` + ${fmt(rest)} ${esc(baseName(x.product))}` : ''}</div>`; };
     const locLine = x => {
       const rows = (x.rows || []).filter(i => i.on_hand_qty > 0);
@@ -6251,7 +6267,8 @@ async function stockScreen([k, id]) {
     move: () => { back_ = location.hash; App.go(k === 's' ? '#/move/s/' + id : '#/move/r/' + S.sel); }, pal: () => { back_ = location.hash; App.go('#/move/t/' + id); },
     adj: () => { if (!App.can('adjust')) fail('FORBIDDEN', 'ไม่มีสิทธิ์ปรับยอด'); back_ = location.hash; App.go('#/stock/adj/' + S.sel); },
     /* สั่งเพิ่ม: เปิดแผ่นเดียว จำนวนกับซัพพลายเออร์ใส่ให้แล้ว กดสั่งซื้อครั้งเดียวได้ PO */
-    reorder() { return reorderSheet(id, { sku: S.v.product.sku, name: S.v.product.product_name }, async () => { await S.reload(); App.render(false); }); }
+    reorder() { return reorderSheet(id, { sku: S.v.product.sku, name: S.v.product.product_name }, async () => { await S.reload(); App.render(false); }); },
+    uominfo(d) { const x = (S.r.products || []).find(p => p.product.product_id === +d.id); if (x) uomInfoOpen(x); }
   };
   return S;
 }
