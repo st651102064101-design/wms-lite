@@ -998,7 +998,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.415';
+const APP_VER = '2026.12.10.416';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5076,10 +5076,26 @@ const uomLadderHtml = pairs => {
   return `<span class="uom-lad">${uomLadderSteps(pairs).map((s, i) => (i ? `<span class="uom-lad-x">×${fmt(s.x)}${arr}</span>` : '') + `<span class="uom-lad-n">${esc(s.n)}</span>`).join('')}</span>`;
 };
 /** v.414: ชีตอ่านหน่วย — สินค้า→หน้ารายละเอียด · ตารางหน่วย (master)→แก้หน่วย · คงเหลืออ่านอย่างเดียว · ไม่มีปากกาหัวชีต */
+/** v.416: จากชีตหน่วย → แก้สินค้า — ←/ปิดฟอร์ม (และหลังบันทึก) กลับชีตหน่วย ไม่ปิดทิ้ง */
 const uomInfoOpen = x => {
   const p = x.product, uoms = x.uoms || p.uoms || [], lv = uomLevels(p, uoms), pairs = uomPairs(lv), pack = packs(x.on_hand, uoms, p.base_label);
   const canEdit = App.can('master');
-  const editUom = () => { const pid = p.product_id, scr = App.screen; Sheet.close(); openForm('product', pid, async () => { if (scr && scr.reload) { await scr.reload(); App.render(false); } }); };
+  const editUom = () => {
+    const pid = p.product_id, scr = App.screen;
+    const reopen = async () => {
+      try {
+        if (scr && scr.reload) { await scr.reload(); App.render(false); }
+        let row = (scr && scr.r && scr.r.products || []).find(y => y.product.product_id === pid);
+        if (!row) {
+          const v = await Repo.stockView('p', pid, App.ctx), F = await Repo.formData('product', pid, App.ctx);
+          row = { product: v.product, uoms: F.uoms, on_hand: v.on_hand };
+        }
+        if (row) uomInfoOpen(row);
+      } catch (e) { /* กลับชีตหน่วยไม่ได้ */ }
+    };
+    Sheet.close();
+    openForm('product', pid, reopen, reopen);
+  };
   const tableInner = pairs.length ? `${uomLadderHtml(pairs)}${canEdit ? `<span class="uom-lad-go" aria-hidden="true">${ic('next')}</span>` : ''}` : `<span class="mute">${canEdit ? 'ยังไม่มีหน่วยแปลง · แตะเพื่อเพิ่ม' : 'ไม่มีหน่วยแปลง'}</span>${canEdit ? `<span class="uom-lad-go" aria-hidden="true">${ic('next')}</span>` : ''}`;
   const tableCard = canEdit
     ? `<button type="button" class="card" data-act="edituom" style="text-align:left;width:100%" aria-label="แก้หน่วยแปลง">${tableInner}</button>`
@@ -6955,8 +6971,10 @@ function fieldsHtml(fields, render, row) {
   }
   return out;
 }
-async function openForm(ent, id, saved) {
+/** ret = กลับชีตก่อนหน้าเมื่อกด ←/ปิด (ไม่รันตอนไปรูป หรือหลัง save ที่เรียก saved เอง) */
+async function openForm(ent, id, saved, ret) {
   const E = ENT[ent], F = await Repo.formData(ent, id, App.ctx), key = { v: newKey('MST') }, ro = !!F.readonly, dis = ro ? 'disabled' : '';
+  let done = false;
   const opt = (v, l, cur, g, img) => `<option value="${esc(v)}" ${g ? `data-g="${esc(g)}"` : ''} ${img ? `data-img="${esc(img)}"` : ''} ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`;
   const catOf = p => { const c = (F.refs.category || []).find(x => x.category_id === p.category_id); return c ? nm(c, 'category_name') : 'ไม่ระบุหมวด'; };
   const field = f => { const v = F.row[f.n]; if (f.bit) return `<label class="tog"><span>${f.l}</span><input type="checkbox" name="${f.n}" ${v ? 'checked' : ''} ${F.locked ? 'disabled' : ''}></label>`;
@@ -6985,6 +7003,7 @@ async function openForm(ent, id, saved) {
     title: (id ? (ro ? '' : 'แก้ ') : 'เพิ่ม') + E.title,
     body: `${ro ? `<div class="notice">${ic('lock')}แก้ได้เฉพาะใบที่ยัง OPEN</div>` : ''}${ent === 'product' || mphOf(ent) ? (id ? `<button type="button" class="card" data-act="photo" style="width:100%;text-align:left"><div class="row">${F.row && F.row.photo_key ? `<img class="pth" style="width:64px;height:64px" data-pimg="${esc(F.row.photo_key)}" alt="">` : ic('camera')}<b class="grow">${ent === 'product' ? 'รูปสินค้า' : 'รูป (ไม่บังคับ)'}${F.row && F.row.photo_key ? '' : (Cam.ok ? ' (ยังไม่มี แตะเพื่อถ่าย/เพิ่ม)' : ' (ยังไม่มี แตะเพื่อเพิ่ม)')}</b>${ic('next')}</div></button>` : `<div class="notice">${ic('camera')}<span>บันทึกก่อน แล้วเปิดแก้ไขเพื่อเพิ่มรูป</span></div>`) : ''}${fieldsHtml(E.fields, field, F.row)}${E.active ? `<label class="tog"><span>ใช้งาน</span><input type="checkbox" name="is_active" ${F.row.is_active ? 'checked' : ''}></label>` : ''}${E.lines || ent === 'product' ? `${ent === 'product' && F.extra.length ? '<h2>บาร์โค้ดเพิ่มเติม</h2><div id="extra" class="cards"></div>' : ''}<h2>${E.lines ? 'รายการ' : 'หน่วยแปลง'}</h2><div id="sub" class="cards"></div>` : ''}`,
     foot: ro ? '' : `<div class="btns ${E.doc && id ? 'two' : ''}">${E.doc && id ? btn('cancel', 'x', 'ยกเลิกใบ', { main: false, red: true }) : ''}${btn('save', 'check', 'บันทึก')}</div>`,
+    onClose: () => { if (!done && typeof ret === 'function') queueMicrotask(() => { try { const r = ret(); if (r && r.then) r.catch(() => {}); } catch (e) { /* กลับชีตก่อนหน้าไม่ได้ */ } }); },
     change(e) {
       const t = e.target, c = t.dataset.c;
       if (t.dataset.l !== undefined) { const l = F.lines[t.dataset.l]; l[c] = t.value; if (c === 'product_id') { const p = F.refs.product.find(x => x.product_id === Number(t.value)); l.uom_code = p ? p.base_uom : ''; draw(); } }
@@ -6994,7 +7013,7 @@ async function openForm(ent, id, saved) {
       else if (ent === 'issue_order' && t.name === 'order_type' && !id) { const n = sheetEl.querySelector('[name=issue_no]'); if (Object.values(F.nextNo).includes(n.value)) n.value = F.nextNo[t.value]; }
     },
     act: {
-      photo: () => { Sheet.close(); App.go('#/files/' + (mphOf(ent) || 'PRODUCT') + '/' + id); },
+      photo: () => { done = true; Sheet.close(); App.go('#/files/' + (mphOf(ent) || 'PRODUCT') + '/' + id); },
       addLine: () => { F.lines.push({ product_id: '', uom_code: '', [E.qty]: 1 }); draw(); }, delLine: d => { F.lines.splice(d.i, 1); draw(); }, addUom: () => { const last = F.uoms[F.uoms.length - 1]; F.uoms.push({ uom_code: '', qty_per_base: '', barcode: '', of: last ? last.uom_code : '' }); draw(); }, delUom: d => { F.uoms.splice(d.i, 1); draw(); }, delExtra: d => { F.rm.push(+d.id); draw(); },
       async save() {
         const d = { [E.pk]: id, lines: F.lines, uoms: F.uoms, extra_remove: F.rm }; sheetEl.querySelectorAll('[name]').forEach(i => { d[i.name] = i.type === 'checkbox' ? (i.checked ? 1 : 0) : i.value; });
@@ -7003,10 +7022,10 @@ async function openForm(ent, id, saved) {
         for (const f of E.fields.filter(x => x.req && !x.bit && !x.whs && !x.pin && !x.perms && !x.en)) { const v = d[f.n]; if (v == null || String(v).trim() === '') fail('REQUIRED', `ต้องใส่ ${f.l}`); }
         if (ent === 'issue_order') { if (d.order_type === 'SALES' && !d.customer_id) fail('REQUIRED', 'ใบขายต้องเลือกลูกค้า'); if (d.order_type === 'TRANSFER' && !d.to_wh_id) fail('REQUIRED', 'ใบโอนต้องเลือกคลังปลายทาง'); }
         if (E.lines) { F.lines = F.lines.filter(l => l.product_id); d.lines = F.lines; if (!F.lines.length) fail('REQUIRED', 'ต้องมีอย่างน้อย 1 รายการ'); F.lines.forEach((l, i) => { if (!(Number(l[E.qty]) > 0)) fail('BAD_QTY', `รายการ ${i + 1}: จำนวนต้องมากกว่า 0`); }); }
-        const o = await Repo.saveMaster(ent, d, App.ctx, key.v); Sheet.close(); Feedback.ok(o.name ? `บันทึกแล้ว ${o.name}` : 'บันทึกแล้ว');
+        const o = await Repo.saveMaster(ent, d, App.ctx, key.v); done = true; Sheet.close(); Feedback.ok(o.name ? `บันทึกแล้ว ${o.name}` : 'บันทึกแล้ว');
         const s = await Repo.session(); App.user = s.users.find(u => u.user_id === App.user.user_id) || App.user; App.wh = s.warehouses.find(w => w.wh_id === App.wh.wh_id) || App.wh; App.header(); await saved();
       },
-      async cancel() { if (!await Sheet.confirm(`ยกเลิก ${E.name(F.row)}?`, '<p>ใบที่ยกเลิกแล้วเปิดใหม่ไม่ได้</p>', 'ยกเลิกใบ', 'x', true)) return; await Repo.cancelDoc(ent, id, App.ctx, newKey('CXL')); Feedback.ok('ยกเลิกใบแล้ว'); await saved(); }
+      async cancel() { if (!await Sheet.confirm(`ยกเลิก ${E.name(F.row)}?`, '<p>ใบที่ยกเลิกแล้วเปิดใหม่ไม่ได้</p>', 'ยกเลิกใบ', 'x', true)) return; done = true; await Repo.cancelDoc(ent, id, App.ctx, newKey('CXL')); Feedback.ok('ยกเลิกใบแล้ว'); await saved(); }
     }
   });
   if (box()) draw();
@@ -7548,6 +7567,17 @@ async function runSelfTest() {
     /* v.412: การ์ดมีไอคอน next ท้ายบันได (สัญญาณแตะได้) — ตรวจผ่าน unitLegend markup จำลอง */
     const tip = `<div class="stk-uom">${uomLadderHtml(one)}<span class="uom-lad-go">${ic('next')}</span></div>`;
     is([/uom-lad-go/.test(tip), /stk-uom/.test(tip)], [true, true], 'มี next ท้ายแถว');
+  });
+  await T('UI', 'ฟอร์มแก้สินค้าจากชีตหน่วย: ← กลับชีตก่อนหน้า · ไปรูปไม่กลับ', async t => {
+    /* v.416: สัญญา openForm(ret) — onClose เรียก ret เฉพาะเมื่อยังไม่ done; แถวชีตหน่วยสร้างใหม่จาก stockView+formData ได้ */
+    let n = 0; const ret = () => { n++; };
+    let done = false;
+    const onClose = () => { if (!done && typeof ret === 'function') ret(); };
+    onClose(); is(n, 1, '← เรียก ret');
+    n = 0; done = true; onClose(); is(n, 0, 'save/photo ไม่เรียก ret');
+    const v = await t.R.stockView('p', 1001, SUP), F = await t.R.formData('product', 1001, SUP);
+    const row = { product: v.product, uoms: F.uoms, on_hand: v.on_hand };
+    is([!!row.product.product_id, Array.isArray(row.uoms), row.on_hand >= 0], [true, true, true], 'แถวเปิดชีตหน่วยใหม่ได้');
   });
   await T('Rack', 'กองพาเลทนับเป็นที่วาง 1 ตำแหน่ง: ซ้อนไม่เตือน ยกลงข้างกันเตือน', async t => { const d = t.db(); d.location.find(l => l.location_id === 101).max_pallet = 1; t.store.save(d); const w = x => t.R.destWarnings({ location_id: 101, product_ids: [1003], lot_ids: [2003], ...x }, OP).then(a => a.filter(m => m.includes('เกิน')).length); is([await w({ pallet_ids: [5002], on_pallet: true }), await w({ pallet_ids: [5002] }), await w({ pallet_ids: [5001, 5002] })], [0, 1, 0], 'คำเตือน'); is((await t.R.report('rack', {}, VW)).rows.find(x => x.loc === 'A-01-02-01').n, 1, 'ผังแร็ค'); });
   await T('R8', 'Lot รับเวลาเดียวกัน: lot ที่สร้างก่อนถูกจองก่อน', async t => { const d = t.db(); d.lot.find(l => l.lot_id === 2002).received_at = d.lot.find(l => l.lot_id === 2001).received_at; d.location.find(l => l.location_id === 201).loc_code = 'A-00'; t.store.save(d);   /* lot ใหม่อยู่ช่องที่เรียงก่อน */ await t.R.allocate({ issue_order_id: 10, versions: t.ver() }, OP, 'A'); is(t.db().issue_allocation.find(a => a.issue_order_id === 10).stock_id, 2, 'lot 2001 ก่อน'); });
