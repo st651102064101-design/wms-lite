@@ -785,9 +785,20 @@ const convHint = (q, uoms, p) => { const n = Number(q) || 0, big = (uoms || []).
   if (!parts.length) return ''; const head = parts.join(' · '); return rem > 0 ? `${head} + ${fmt(rem)} ${baseName(p)}` : head; };
 const uomLabel = c => { const n = uomName(c); return n && n !== c ? `${c} · ${n}` : c; };
 const uomName = (code, lang = ulang()) => { const x = UOM_NAME[String(code || '').toUpperCase()]; return x ? (lang === 'en' ? x[1] : x[0]) : (code || ''); };
+/** v.409: ถ้าชื่อหน่วยใหญ่ชนกับ base_label (เช่น PACK→แพ็ก) ใช้รหัสแทน ไม่โชว์ «19 แพ็ก + 8 แพ็ก» */
 const packs = (q, uoms, base) => {
-  let rest = r3(q), any = false; const out = [];
-  [...(uoms || [])].sort((a, b) => b.qty_per_base - a.qty_per_base || b.is_base - a.is_base).forEach(u => { const n = u.is_base ? rest : Math.floor(rest / u.qty_per_base + 1e-9); if (n > 0) { out.push(`${fmt(n)} ${u.is_base && base ? base : uomName(u.uom_code)}`); rest = r3(rest - n * u.qty_per_base); if (!u.is_base) any = true; } });
+  let rest = r3(q), any = false; const out = [], used = new Set(base ? [String(base)] : []);
+  [...(uoms || [])].sort((a, b) => b.qty_per_base - a.qty_per_base || b.is_base - a.is_base).forEach(u => {
+    const n = u.is_base ? rest : Math.floor(rest / u.qty_per_base + 1e-9);
+    if (n > 0) {
+      let name = u.is_base && base ? base : uomName(u.uom_code);
+      if (!u.is_base && used.has(name)) name = u.uom_code;
+      used.add(name);
+      out.push(`${fmt(n)} ${name}`);
+      rest = r3(rest - n * u.qty_per_base);
+      if (!u.is_base) any = true;
+    }
+  });
   return any ? out.join(' + ') : '';
 };
 /** จำนวนหน่วยฐานของหน่วยที่อ้างหน่วยอื่นเป็นชั้นๆ (1 CTN = 4 PACK, 1 PACK = 6 EA -> 24); NaN ถ้าอ้างวนหรือไม่พบ */
@@ -974,7 +985,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.408';
+const APP_VER = '2026.12.10.409';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4039,6 +4050,9 @@ function createRepo(store) {
       if (!(q > 0)) fail('BAD_QTY', `${code}: จำนวนต่อหน่วยต้องมากกว่า 0`);
       if (eq(code, p.base_uom)) fail('DUPLICATE', `หน่วย ${code} ซ้ำกับหน่วยฐาน`);
       if (uoms.some(x => x !== u && eq(x.uom_code, code))) fail('DUPLICATE', `หน่วย ${code} ซ้ำ`);
+      /* v.409: ชื่อที่แสดงของหน่วยใหญ่ห้ามชนกับชื่อหน่วยฐาน (เช่น base_label=แพ็ก + PACK) — ใช้ CTN/BOX */
+      const baseDisp = String(p.base_label || '').trim() || uomName(p.base_uom);
+      if (baseDisp && uomName(code) === baseDisp) fail('BAD_UOM', `${code}: ชื่อที่แสดงซ้ำกับหน่วยฐาน (${baseDisp}) — ใช้รหัสอื่น เช่น CTN หรือ BOX`);
       if (p.is_serial_tracked && !Number.isInteger(q)) fail('BAD_QTY', `${code}: สินค้า S/N ต้องเป็นจำนวนเต็ม`);
       let r = u.product_uom_id && db.product_uom.find(x => x.product_uom_id === u.product_uom_id && x.product_id === p.product_id);
       if (r && uomUsed(db, p.product_id, r.uom_code) && (!eq(r.uom_code, code) || r.qty_per_base !== q)) fail('LOCKED', `หน่วย ${r.uom_code} ถูกใช้ในเอกสารแล้ว แก้ไม่ได้`);
@@ -7482,6 +7496,14 @@ async function runSelfTest() {
   await T('Pallet', 'รวมของขึ้นพาเลทที่มีอยู่ และใช้พาเลทว่างซ้ำ', async t => { await t.R.move({ stock_id: 4, qty: 48, to_location_id: 101, to_lpn: 'LPN0000001', versions: t.ver() }, OP, 'A'); is([t.db().pallet[1].status, BOX_AT(t, 101, 5001).on_hand_qty], ['EMPTY', 48], 'รวม'); await t.R.move({ stock_id: 3, qty: 5, to_location_id: 513, to_lpn: 'LPN0000002', versions: t.ver() }, OP, 'B'); is([t.db().pallet[1].status, t.db().pallet[1].location_id], ['ACTIVE', 513], 'ใช้ซ้ำ'); await t.no('PALLET_LOC', () => t.R.move({ stock_id: 3, qty: 1, to_location_id: 514, to_lpn: 'LPN0000001', versions: t.ver() }, OP, 'C')); });
   await T('Pallet', 'ซ้อนพาเลท ยกลง และห้ามซ้อนบนตัวเอง', async t => { const mv = (to, on, k) => t.R.movePallet({ pallet_id: 5002, to_location_id: to, on_pallet_id: on, versions: t.ver() }, OP, k), par = () => t.db().pallet[1].parent_pallet_id; await t.no('SAME_PLACE', () => mv(101, 5001, 'A')); await t.no('PALLET_LOC', () => mv(101, 5002, 'B')); await mv(101, null, 'C'); is(par(), null, 'ยกลงที่ช่องเดิม'); await mv(101, 5001, 'D'); is(par(), 5001, 'ซ้อนกลับ'); });
   await T('Pack', 'แพ็กซ้อนแพ็ก: 1 PAL = 20 CTN, 1 CTN = 4 PACK, 1 PACK = 6 EA', async t => { const save = (uoms, k) => t.R.saveMaster('product', { sku: 'NEST', product_name: 'n', base_uom: 'EA', uoms }, SUP, k); await t.no('BAD_UOM', () => save([{ uom_code: 'A', qty_per_base: 2, of: 'B' }, { uom_code: 'B', qty_per_base: 2, of: 'A' }], 'A')); await t.no('BAD_UOM', () => save([{ uom_code: 'A', qty_per_base: 2, of: 'ZZ' }], 'B')); const o = await save([{ uom_code: 'PAL', qty_per_base: 20, of: 'CTN' }, { uom_code: 'CTN', qty_per_base: 4, of: 'PACK' }, { uom_code: 'PACK', qty_per_base: 6 }], 'C'), u = t.db().product_uom.filter(x => x.product_id === o.id); is(u.map(x => x.qty_per_base), [1, 480, 24, 6], 'หน่วยฐาน'); is([packs(511, u), packs(5, u)], ['1 ' + uomName('PAL', 'th') + ' + 1 ' + uomName('CTN', 'th') + ' + 1 ' + uomName('PACK', 'th') + ' + 1 ' + uomName('EA', 'th'), ''], 'แยกแพ็ก'); });
+  await T('Pack', 'ชื่อหน่วยใหญ่ซ้ำกับ base_label: ห้ามบันทึก และ packs ไม่โชว์แพ็ก+แพ็ก', async t => {
+    await t.no('BAD_UOM', () => t.R.saveMaster('product', { sku: 'DUP-UOM', product_name: 'ถ่าน', base_uom: 'EA', base_label: 'แพ็ก', uoms: [{ uom_code: 'PACK', qty_per_base: 12 }] }, SUP, 'A'));
+    const u = [{ uom_code: 'EA', qty_per_base: 1, is_base: 1 }, { uom_code: 'PACK', qty_per_base: 12, is_base: 0 }];
+    is(packs(236, u, 'แพ็ก'), '19 PACK + 8 แพ็ก', 'ชื่อชนใช้รหัส');
+    const ok = await t.R.saveMaster('product', { sku: 'BOX-UOM', product_name: 'ถ่าน', base_uom: 'EA', base_label: 'แพ็ก', uoms: [{ uom_code: 'BOX', qty_per_base: 12 }] }, SUP, 'B');
+    const uu = t.db().product_uom.filter(x => x.product_id === ok.id);
+    is(packs(236, uu, 'แพ็ก'), '19 ' + uomName('BOX', 'th') + ' + 8 แพ็ก', 'กล่อง+แพ็ก');
+  });
   await T('Rack', 'กองพาเลทนับเป็นที่วาง 1 ตำแหน่ง: ซ้อนไม่เตือน ยกลงข้างกันเตือน', async t => { const d = t.db(); d.location.find(l => l.location_id === 101).max_pallet = 1; t.store.save(d); const w = x => t.R.destWarnings({ location_id: 101, product_ids: [1003], lot_ids: [2003], ...x }, OP).then(a => a.filter(m => m.includes('เกิน')).length); is([await w({ pallet_ids: [5002], on_pallet: true }), await w({ pallet_ids: [5002] }), await w({ pallet_ids: [5001, 5002] })], [0, 1, 0], 'คำเตือน'); is((await t.R.report('rack', {}, VW)).rows.find(x => x.loc === 'A-01-02-01').n, 1, 'ผังแร็ค'); });
   await T('R8', 'Lot รับเวลาเดียวกัน: lot ที่สร้างก่อนถูกจองก่อน', async t => { const d = t.db(); d.lot.find(l => l.lot_id === 2002).received_at = d.lot.find(l => l.lot_id === 2001).received_at; d.location.find(l => l.location_id === 201).loc_code = 'A-00'; t.store.save(d);   /* lot ใหม่อยู่ช่องที่เรียงก่อน */ await t.R.allocate({ issue_order_id: 10, versions: t.ver() }, OP, 'A'); is(t.db().issue_allocation.find(a => a.issue_order_id === 10).stock_id, 2, 'lot 2001 ก่อน'); });
   await T('Barcode', 'ผูกบาร์โค้ดผู้ขาย: ยิงครั้งต่อไปรู้จักทั้งสินค้าและหน่วย', async t => { const o = await t.R.linkBarcode({ product_id: 1001, uom_code: 'BOX', barcode: 'BOX-007' }, OP, 'A'); is(o.qty_per_base, 10, 'หน่วย'); const x = await t.R.resolve('box-007', OP); is([x.product.product_id, x.uom_code], [1001, 'BOX'], 'รู้จัก'); await t.no('DUPLICATE', () => t.R.linkBarcode({ product_id: 1002, uom_code: 'ROLL', barcode: 'BOX-007' }, OP, 'B')); });
