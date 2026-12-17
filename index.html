@@ -45,7 +45,7 @@ body.bars-off:not(.gate) header>*{transform:translateY(-100%);opacity:0}body.bar
 @media (min-width:768px),(orientation:landscape) and (max-height:500px){body.bars-off:not(.gate) #app{grid-template-rows:0 minmax(0,1fr)}body.bars-off:not(.gate) nav{border-color:var(--line)}body.bars-off:not(.gate) nav>*{transform:none;opacity:1}}
 header{grid-area:head;background:#fff;border-bottom:3px solid var(--c);display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 8px}
 header button{min-height:56px;min-width:56px;border:0;background:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-radius:var(--r);min-width:0;font-weight:700;font-size:18px}
-header button:hover{background:var(--soft)}header #btnSet{display:grid;place-items:center;width:56px;height:56px;flex:none;color:inherit;border-radius:var(--r);margin-left:auto}header #btnUser{flex:none;min-width:56px;justify-content:center;font-weight:600;font-size:16px}
+header button:hover{background:var(--soft)}header #btnSet{display:grid;place-items:center;width:56px;height:56px;flex:none;color:inherit;border-radius:var(--r);margin-left:auto}header #btnBell{display:grid;place-items:center;width:56px;height:56px;flex:none;color:inherit;border-radius:var(--r);position:relative}header #btnBell .bc{position:absolute;top:8px;right:6px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#E5322D;color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 2px #fff;pointer-events:none}header #btnUser{flex:none;min-width:56px;justify-content:center;font-weight:600;font-size:16px}
 nav{grid-area:nav;background:#fff;border-top:1px solid var(--line);display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding-bottom:env(safe-area-inset-bottom)}
 nav a{height:var(--nav);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-decoration:none;color:var(--mute);font-size:16px;font-weight:600;border-top:4px solid transparent}
 nav a svg.i{width:30px;height:30px}
@@ -647,11 +647,11 @@ a.card.late .wk svg.i{color:var(--bad)}
 a.card:active .wk{background:var(--c,var(--ink))}a.card:active .wk svg.i{color:#fff}a.card.late:active .wk{background:var(--bad)}
 @media (hover:hover){a.card:hover .wk{background:var(--c,var(--ink))}a.card:hover .wk svg.i{color:#fff}a.card.late:hover .wk{background:var(--bad)}}
 /* v.328: ปุ่มข้อมูลหลัก (ลิงก์ไอคอนปรับแต่ง) มีการตอบสนองเหมือนปุ่มอื่นตอนชี้และกด */
-header #btnSet{transition:transform .15s ease,background-color .15s ease}
+header #btnSet,header #btnBell{transition:transform .15s ease,background-color .15s ease}
 header #btnSet span{display:none}
-header #btnSet:active{transform:scale(.92)}
-header #btnSet:active svg.i{transform:scale(.88)}
-@media (hover:hover){header #btnSet:hover{background:var(--soft)}header #btnSet:hover svg.i{transform:scale(1.1)}}
+header #btnSet:active,header #btnBell:active{transform:scale(.92)}
+header #btnSet:active svg.i,header #btnBell:active svg.i{transform:scale(.88)}
+@media (hover:hover){header #btnSet:hover,header #btnBell:hover{background:var(--soft)}header #btnSet:hover svg.i,header #btnBell:hover svg.i{transform:scale(1.1)}}
 /* v.332: ผังแร็ค — ช่องว่างเขียน "ว่าง" ชัด · ชั้นที่ยังไม่ตั้งช่องเป็นกรอบประจาง */
 .slot b.ev{font-family:inherit;font-weight:500;font-size:13px}
 .slot.none{opacity:.5;pointer-events:none;font-size:13px;font-weight:500}
@@ -737,7 +737,7 @@ body:not(.gate):not(.bars-off) main .actions.xl .btn{pointer-events:auto;max-wid
 </head>
 <body data-sec="receive">
 <div id="app">
-  <header><button id="btnMenu" data-act="menu" aria-label="เมนูหลัก" aria-controls="nav" aria-expanded="false"></button><button id="btnWh" data-act="pickWh" aria-label="เปลี่ยนคลัง"></button><a id="btnSet" href="#/master" aria-label="ข้อมูลหลัก"></a><button id="btnUser" data-act="pickUser" aria-label="เปลี่ยนผู้ใช้"></button></header>
+  <header><button id="btnMenu" data-act="menu" aria-label="เมนูหลัก" aria-controls="nav" aria-expanded="false"></button><button id="btnWh" data-act="pickWh" aria-label="เปลี่ยนคลัง"></button><a id="btnSet" href="#/master" aria-label="ข้อมูลหลัก"></a><button id="btnBell" data-act="bells" aria-label="แจ้งเตือน"></button><button id="btnUser" data-act="pickUser" aria-label="เปลี่ยนผู้ใช้"></button></header>
   <main id="main" tabindex="-1"></main>
   <nav id="nav" aria-label="เมนูหลัก"></nav>
   <div id="navbg" data-act="menu"></div>
@@ -972,7 +972,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.404';
+const APP_VER = '2026.12.10.405';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4199,7 +4199,8 @@ const ICONS = {
   download: 'M12 4v11M7.500 10.500 12 15l4.500-4.500M4 20h16', reset: 'M4 4v6h6M4.500 10A8 8 0 1 1 4 14', flask: 'M9 3h6M10 3v6L4.500 18.500A1.700 1.700 0 0 0 6 21h12a1.700 1.700 0 0 0 1.500-2.500L14 9V3M7.500 15h9',
   alert: 'M12 3 2 20h20zM12 10v4M12 17h.01', clipboard: 'M8 4H5v17h14V4h-3M8 3h8v4H8zM9 12h6M9 16h4', count: 'M4 6h2M4 12h2M4 18h2M10 6h10M10 12h10M10 18h5', broken: 'M12 3 4 7v10l8 4 8-4V7zM12 3l-2 5 4 3-3 4 1 6',
   lost: 'M9 9a3 3 0 1 1 4.500 2.600c-1 .6-1.500 1.200-1.500 2.400M12 17.500h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', dots: 'M5 11v2M12 11v2M19 11v2M4 12h2M11 12h2M18 12h2', tag: 'M3 12V4h8l10 10-8 8zM7.500 8.500h.01',
-  radio: 'M12 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM8.2 12a5.2 5.2 0 0 1 7.6 0M5 8.8a9.2 9.2 0 0 1 14 0'
+  radio: 'M12 18.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM8.2 12a5.2 5.2 0 0 1 7.6 0M5 8.8a9.2 9.2 0 0 1 14 0',
+  bell: 'M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0'
 };
 ICONS.logout = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9';
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[n]}"/></svg>`;
@@ -4766,7 +4767,7 @@ const App = {
   },
   mark() { document.querySelectorAll('#nav a').forEach(a => a.dataset.k === this.navKey ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); },
   async start() {
-    $('#btnSet').innerHTML = `${ic('gear')}<span>ข้อมูลหลัก</span>`; $('#btnMenu').innerHTML = ic('menu'); $('#nav').addEventListener('click', () => Menu.set(false));
+    $('#btnSet').innerHTML = `${ic('gear')}<span>ข้อมูลหลัก</span>`; $('#btnMenu').innerHTML = ic('menu'); Bell.paint(); $('#nav').addEventListener('click', () => Menu.set(false));
     PROG.init(); this.nav(); Rfid.boot(); Scanner.useSdk(); Idle.start(); Alerts.start();
     if (!API) {
       DB.onWarn = u => Feedback.bad(`พื้นที่เก็บข้อมูลในเครื่อง${usageTxt(u)} เต็มแล้วจะบันทึกไม่ได้ ดูที่หน้าฉัน`);
@@ -4779,7 +4780,7 @@ const App = {
   async enter(h) { const s = await Repo.session(); document.body.classList.toggle('practice', !!s.practice); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; LOC_PAT = this.settings.loc_pattern || 'ZRLS'; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; this.hasExpiry = !!s.has_expiry; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
   get ready() { return !!(this.user && this.wh); },
   can(k) { return !!this.perms[k]; },
-  header() { $('#btnWh').innerHTML = `${ic('warehouse')}<span class="cut">${esc(nm(this.wh, 'wh_name'))}</span>${ic('down')}`; $('#btnUser').innerHTML = `<span>${esc(nm(this.user, 'full_name'))}</span>${ic('user')}`; },
+  header() { $('#btnWh').innerHTML = `${ic('warehouse')}<span class="cut">${esc(nm(this.wh, 'wh_name'))}</span>${ic('down')}`; $('#btnUser').innerHTML = `<span>${esc(nm(this.user, 'full_name'))}</span>${ic('user')}`; Bell.paint(); },
   go(h) { if (location.hash === h) this.route(); else location.hash = h; },
   async route() {
     const h = location.hash || this.home(), [sec, ...p] = h.slice(2).split('/');
@@ -4877,10 +4878,21 @@ const Dots = {
   async nav(fetchNow) {
     try {
       if (typeof App === 'undefined' || !App.logged || !App.user || document.body.classList.contains('gate')) return;
-      if (fetchNow !== false && Date.now() - this.last > 8000) { this.last = Date.now(); const w = await Repo.work(App.ctx); const ids = a => (a || []).filter(x => x.k !== 'low' && x.href).map(x => x.href); this.items = { todo: ids(w.boss), work: ids((w.mine || []).filter(x => x.me)) }; }
+      if (fetchNow !== false && Date.now() - this.last > 8000) { this.last = Date.now(); const w = await Repo.work(App.ctx); const ids = a => (a || []).filter(x => x.k !== 'low' && x.href).map(x => x.href); this.items = { todo: ids(w.boss), work: ids((w.mine || []).filter(x => x.me)) }; Bell.set(bellList(w, App.user.role).length); }
       const seen = this.load();
       for (const k of ['todo', 'work']) { const a = document.querySelector('#nav a[href="#/' + k + '"]'); if (a) a.classList.toggle('nw', this.items[k].some(h => !seen.has(h))); }
     } catch (e) { /* เงียบ: ไม่ให้จุดแดงรบกวนการใช้งาน */ }
+  }
+};
+/** รายการกระดิ่ง: พนักงาน = mine · หัวหน้า = mine+boss · ข้ามของต่ำกว่าจุดสั่ง */
+const bellList = (w, role) => [...(w.mine || []), ...(BOSS_ROLES.includes(role) ? (w.boss || []) : [])].filter(x => x.k !== 'low' && x.href);
+const Bell = {
+  n: 0,
+  set(n) { this.n = Math.max(0, n | 0); this.paint(); },
+  paint() {
+    const b = $('#btnBell'); if (!b) return;
+    b.innerHTML = ic('bell') + (this.n ? `<span class="bc">${this.n > 9 ? '9+' : this.n}</span>` : '');
+    b.setAttribute('aria-label', this.n ? `แจ้งเตือน ${this.n} รายการ` : 'แจ้งเตือน');
   }
 };
 setInterval(() => { if (!document.hidden) Dots.nav(true); }, 45e3);
@@ -4928,7 +4940,16 @@ const GLOBAL = {
     if (v === 'manage') return App.go('#/master/warehouse');
     if (v) { App.wh = v; await switched(); }
   },
-  async pickUser() { const v = await Sheet.choose(nm(App.user, 'full_name'), [{ value: 'me', icon: 'user', label: 'ข้อมูลของฉัน', sub: 'ดู / แก้ชื่อและ PIN' }, { value: 'help', icon: 'clipboard', label: 'วิธีใช้', sub: 'อ่านขั้นตอนการใช้งาน' }, { value: 'report', icon: 'alert', label: 'แจ้งปัญหา', sub: 'ส่งเรื่องให้หัวหน้า ระบบแนบข้อมูลเครื่องให้' }, { value: 'out', icon: 'logout', label: 'ออกจากระบบ', sub: `${App.user.username} · ${roleName(App.user.role)}` }]); if (v === 'me') return App.go('#/me'); if (v === 'help') return App.go('#/help'); if (v === 'report') return reportForm(); if (v !== 'out') return; await Repo.logout(); await App.enter(); }
+  async pickUser() { const v = await Sheet.choose(nm(App.user, 'full_name'), [{ value: 'me', icon: 'user', label: 'ข้อมูลของฉัน', sub: 'ดู / แก้ชื่อและ PIN' }, { value: 'help', icon: 'clipboard', label: 'วิธีใช้', sub: 'อ่านขั้นตอนการใช้งาน' }, { value: 'report', icon: 'alert', label: 'แจ้งปัญหา', sub: 'ส่งเรื่องให้หัวหน้า ระบบแนบข้อมูลเครื่องให้' }, { value: 'out', icon: 'logout', label: 'ออกจากระบบ', sub: `${App.user.username} · ${roleName(App.user.role)}` }]); if (v === 'me') return App.go('#/me'); if (v === 'help') return App.go('#/help'); if (v === 'report') return reportForm(); if (v !== 'out') return; await Repo.logout(); await App.enter(); },
+  async bells() {
+    const w = await Repo.work(App.ctx), list = bellList(w, App.user.role);
+    Bell.set(list.length);
+    if (!list.length) return Feedback.bar('ok', 'bell', 'ไม่มีงานค้าง', 2500);
+    const v = await Sheet.choose('แจ้งเตือน', list.map(x => ({ label: x.title, sub: x.sub || '', icon: x.icon || 'bell', value: x.href })));
+    if (!v) return;
+    const seen = Dots.load(); seen.add(v); Dots.save(seen); Dots.nav(false);
+    App.go(v);
+  }
 };
 /** ออกจากระบบเองเมื่อไม่ได้แตะจอหรือยิงนานเกิน idle_min นาที เครื่องที่วางทิ้งไว้จะไม่ค้างชื่อคนเดิม */
 const Idle = {
@@ -4940,19 +4961,20 @@ const Idle = {
     Idle.bump(); Sheet.close(); await Repo.logout(); await App.enter(); Feedback.bar('bad', 'alert', `ออกจากระบบอัตโนมัติ ไม่ได้ใช้งานเกิน ${m} นาที`, 4500); Feedback.flash('bad', 1200); Feedback.buzz('warn');
   }
 };
-/** ผู้จัดการ: มีงานรออนุมัติ/รอตัดสินใจรายการใหม่เข้ามาขณะเปิดแอปอยู่ ให้สั่นเตือนและขึ้นแถบสั้น ๆ (เช็กทุก 45 วินาที ข้ามตอนแอปอยู่เบื้องหลัง) */
+/** ทุกตำแหน่ง: มีงานใหม่เข้ามาขณะเปิดแอปอยู่ ให้สั่นเตือนและขึ้นแถบสั้น ๆ (เช็กทุก 45 วินาที ข้ามตอนแอปอยู่เบื้องหลัง · ไม่นับของต่ำกว่าจุดสั่ง) */
 const Alerts = {
   seen: null, uid: 0,
   start() { setInterval(() => Alerts.tick().catch(() => {}), 45e3); if (API) setInterval(() => { if (!document.hidden) fetch(API + '/health', { cache: 'no-store' }).then(r => r.json()).then(j => document.body.classList.toggle('practice', !!j.practice)).catch(() => {}); }, 20e3); },
   async tick() {
-    if (document.hidden || !App.logged || !App.user || !BOSS_ROLES.includes(App.user.role) || document.body.classList.contains('gate')) { Alerts.seen = null; return; }
-    if (!API || Net.ask_ || (Net.el && !Net.el.hidden)) return;   // โหมดในเครื่องไม่มีหัวหน้าหลายคน / กำลังขึ้นกล่อง "ต่อไม่ได้" อยู่ ห้ามแย่งจอ
+    if (document.hidden || !App.logged || !App.user || document.body.classList.contains('gate')) { Alerts.seen = null; return; }
+    if (!API || Net.ask_ || (Net.el && !Net.el.hidden)) return;   // โหมดในเครื่อง / กำลังขึ้นกล่อง "ต่อไม่ได้" อยู่ ห้ามแย่งจอ
     try { const h = await fetch(API + '/health', { cache: 'no-store' }); if (!h.ok) return; } catch (e) { return; }   // เช็กเงียบ ๆ ก่อน ไม่ให้การเช็กเบื้องหลังเด้งกล่องออฟไลน์ใส่หน้าคนใช้
-    const w = await Repo.work(App.ctx), keys = new Set((w.boss || []).filter(x => x.k !== 'low').map(x => x.href + '|' + x.title));
+    const w = await Repo.work(App.ctx), list = bellList(w, App.user.role), keys = new Set(list.map(x => x.href + '|' + x.title));
+    Bell.set(list.length);
     if (Alerts.uid !== App.user.user_id) { Alerts.uid = App.user.user_id; Alerts.seen = null; }
     const fresh = Alerts.seen ? [...keys].filter(k => !Alerts.seen.has(k)) : [];
     Alerts.seen = keys;
-    if (fresh.length) { Feedback.bar('ok', 'mark', `มีงานรออนุมัติใหม่ ${fresh.length} รายการ`, 4000); Feedback.buzz('warn'); }
+    if (fresh.length) { Feedback.bar('ok', 'bell', `มีงานใหม่ ${fresh.length} รายการ`, 4000); Feedback.buzz('warn'); }
   }
 };
 /** เปลี่ยนคลังแล้วโหลดผู้ใช้ใหม่ทั้งชุด เพราะตำแหน่ง สิทธิ์ เมนู และค่าตั้งเปลี่ยนตามคลังได้ */
@@ -8131,6 +8153,13 @@ async function runSelfTest() {
     await t.R.saveCount({ task_id: s.task_id, line_no: 1, counted_qty: 37 }, OP, 'B');
     const a = (await t.R.work(SUP)).boss.find(x => x.href === c);
     is([at(await t.R.work(OP)).includes(c), a && a.k, a && a.late], [false, 'approve', true], 'ส่งผู้จัดการ');
+  });
+  await T('Home', 'กระดิ่ง: พนักงานเห็นแค่ mine · หัวหน้ารวม boss · ข้ามของต่ำกว่าจุดสั่ง', async t => {
+    const list = (w, role) => [...(w.mine || []), ...(BOSS_ROLES.includes(role) ? (w.boss || []) : [])].filter(x => x.k !== 'low' && x.href);
+    const op = await t.R.work(OP), sup = await t.R.work(SUP), bOp = list(op, 'OPERATOR'), bSup = list(sup, 'SUPERVISOR');
+    is([bOp.every(x => (op.mine || []).some(m => m.href === x.href)), bOp.some(x => x.k === 'low'), bSup.some(x => x.k === 'low')], [true, false, false], 'ขอบเขต');
+    is(bSup.length >= bOp.length, true, 'หัวหน้าอย่างน้อยเท่าพนักงาน');
+    is(bSup.some(x => (sup.boss || []).some(b => b.href === x.href && b.k !== 'low')), true, 'รวมงานหัวหน้า');
   });
   await T('Role', 'ครบ 5 ตำแหน่ง และทุกตำแหน่งมีคนใช้งาน', async t => { is(ROLES.map(r => t.db().app_user.some(u => u.role === r && u.is_active)), ROLES.map(() => true), 'มีคนทุกตำแหน่ง'); is([ROLES.every(r => ROLE_TH[r] && ROLE_EN[r]), CHECKS.app_user.role.length], [true, 5], 'ชื่อและ CHECK'); });
   await T('Role', 'ผู้ดูข้อมูล: ดูรายงานได้ แต่แก้อะไรไม่ได้เลย', async t => {
