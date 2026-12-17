@@ -990,7 +990,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.410';
+const APP_VER = '2026.12.10.411';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5061,10 +5061,9 @@ const uomPairs = lv => { const out = []; for (let i = 1; i < lv.length; i++) { c
 /** ขั้นบันไดเล็ก→ใหญ่: [{ n }, { n, x }, ...] · x = คูณจากหน่วยก่อนหน้า */
 const uomLadderSteps = pairs => { if (!pairs.length) return []; const out = [{ n: pairs[0].lo.n }]; pairs.forEach(t => out.push({ n: t.hi.n, x: t.r })); return out; };
 const uomPairText = pairs => pairs.map(t => `1 ${t.hi.n} = ${fmt(t.r)} ${t.lo.n}`).join(' · ');
-/** v.410: 1 คู่ = ข้อความ · ≥2 คู่ = บันไดนอนมีลูกศร SVG */
+/** v.410/411: ทุกคู่แปลงเป็นบันไดนอนมีลูกศร SVG (เล็ก→ใหญ่) */
 const uomLadderHtml = pairs => {
   if (!pairs.length) return '';
-  if (pairs.length === 1) { const t = pairs[0]; return `1 ${esc(t.hi.n)} = ${fmt(t.r)} ${esc(t.lo.n)}`; }
   const arr = '<svg viewBox="0 0 14 10" aria-hidden="true"><path d="M1 5h10M8 2l4 3-4 3"/></svg>';
   return `<span class="uom-lad">${uomLadderSteps(pairs).map((s, i) => (i ? `<span class="uom-lad-x">×${fmt(s.x)}${arr}</span>` : '') + `<span class="uom-lad-n">${esc(s.n)}</span>`).join('')}</span>`;
 };
@@ -5072,7 +5071,7 @@ const uomLadderHtml = pairs => {
 const uomInfoOpen = x => {
   const p = x.product, uoms = x.uoms || p.uoms || [], lv = uomLevels(p, uoms), pairs = uomPairs(lv), pack = packs(x.on_hand, uoms, p.base_label);
   const counts = lv.filter(l => l.q > 1).map(l => { const n = Math.floor(Number(x.on_hand) / l.q + 1e-9); return n > 0 ? `<span class="pill">${fmt(n)} ${esc(l.n)}</span>` : ''; }).filter(Boolean).join('');
-  const table = pairs.length ? `${pairs.length > 1 ? `<div style="margin-bottom:10px">${uomLadderHtml(pairs)}</div>` : ''}${pairs.map(t => `<div>1 ${esc(t.hi.n)} = ${fmt(t.r)} ${esc(t.lo.n)}</div>`).join('')}` : '<span class="mute">ไม่มีหน่วยแปลง</span>';
+  const table = pairs.length ? `<div style="margin-bottom:10px">${uomLadderHtml(pairs)}</div>${pairs.map(t => `<div>1 ${esc(t.hi.n)} = ${fmt(t.r)} ${esc(t.lo.n)}</div>`).join('')}` : '<span class="mute">ไม่มีหน่วยแปลง</span>';
   Sheet.open({ title: 'หน่วยของสินค้า', body: `<div class="card">${prod(p)}</div><h2>ตารางหน่วย</h2><div class="card">${table}</div><h2>คงเหลือตอนนี้</h2><div class="card"><div class="big">${fmt(x.on_hand)} <span class="unit">${esc(baseName(p))}</span></div>${pack ? `<div class="mute" style="margin-top:6px">= ${esc(pack)}</div>` : ''}${counts ? `<div class="pills" style="margin-top:8px">${counts}</div>` : ''}</div>`,
     foot: App.can('master') ? btn('edituom', 'edit', 'แก้หน่วยแปลง') : '',
     act: { edituom() { const pid = p.product_id, scr = App.screen; Sheet.close(); openForm('product', pid, async () => { if (scr && scr.reload) { await scr.reload(); App.render(false); } }); } } });
@@ -7519,12 +7518,13 @@ async function runSelfTest() {
     const uu = t.db().product_uom.filter(x => x.product_id === ok.id);
     is(packs(236, uu, 'แพ็ก'), '19 ' + uomName('BOX', 'th') + ' + 8 แพ็ก', 'กล่อง+แพ็ก');
   });
-  await T('Pack', 'บันไดหน่วย: 1 คู่เป็นข้อความ · ≥2 คู่เป็นขั้น ×N', async () => {
-    const one = [{ lo: { n: 'แพ็ก' }, hi: { n: 'ลัง' }, r: 12 }];
+  await T('Pack', 'บันไดหน่วย: ทุกคู่เป็นขั้น ×N พร้อมลูกศร SVG', async () => {
+    const one = [{ lo: { n: 'แพ็ก' }, hi: { n: 'กล่อง' }, r: 12 }];
     const many = [{ lo: { n: 'กระป๋อง' }, hi: { n: 'แพ็ก' }, r: 6 }, { lo: { n: 'แพ็ก' }, hi: { n: 'ถาด' }, r: 4 }, { lo: { n: 'ถาด' }, hi: { n: 'พาเลท' }, r: 80 }];
-    is(uomLadderHtml(one), '1 ลัง = 12 แพ็ก', 'ชั้นเดียว');
+    is(uomLadderSteps(one).map(s => s.x ? [s.n, s.x] : s.n), ['แพ็ก', ['กล่อง', 12]], 'ชั้นเดียว');
+    is([/uom-lad/.test(uomLadderHtml(one)), /×12/.test(uomLadderHtml(one)), /กล่อง/.test(uomLadderHtml(one)), /<svg/.test(uomLadderHtml(one))], [true, true, true, true], 'บันได 1 คู่');
     is(uomLadderSteps(many).map(s => s.x ? [s.n, s.x] : s.n), ['กระป๋อง', ['แพ็ก', 6], ['ถาด', 4], ['พาเลท', 80]], 'ขั้น');
-    is([/uom-lad/.test(uomLadderHtml(many)), /×6/.test(uomLadderHtml(many)), /×80/.test(uomLadderHtml(many)), /<svg/.test(uomLadderHtml(many))], [true, true, true, true], 'บันได SVG');
+    is([/×6/.test(uomLadderHtml(many)), /×80/.test(uomLadderHtml(many))], [true, true], 'บันไดหลายคู่');
   });
   await T('Rack', 'กองพาเลทนับเป็นที่วาง 1 ตำแหน่ง: ซ้อนไม่เตือน ยกลงข้างกันเตือน', async t => { const d = t.db(); d.location.find(l => l.location_id === 101).max_pallet = 1; t.store.save(d); const w = x => t.R.destWarnings({ location_id: 101, product_ids: [1003], lot_ids: [2003], ...x }, OP).then(a => a.filter(m => m.includes('เกิน')).length); is([await w({ pallet_ids: [5002], on_pallet: true }), await w({ pallet_ids: [5002] }), await w({ pallet_ids: [5001, 5002] })], [0, 1, 0], 'คำเตือน'); is((await t.R.report('rack', {}, VW)).rows.find(x => x.loc === 'A-01-02-01').n, 1, 'ผังแร็ค'); });
   await T('R8', 'Lot รับเวลาเดียวกัน: lot ที่สร้างก่อนถูกจองก่อน', async t => { const d = t.db(); d.lot.find(l => l.lot_id === 2002).received_at = d.lot.find(l => l.lot_id === 2001).received_at; d.location.find(l => l.location_id === 201).loc_code = 'A-00'; t.store.save(d);   /* lot ใหม่อยู่ช่องที่เรียงก่อน */ await t.R.allocate({ issue_order_id: 10, versions: t.ver() }, OP, 'A'); is(t.db().issue_allocation.find(a => a.issue_order_id === 10).stock_id, 2, 'lot 2001 ก่อน'); });
