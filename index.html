@@ -753,6 +753,9 @@ body:not(.gate):not(.bars-off) main .actions.xl .btn{pointer-events:auto;max-wid
 .cathd.cfold.shut svg.i{transform:rotate(-90deg)}
 /* v.419: ปุ่มแสดงเพิ่มท้ายลิสต์ยาว */
 .pmore{width:100%;justify-content:center;gap:8px}.pmore .mute{font-weight:400}
+/* v.423: ช่องเลือกสินค้าในใบ (เปิดช่องค้นหาแทน select ทั้งชุด) */
+.ln-pick{grid-column:1/-1;display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 12px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:var(--ink);font:inherit;text-align:left}.ln-pick b{flex:1;min-width:0}.ln-pick svg.i{width:18px;height:18px;flex:none;color:var(--mute)}
+.pick{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;margin:6px 0;display:grid;gap:8px}.pick #pres{display:grid;gap:8px}.pick input{flex:1;min-width:0;min-height:44px}
 /* v.418: การ์ดสถานะคงสีเดิมตอน hover/กด และปุ่ม .rbtn ในการ์ดใช้สีธีมเดียวกับการ์ด */
 .card.t-ok,a.card.t-ok:hover,button.card.t-ok:hover,.card.t-ok:hover,.card.t-ok:active{background:var(--ok-bg);border-color:var(--ok)}
 .card.t-warn,a.card.t-warn:hover,button.card.t-warn:hover,.card.t-warn:hover,.card.t-warn:active{background:var(--warn-bg);border-color:var(--warn)}
@@ -1015,7 +1018,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.422';
+const APP_VER = '2026.12.10.423';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3270,6 +3273,15 @@ function createRepo(store) {
       hit.forEach(r => masterGroups(ent, r).forEach(k => { groups[k] = (groups[k] || 0) + 1; }));
       return { rows: hit.slice(off, off + lim), off, total: hit.length, count: all.length, types, sts: Object.fromEntries(sts.map(([k, f]) => [k, all.filter(f).length])), groups };
     },
+    /** v.423: ช่องค้นหาสินค้าในฟอร์มใบ (PO/เบิก/โอน): ค้นจากสินค้าที่ใช้งานทั้งชุดที่เซิร์ฟเวอร์ ส่งทีละ lim รายการพร้อมหน่วย */
+    async pickProducts(q, off, lim, ctx) {
+      const db = read(); begin(db, ctx);
+      const k = norm(q), pg = pageArgs({ off, lim }), has = (...v) => v.some(x => norm(x).includes(k));
+      const uomHit = new Set(k ? db.product_uom.filter(u => u.barcode && has(u.barcode)).map(u => u.product_id) : []);
+      const hit = db.product.filter(p => p.is_active && (!k || has(p.sku, p.barcode, nm(p, 'product_name')) || uomHit.has(p.product_id))).sort((a, b) => a.sku.localeCompare(b.sku));
+      const rows = hit.slice(pg.off, pg.off + pg.lim).map(p => ({ product_id: p.product_id, sku: p.sku, product_name: nm(p, 'product_name'), base_uom: p.base_uom, photo_key: p.photo_key || null, cat: nm(get(db, 'category', 'category_id', p.category_id) || {}, 'category_name') || 'ไม่ระบุหมวด', uoms: db.product_uom.filter(u => u.product_id === p.product_id) }));
+      return { rows, off: pg.off, total: hit.length };
+    },
     /** ข้อมูลสำหรับเปิดฟอร์ม: ค่าเดิมหรือค่าเริ่มต้น + ตัวเลือกอ้างอิง */
     async formData(ent, id, ctx) {
       const db = read(), E = ENT[ent], row = id ? { ...need(db, ent, E.pk, id, E.title) } : { is_active: 1 };
@@ -3282,7 +3294,11 @@ function createRepo(store) {
       if (ent === 'product') { out.uoms = db.product_uom.filter(u => u.product_id === id && !u.is_base).map(u => ({ ...u, _used: uomUsed(db, id, u.uom_code) })); out.locked = !!id && usedBy(db, id); }
       if (E.lines) {
         out.lines = db[E.lines].filter(l => l[E.pk] === id).map(l => ({ ...l })); out.readonly = !!id && row[E.doc] !== 'OPEN' || ent === 'purchase_order' && db.goods_receipt.some(g => g.po_id === id && g.gr_status === 'DRAFT');
-        out.refs.product = db.product.filter(p => p.is_active || out.lines.some(l => l.product_id === p.product_id)).map(p => ({ ...p, product_name: nm(p, 'product_name') }));
+        const inLine = new Set(out.lines.map(l => Number(l.product_id)));
+        /* v.423: ฟอร์มส่งเฉพาะสินค้าที่อยู่ในใบ (ที่เหลือค้นทีละหน้าด้วย pickProducts) · productCount ใช้เช็กว่ามีสินค้าในระบบหรือไม่ */
+        out.refs.product = db.product.filter(p => inLine.has(p.product_id)).map(p => ({ ...p, product_name: nm(p, 'product_name') }));
+        out.refs.product_uom = db.product_uom.filter(u => inLine.has(u.product_id));
+        out.refs.productCount = db.product.filter(p => p.is_active).length;
       }
       out.nextNo = { PO: nextNo(db, 'purchase_order', 'po_no', 'PO'), SALES: nextNo(db, 'issue_order', 'issue_no', 'SO'), WITHDRAW: nextNo(db, 'issue_order', 'issue_no', 'WD'), TRANSFER: nextNo(db, 'issue_order', 'issue_no', 'TR') };
       if (!id && ent === 'purchase_order') { row.po_no = out.nextNo.PO; row.ordered_at = now(); row.ordered_by = ctx.user_id; }
@@ -3561,7 +3577,7 @@ function createRepo(store) {
     },
     /* ===== รายงาน ===== */
     /** คืน { kpi, cols: [{k,l,num}], rows } ใช้ทั้งแสดงผลและส่งออก Excel; p = { from, product_id } */
-    async report(name, p, ctx) {
+    async _reportAll(name, p, ctx) {
       const db0 = read(), { user: me } = begin(db0, ctx, 'report'); if (me.owner_id && !OWNER_REPORTS.includes(name)) fail('FORBIDDEN', 'รายงานนี้ไม่เปิดให้ผู้ใช้ของเจ้าของสินค้า');
       const db = me.owner_id ? ownView(db0, me.owner_id) : db0, here = inWh(db, ctx), c = (k, l, num) => ({ k, l, num }), days = a => Math.max(0, Math.floor((Date.now() - toDate(a)) / 864e5));
       const stock = () => db.inventory.filter(i => here(i) && i.on_hand_qty > 0).map(i => fullRow(db, i)).sort((a, b) => a.product.sku.localeCompare(b.product.sku) || rowSort(a, b)), lotNo = l => l.lot_no === 'NO-LOT' ? '' : l.lot_no;
@@ -3765,6 +3781,16 @@ function createRepo(store) {
         return { kpi: [['มูลค่าคงคลัง', val], ['PO ค้าง', po], ['ใบงานเลยกำหนด', late], ['ช่องกำลังนับ', cc], ['ถึงจุดเติม', low]], cols: [], rows: [] };
       }
       return fail('NOT_FOUND', 'ไม่พบรายงาน');
+    },
+    /** v.423: ตารางรายงานแบ่งหน้าที่เซิร์ฟเวอร์: คำค้น (q) และตัวกรองคอลัมน์ (fk/fv) กรองทั้งชุดก่อน แล้วตัดช่วง off..off+lim
+     *  lim ไม่ใส่/0 = ทั้งชุดแบบเดิม (ส่งออกใช้ค่านี้) · ผลเพิ่ม: total = จำนวนหลังกรอง · fc = ค่าที่กรองได้ของแต่ละคอลัมน์ [[ค่า, จำนวนแถว]] */
+    async report(name, p, ctx) {
+      const r = await api._reportAll(name, p, ctx);
+      if (!Array.isArray(r.rows) || !Array.isArray(r.cols) || !r.cols.length) return r;
+      const q = norm(p && p.q), fk = p && p.fk, fv = p && p.fv, lim = Number(p && p.lim) || 0, off = Math.max(0, Number(p && p.off) || 0), txt = x => String(x == null ? '' : x);
+      const fc = {}; r.cols.filter(c => !c.num && c.k !== 'at').forEach(c => { const m = new Map(); r.rows.forEach(x => { const v = txt(x[c.k]); if (v) m.set(v, (m.get(v) || 0) + 1); }); if (m.size >= 2 && m.size <= 60) fc[c.k] = [...m]; });
+      const hit = r.rows.filter(x => (!fk || !fv || txt(x[fk]) === fv) && (!q || r.cols.some(c => norm(x[c.k]).includes(q))));
+      return { ...r, fc, total: hit.length, rows: lim ? hit.slice(off, off + lim) : hit };
     },
     async listProducts() { return read().product.slice().sort((a, b) => a.sku.localeCompare(b.sku)); },
     /** ทะเบียนอุปกรณ์คลัง (ไม่รวมพาเลท; พาเลทอยู่ที่ palletList) */
@@ -5899,7 +5925,7 @@ async function auditScreen() {
     grp(d) { S.grp = d.v; App.render(false); },
     open(d) { const r = S.d.rows.find(x => x.log_id === +d.id), det = r.detail ? JSON.parse(r.detail) : [];
       Sheet.open({ title: AUDIT_ACTIONS[r.action] || r.action, body: `<p class="wrap">${esc(r.summary)}</p><div class="mute small">${esc(r.at.slice(0, 16))} · ${esc(r.actor || '-')}${r.entity ? ' · ' + esc(r.entity) + ' ' + esc(r.entity_id || '') : ''}</div>
-        ${det.length ? `<div class="repwrap"><table class="rep"><tr><th>ฟิลด์</th><th>เดิม</th><th>ใหม่</th></tr>${det.map(x => `<tr><td>${esc(x.f)}</td><td>${esc(x.o == null ? '-' : x.o)}</td><td>${esc(x.n == null ? '-' : x.n)}</td></tr>`).join('')}</table></div>` : ''}` }); },
+        ${det.length ? `<div class="repwrap"><table class="rep"><tr><th>ฟิลด์</th><th>เดิม</th><th>ใหม่</th></tr>${det.map(x => `<tr><td>${esc(x.f)}</td><td>${esc(x.o == null ? '-' : x.o)}</td><td>${esc(x.n == null ? '-' : x.n)}</td></tr>`).join('')}</table></div>${tableMore()}` : ''}` }); },
     csv() { const cols = [['at', 'เวลา'], ['actor', 'ผู้ใช้'], ['action', 'เหตุการณ์'], ['entity', 'ข้อมูล'], ['entity_id', 'รหัส'], ['summary', 'สรุป'], ['detail', 'รายละเอียด'], ['result', 'ผล']].map(([k, l]) => ({ k, l }));
       saveXlsx(`audit_${App.wh.wh_code}_${stamp()}`, cols, rows(), 'Audit'); Feedback.ok('ส่งออกแล้ว'); }
   };
@@ -7100,16 +7126,22 @@ async function openForm(ent, id, saved, ret) {
     if (f.pin) return `<label class="fld"><span>${f.l}</span><input name="${f.n}" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password"></label>`;
     return `<label class="fld"><span>${f.l}${f.req || f.grp ? '' : ' <span class="mute">(ไม่บังคับ)</span>'}</span><input name="${f.n}" ${f.num ? 'inputmode="decimal"' : ''} type="${f.dt ? 'datetime-local' : f.tel ? 'tel' : 'text'}" ${f.max ? `maxlength="${f.max}"` : ''} value="${esc(f.dt && v ? v.replace(' ', 'T').slice(0, 16) : v)}" autocomplete="off" ${f.code ? 'autocapitalize="characters" spellcheck="false"' : ''} ${dis} ${F.locked && f.n === 'base_uom' ? 'disabled' : ''}></label>`; };
   /* v.406: ยังไม่เลือกสินค้า = โชว์แค่ dropdown สินค้า · เลือกแล้วค่อยโชว์จำนวน/หน่วย/ราคา/ถังขยะ · v.407: option มี data-img เมื่อมีรูป */
+  const pname = id => { const p = F.refs.product.find(x => x.product_id === Number(id)); return p ? `${p.sku} · ${p.product_name}` : `สินค้า #${id}`; };
   const lines = () => F.lines.map((l, i) => { const has = !!Number(l.product_id), us = has ? F.refs.product_uom.filter(u => u.product_id === Number(l.product_id)) : [];
-    return `<div class="ln"><select data-l="${i}" data-c="product_id" aria-label="สินค้า" ${dis}>${'<option value="">เลือกสินค้า</option>' + F.refs.product.map(p => opt(p.product_id, `${p.sku} · ${p.product_name}`, l.product_id, catOf(p), p.photo_key || '')).join('')}</select>${has ? `<input data-l="${i}" data-c="${E.qty}" inputmode="decimal" value="${esc(l[E.qty])}" placeholder="จำนวน" aria-label="จำนวน" ${dis}>${us.length ? `<select data-l="${i}" data-c="uom_code" aria-label="หน่วย" ${dis}>${us.map(u => opt(u.uom_code, uomLabel(u.uom_code), l.uom_code)).join('')}</select>` : ''}${ent === 'purchase_order' ? `<input data-l="${i}" data-c="unit_cost" inputmode="decimal" value="${esc(l.unit_cost ?? '')}" placeholder="ราคา/หน่วย (ไม่บังคับ)" aria-label="ราคาต่อหน่วย" style="grid-column:1/3" ${dis}>` : ''}${ro ? `<span class="num" style="place-self:center">${fmt(l[E.done])}</span>` : `<button class="ico" data-act="delLine" data-i="${i}" aria-label="ลบรายการ">${ic('trash')}</button>`}` : ''}</div>`; }).join('') + (ro ? '' : `<button class="btn thin" data-act="addLine">${ic('plus')}เพิ่มรายการ</button>`);
+    return `<div class="ln"><button type="button" class="ln-pick" data-act="pickP" data-l="${i}" aria-label="สินค้า" ${dis}>${has ? `<b class="cut">${esc(pname(l.product_id))}</b>` : '<span class="mute">เลือกสินค้า…</span>'}${ic('down')}</button>${has ? `<input data-l="${i}" data-c="${E.qty}" inputmode="decimal" value="${esc(l[E.qty])}" placeholder="จำนวน" aria-label="จำนวน" ${dis}>${us.length ? `<select data-l="${i}" data-c="uom_code" aria-label="หน่วย" ${dis}>${us.map(u => opt(u.uom_code, uomLabel(u.uom_code), l.uom_code)).join('')}</select>` : ''}${ent === 'purchase_order' ? `<input data-l="${i}" data-c="unit_cost" inputmode="decimal" value="${esc(l.unit_cost ?? '')}" placeholder="ราคา/หน่วย (ไม่บังคับ)" aria-label="ราคาต่อหน่วย" style="grid-column:1/3" ${dis}>` : ''}${ro ? `<span class="num" style="place-self:center">${fmt(l[E.done])}</span>` : `<button class="ico" data-act="delLine" data-i="${i}" aria-label="ลบรายการ">${ic('trash')}</button>`}` : ''}</div>${F.pk === i ? pickPanel() : ''}`; }).join('') + (ro ? '' : `<button class="btn thin" data-act="addLine">${ic('plus')}เพิ่มรายการ</button>`);
   const ofOpts = i => `<option value="">${esc((sheetEl.querySelector('[name=base_uom]') || {}).value || F.row.base_uom || 'หน่วยฐาน')}</option>` + F.uoms.filter((x, k) => k !== i && x.uom_code).map(x => `<option ${eq(x.uom_code, F.uoms[i].of) ? 'selected' : ''}>${esc(x.uom_code)}</option>`).join('');
   const eqv = u => { const n = perBase(F.uoms, u), b = (sheetEl.querySelector('[name=base_uom]') || {}).value || ''; return u.uom_code && n > 0 ? `1 ${u.uom_code} = ${fmt(n)} ${b}` : ''; };
   const uoms = () => F.uoms.map((u, i) => `<div class="ln u"><input data-u="${i}" data-c="uom_code" maxlength="10" value="${esc(u.uom_code)}" placeholder="หน่วย เช่น CTN" aria-label="หน่วย" ${u._used ? 'disabled' : ''}><button class="ico" data-act="delUom" data-i="${i}" aria-label="ลบหน่วย" ${u._used ? 'disabled style="visibility:hidden"' : ''}>${ic('trash')}</button><input data-u="${i}" data-c="qty_per_base" inputmode="decimal" value="${esc(u.qty_per_base)}" placeholder="มีกี่" aria-label="1 หน่วยนี้มีกี่" ${u._used ? 'disabled' : ''}><select class="of" data-u="${i}" data-c="of" aria-label="ของหน่วย" ${u._used ? 'disabled' : ''}>${ofOpts(i)}</select><select class="pt" data-u="${i}" data-c="pack_type" aria-label="ประเภทบรรจุภัณฑ์" ${u._used ? 'disabled' : ''}>${PACK_TYPES.map(([v, l]) => `<option value="${v}" ${v === (u.pack_type || '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><select class="pt" data-u="${i}" data-c="gs1_ind" aria-label="ตัวบ่งชี้ GS1" ${u._used ? 'disabled' : ''}>${GS1_IND.map(([v, l]) => `<option value="${v}" ${v === String(u.gs1_ind == null ? '' : u.gs1_ind) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select><input class="bc" data-u="${i}" data-c="barcode" maxlength="40" value="${esc(u.barcode)}" placeholder="บาร์โค้ดหน่วยนี้" aria-label="บาร์โค้ดหน่วยนี้"><b class="eqv" data-eqv="${i}">${esc(eqv(u))}</b></div>`).join('') + `<button class="btn thin" data-act="addUom">${ic('plus')}เพิ่มหน่วย</button>`;
   const syncUoms = t => { F.uoms.forEach((u, i) => { const e = sheetEl.querySelector(`[data-eqv="${i}"]`), o = sheetEl.querySelector(`select[data-u="${i}"]`); if (o && o !== t) o.innerHTML = ofOpts(i); if (e) e.textContent = eqv(u); }); };
   F.rm = [];
   const extras = () => F.extra.filter(b => !F.rm.includes(b.barcode_id)).map(b => `<div class="card row"><span class="mono grow wrap">${esc(b.barcode)}</span><span class="pill">${esc(b.uom_code)}</span><button class="ico" data-act="delExtra" data-id="${b.barcode_id}" aria-label="ลบบาร์โค้ด ${esc(b.barcode)}">${ic('trash')}</button></div>`).join('');
+  /* v.423: ช่องค้นหาสินค้าของบรรทัดที่กำลังเลือก: ค้นจากเซิร์ฟเวอร์ทีละ PAGE รายการ · ค้นต่อเนื่องไม่ทำให้ช่องหลุดโฟกัส (วาดเฉพาะ #pres) */
+  const pickPanel = () => `<div class="pick"><div class="row"><input type="search" id="psq" value="${esc(F.pkq || '')}" placeholder="ค้นหา SKU / ชื่อ / บาร์โค้ด" aria-label="ค้นหาสินค้า" autocomplete="off" class="grow"><button type="button" class="btn thin" data-act="pickX">ปิด</button></div><div id="pres"></div></div>`;
+  const pickDraw = () => { const x = sheetEl.querySelector('#pres'); if (!x) return; x.innerHTML = (F.pkr || []).map(p => `<button type="button" class="card" data-act="pickSel" data-id="${p.product_id}"><div class="row">${p.photo_key ? `<img class="pth" data-pimg="${esc(p.photo_key)}" alt="" style="width:40px;height:40px;flex:none">` : ''}<div class="grow"><b class="wrap">${esc(p.sku)}</b><div class="mute small cut">${esc(p.product_name)} · ${esc(p.cat)}</div></div></div></button>`).join('') || '<p class="mute">ไม่พบสินค้า</p>'
+    + ((F.pkt || 0) > (F.pkr || []).length ? `<button type="button" class="btn thin pmore" data-act="pickMore">${ic('down')}<span>แสดงเพิ่ม</span><span class="mute small">${fmt(F.pkr.length)} จาก ${fmt(F.pkt)}</span></button>` : ''); };
+  const pickLoad = async more => { const q = F.pkq || '', r = await Repo.pickProducts(q, more ? (F.pkr || []).length : 0, PAGE, App.ctx); if ((F.pkq || '') !== q) return; F.pkr = more ? (F.pkr || []).concat(r.rows) : r.rows; F.pkt = r.total; pickDraw(); };
   const box = () => sheetEl.querySelector('#sub'), draw = () => { box().innerHTML = E.lines ? lines() : uoms(); const x = sheetEl.querySelector('#extra'); if (x) x.innerHTML = extras(); };
-  const lack = E.lines && !id ? [...(ent === 'purchase_order' ? ['supplier'] : []), 'product'].filter(k => !F.refs[k].length) : [];
+  const lack = E.lines && !id ? [...(ent === 'purchase_order' ? ['supplier'] : []), 'product'].filter(k => k === 'product' ? !F.refs.productCount : !F.refs[k].length) : [];
   if (lack.length) return Sheet.open({ title: 'เพิ่ม' + E.title, body: lack.map(k => need_(`ต้องมี${ENT[k].title}ก่อน`, k)).join('') });
   if (E.lines && !id) F.lines.push({ product_id: '', uom_code: '', [E.qty]: 1 });
   Sheet.open({
@@ -7127,6 +7159,9 @@ async function openForm(ent, id, saved, ret) {
     },
     act: {
       photo: () => { done = true; Sheet.close(); App.go('#/files/' + (mphOf(ent) || 'PRODUCT') + '/' + id); },
+      pickP: async d => { F.pk = +d.l; F.pkq = ''; F.pkr = []; F.pkt = 0; draw(); sheetEl.oninput = e => { if (e.target.id !== 'psq') return; F.pkq = e.target.value; clearTimeout(F.pkTm); F.pkTm = setTimeout(() => pickLoad(false), 200); }; await pickLoad(false); const i = sheetEl.querySelector('#psq'); if (i) i.focus({ preventScroll: true }); },
+      pickSel: d => { const p = (F.pkr || []).find(x => x.product_id === +d.id); if (!p || F.pk == null) return; const l = F.lines[F.pk]; l.product_id = String(p.product_id); l.uom_code = p.base_uom; if (!F.refs.product.some(x => x.product_id === p.product_id)) F.refs.product.push({ ...p }); F.refs.product_uom = F.refs.product_uom.filter(u => u.product_id !== p.product_id).concat(p.uoms || []); F.pk = null; sheetEl.oninput = null; draw(); },
+      pickX: () => { F.pk = null; sheetEl.oninput = null; draw(); }, pickMore: () => pickLoad(true),
       addLine: () => { F.lines.push({ product_id: '', uom_code: '', [E.qty]: 1 }); draw(); }, delLine: d => { F.lines.splice(d.i, 1); draw(); }, addUom: () => { const last = F.uoms[F.uoms.length - 1]; F.uoms.push({ uom_code: '', qty_per_base: '', barcode: '', of: last ? last.uom_code : '' }); draw(); }, delUom: d => { F.uoms.splice(d.i, 1); draw(); }, delExtra: d => { F.rm.push(+d.id); draw(); },
       async save() {
         const d = { [E.pk]: id, lines: F.lines, uoms: F.uoms, extra_remove: F.rm }; sheetEl.querySelectorAll('[name]').forEach(i => { d[i.name] = i.type === 'checkbox' ? (i.checked ? 1 : 0) : i.value; });
@@ -7189,15 +7224,19 @@ const stageBar = st => { const last = st.reduce((a, x, i) => x.done ? i : a, -1)
 /** หน้าต่างรายการของขั้นที่แตะ (v.324) */
 const stageSheet = x => Sheet.open({ title: x.label, body: `<div class="cards">${x.items.map(i => `<${i.href ? `a href="${esc(i.href)}"` : 'div'} class="card"><div class="row"><div class="grow"><b>${esc(i.text)}</b><div class="mute small">${i.at ? esc(when(i.at)) + (i.sub ? ' · ' : '') : ''}${esc(i.sub || '')}</div></div>${i.href ? ic('next') : ''}</div></${i.href ? 'a' : 'div'}>`).join('')}</div>${x.items.length >= 100 ? '<p class="mute small">แสดง 100 รายการล่าสุด</p>' : ''}` });
 async function reportScreen([name, pid]) {
-  const R = REPORTS[name], S = { parent: name ? '#/report' : App.home(), days: 30, q: '' }, dated = name === 'card' || name === 'ledger' || name === 'adjust' || name === 'barcode' || name === 'move' || name === 'shipped' || name === 'packed' || name === 'owner' || name === 'shift', ranged = name === 'expiry' || name === 'dead' || name === 'abc'; if (ranged) S.days = 90; if (pid) S.pid = Number(pid);
-  S.reload = async () => { if (!R) { S.d = await Repo.report('dash', {}, App.ctx); return; } if (name === 'card') S.products = await Repo.listProducts(); let from = null; if (dated && S.days) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - S.days + 1); from = dt(d); } S.d = await Repo.report(name, { from, product_id: S.pid, days: ranged ? S.days : null }, App.ctx); };
+  const R = REPORTS[name], S = { parent: name ? '#/report' : App.home(), days: 30, q: '', lim: PAGE }, dated = name === 'card' || name === 'ledger' || name === 'adjust' || name === 'barcode' || name === 'move' || name === 'shipped' || name === 'packed' || name === 'owner' || name === 'shift', ranged = name === 'expiry' || name === 'dead' || name === 'abc'; if (ranged) S.days = 90; if (pid) S.pid = Number(pid);
+  /* v.423: ตารางแบ่งหน้าที่เซิร์ฟเวอร์ (lim) และกรองคำค้น/คอลัมน์ที่เซิร์ฟเวอร์ · ผังแร็คกับแดชบอร์ดไม่แบ่ง */
+  const paged = name !== 'rack' && name !== 'dash', qp = extra => { let from = null; if (dated && S.days) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - S.days + 1); from = dt(d); } return { from, product_id: S.pid, days: ranged ? S.days : null, q: paged ? S.q : '', fk: paged ? S.fk : '', fv: paged ? S.fv : '', off: 0, lim: paged ? S.lim : 0, ...extra }; };
+  const fetchRep = async () => { S.d = await Repo.report(name, qp(), App.ctx); };
+  S.reload = async () => { if (!R) { S.d = await Repo.report('dash', {}, App.ctx); return; } if (name === 'card') S.products = await Repo.listProducts(); await fetchRep(); };
   await S.reload();
-  const fcols = () => name === 'rack' || !S.d.cols ? [] : S.d.cols.filter(c => !c.num && c.k !== 'at').map(c => ({ c, vs: [...new Set(S.d.rows.map(x => String(x[c.k] == null ? '' : x[c.k])).filter(Boolean))] })).filter(o => o.vs.length >= 2 && o.vs.length <= 60);
+  const fcols = () => name === 'rack' || !S.d.cols || !S.d.fc ? [] : S.d.cols.filter(c => S.d.fc[c.k]).map(c => ({ c, vs: S.d.fc[c.k].map(x => x[0]), n: S.d.fc[c.k] }));
   const rfBar = () => { const fc = fcols(); if (!fc.length && !S.fk) return ''; const c = S.d.cols.find(x => x.k === S.fk);
     return `<div class="fbar"><div class="frow"><button class="fbtn ${S.fk ? 'on' : ''}" data-act="rfc"><span class="mute small">กรองตาม</span><b class="cut">${esc(c ? c.l : 'เลือกคอลัมน์')}</b>${ic('down')}</button>${S.fk ? `<button class="fbtn on" data-act="rfv"><span class="mute small">ค่า</span><b class="cut">${esc(S.fv || 'ทั้งหมด')}</b>${ic('down')}</button><button class="fclr" data-act="rfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`; };
   const ro_ = () => name === 'reorder' && App.can('doc');
-  const rows = () => S.d.rows.filter(x => (!S.fk || !S.fv || String(x[S.fk] == null ? '' : x[S.fk]) === S.fv) && (!S.q || S.d.cols.some(c => norm(x[c.k]).includes(norm(S.q))))), cell = (c, v) => v === '' || v == null ? '' : c.num ? fmt(v) : c.k === 'at' ? when(v) : esc(v);
-  const table = () => { const l = rows(), z = l.slice(0, 200); return l.length ? `<div class="repwrap"><table class="rep"><thead><tr>${S.d.cols.map(c => `<th class="${c.num ? 'n' : ''}">${c.l}</th>`).join('')}${ro_() ? '<th></th>' : ''}</tr></thead><tbody>${z.map(x => `<tr class="${x.late ? 'late' : ''}">${S.d.cols.map(c => `<td data-l="${c.l}" class="${c.num ? 'n' : ''}">${cell(c, x[c.k])}</td>`).join('')}${ro_() ? `<td class="n">${x.need > 0 ? `<button class="rbtn sm" data-act="rreorder" data-id="${x.pid}" data-sku="${esc(x.sku)}" data-name="${esc(x.name)}">${ic('clipboard')}<span>สั่งเพิ่ม</span></button>` : '<span class="mute small">สั่งแล้ว</span>'}</td>` : ''}</tr>`).join('')}</tbody></table></div>${l.length > 200 ? `<p class="mute">แสดง 200 จาก ${fmt(l.length)} รายการ ไฟล์ CSV มีครบ</p>` : ''}` : empty('chart', S.d.need || (S.q ? 'ไม่พบ' : 'ไม่มีรายการ')); };
+  const cell = (c, v) => v === '' || v == null ? '' : c.num ? fmt(v) : c.k === 'at' ? when(v) : esc(v);
+  const tableMore = () => (S.d.total || 0) > S.d.rows.length ? `<button type="button" class="btn thin pmore" data-act="rmore">${ic('down')}<span>แสดงเพิ่ม</span><span class="mute small">${fmt(S.d.rows.length)} จาก ${fmt(S.d.total)}</span></button>` : '';
+  const table = () => { const l = S.d.rows, z = l; return l.length ? `<div class="repwrap"><table class="rep"><thead><tr>${S.d.cols.map(c => `<th class="${c.num ? 'n' : ''}">${c.l}</th>`).join('')}${ro_() ? '<th></th>' : ''}</tr></thead><tbody>${z.map(x => `<tr class="${x.late ? 'late' : ''}">${S.d.cols.map(c => `<td data-l="${c.l}" class="${c.num ? 'n' : ''}">${cell(c, x[c.k])}</td>`).join('')}${ro_() ? `<td class="n">${x.need > 0 ? `<button class="rbtn sm" data-act="rreorder" data-id="${x.pid}" data-sku="${esc(x.sku)}" data-name="${esc(x.name)}">${ic('clipboard')}<span>สั่งเพิ่ม</span></button>` : '<span class="mute small">สั่งแล้ว</span>'}</td>` : ''}</tr>`).join('')}</tbody></table></div>${l.length > 200 ? `<p class="mute">แสดง 200 จาก ${fmt(l.length)} รายการ ไฟล์ CSV มีครบ</p>` : ''}` : empty('chart', S.d.need || (S.q ? 'ไม่พบ' : 'ไม่มีรายการ')); };
   /* ผังแร็ค: ช่องว่างเป็นกรอบประจาง ช่องมีของบอกสินค้าเลย ไม่ต้องมีคำอธิบายสี */
   const hit = x => !S.q || [x.code, ...x.skus, ...x.names].some(s => norm(s).includes(norm(S.q)));
   const what = x => { if (x.st === 'off') return 'ปิด'; if (x.st === 'empty') return ''; const i = Math.max(0, S.q ? x.skus.findIndex((s, k) => [s, x.names[k]].some(v => norm(v).includes(norm(S.q)))) : 0); return `${x.skus[i].replace(/^SKU-/i, '')}${x.skus.length > 1 ? ` +${x.skus.length - 1}` : ''}`; };
@@ -7242,13 +7281,13 @@ async function reportScreen([name, pid]) {
   const kpiHtml = d => d && d.kpi.length ? `<div class="kpi">${d.kpi.map(([l, v]) => { const h = !name && KPI_LINK[l] && (!App.user.owner_id || OWNER_REPORTS.includes(KPI_LINK[l].replace('#/report/', ''))) ? KPI_LINK[l] : '', vt = typeof v === 'number' ? fmt(v) : String(v), x = `<b class="mid" style="--n:${Math.max(3, vt.length)}"${typeof v !== 'number' && vt.length > 9 ? ' data-txt' : ''}>${esc(vt)}</b><span>${l}</span>`; return h ? `<a href="${h}">${x}</a>` : `<div>${x}</div>`; }).join('')}</div>` : '';
   S.html = () => split(`${top_('รายงาน')}${!name ? kpiHtml(S.d) : ''}${REPORT_GROUPS.map(([g, ks]) => { const t = ks.filter(k => (!App.user.owner_id || OWNER_REPORTS.includes(k)) && (k !== 'whs' || (App.whs || []).length > 1) && (!['owner'].includes(k) || App.hasOwner) && (k !== 'expiry' || App.hasExpiry || name === 'expiry') && (k !== 'abc' || FEAT('abc') || name === 'abc') && (k !== 'transit' || FEAT('transit') || name === 'transit')).map(k => `<a class="card tile ${k === name ? 'on' : ''}" href="#/report/${k}">${ic(REPORTS[k][1])}${REPORTS[k][0]}</a>`).join(''); return t ? `<h2 class="rgrp">${g}</h2><div class="grid">${t}</div>` : ''; }).join('')}`, R ? detail() : empty('chart', 'เลือกรายงาน'), !!R);
   S.after = () => { const i = $('#rq'); if (i) i.dataset.keep = 1; };
-  S.live = async e => { if (!e) return; if (e.target.id === 'rq') { S.q = e.target.value; if (name === 'rack') findIn(); else $('#rt').innerHTML = table(); } if (e.target.id === 'rp') { S.pid = Number(e.target.value) || null; await S.reload(); App.render(false); } };
-  S.scan = async code => { if (name === 'card') { const x = await Repo.resolve(code, App.ctx, 'product'); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่รู้จักสินค้า ${code}`); S.pid = x.product.product_id; Feedback.tick(); await S.reload(); return App.render(false); } S.q = code; const i = $('#rq'); if (i) i.value = code; if (name === 'rack') findIn(); else { const rt = $('#rt'); if (rt) rt.innerHTML = table(); } if (i) i.select(); };
-  S.act = { rzone: d => { S.zone = d.z || ''; findIn(); }, rfold: d => { S.fold = S.fold || new Set(); S.fold.has(d.r) ? S.fold.delete(d.r) : S.fold.add(d.r); findIn(); }, trk: d => { const x = (S.d.stages || []).find(y => y.k === d.k); if (x) stageSheet(x); }, rreorder: d => reorderSheet(+d.id, { sku: d.sku, name: d.name }, async () => { await S.reload(); App.render(false); }), slot: d => peek(+d.id), async days(d) { S.days = +d.n; await S.reload(); App.render(false); }, csv() { saveXlsx(`${name}_${App.wh.wh_code}_${stamp()}`, S.d.cols, name === 'rack' ? S.d.rows : rows(), 'Report'); Feedback.ok('ส่งออกแล้ว'); } };
+  S.live = async e => { if (!e) return; if (e.target.id === 'rq') { S.q = e.target.value; if (name === 'rack') findIn(); else { clearTimeout(S.qt); S.qt = setTimeout(async () => { S.lim = PAGE; await fetchRep(); if (App.screen === S && $('#rt')) $('#rt').innerHTML = table(); }, 200); } } if (e.target.id === 'rp') { S.pid = Number(e.target.value) || null; await S.reload(); App.render(false); } };
+  S.scan = async code => { if (name === 'card') { const x = await Repo.resolve(code, App.ctx, 'product'); if (!x || x.type !== 'product') fail('NOT_FOUND', `ไม่รู้จักสินค้า ${code}`); S.pid = x.product.product_id; Feedback.tick(); await S.reload(); return App.render(false); } S.q = code; const i = $('#rq'); if (i) i.value = code; if (name === 'rack') findIn(); else { S.lim = PAGE; await fetchRep(); const rt = $('#rt'); if (rt) rt.innerHTML = table(); } if (i) i.select(); };
+  S.act = { rzone: d => { S.zone = d.z || ''; findIn(); }, rfold: d => { S.fold = S.fold || new Set(); S.fold.has(d.r) ? S.fold.delete(d.r) : S.fold.add(d.r); findIn(); }, trk: d => { const x = (S.d.stages || []).find(y => y.k === d.k); if (x) stageSheet(x); }, rreorder: d => reorderSheet(+d.id, { sku: d.sku, name: d.name }, async () => { await S.reload(); App.render(false); }), slot: d => peek(+d.id), async days(d) { S.days = +d.n; await S.reload(); App.render(false); }, async csv() { const all = name === 'rack' ? S.d.rows : (await Repo.report(name, qp({ lim: 0, off: 0 }), App.ctx)).rows; saveXlsx(`${name}_${App.wh.wh_code}_${stamp()}`, S.d.cols, all, 'Report'); Feedback.ok('ส่งออกแล้ว'); }, async rmore() { S.lim = (S.lim || PAGE) + PAGE; await fetchRep(); keepScroll(() => App.render(false)); } };
   S.act = { ...S.act,
-    async rfc() { const fc = fcols(); const v = await Sheet.choose('กรองตามคอลัมน์', fc.map(o => ({ label: o.c.l, sub: `${fmt(o.vs.length)} ค่า${S.fk === o.c.k ? ' · เลือกอยู่' : ''}`, icon: 'search', value: { k: o.c.k } }))); if (v) { S.fk = v.k; S.fv = ''; App.render(false); } },
-    async rfv() { const o = fcols().find(x => x.c.k === S.fk); if (!o) return; const cnt = x => S.d.rows.filter(r => String(r[S.fk] == null ? '' : r[S.fk]) === x).length; const v = await Sheet.choose(o.c.l, [{ label: 'ทั้งหมด', sub: S.fv ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...o.vs.sort((a, b) => a.localeCompare(b, 'th', { numeric: true })).map(x => ({ label: x, sub: `${fmt(cnt(x))} แถว${S.fv === x ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k: x } }))]); if (v) { S.fv = v.k; App.render(false); } },
-    rfx() { S.fk = ''; S.fv = ''; App.render(false); } };
+    async rfc() { const fc = fcols(); const v = await Sheet.choose('กรองตามคอลัมน์', fc.map(o => ({ label: o.c.l, sub: `${fmt(o.vs.length)} ค่า${S.fk === o.c.k ? ' · เลือกอยู่' : ''}`, icon: 'search', value: { k: o.c.k } }))); if (v) { S.fk = v.k; S.fv = ''; S.lim = PAGE; await fetchRep(); App.render(false); } },
+    async rfv() { const o = fcols().find(x => x.c.k === S.fk); if (!o) return; const cnt = x => (o.n.find(y => y[0] === x) || [0, 0])[1]; const v = await Sheet.choose(o.c.l, [{ label: 'ทั้งหมด', sub: S.fv ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...o.vs.sort((a, b) => a.localeCompare(b, 'th', { numeric: true })).map(x => ({ label: x, sub: `${fmt(cnt(x))} แถว${S.fv === x ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k: x } }))]); if (v) { S.fv = v.k; S.lim = PAGE; await fetchRep(); App.render(false); } },
+    async rfx() { S.fk = ''; S.fv = ''; S.lim = PAGE; await fetchRep(); App.render(false); } };
   return S;
 }
 
@@ -8414,6 +8453,22 @@ async function runSelfTest() {
     const L = await t.R.listMaster('location', C), l = await t.R.pageMaster('location', { lim: 3 }, C), z = locKeys(l.rows[0])[0];
     is([l.groups[z], l.sts.used + l.sts.empty], [L.filter(r => locKeys(r)[0] === z).length, L.length], 'ช่องเก็บ: นับโซนครบ');
     await t.no('FORBIDDEN', () => t.R.pageMaster('app_user', {}, { user_id: t.db().app_user.find(u => u.role === 'OPERATOR').user_id, wh_id: 1 }));
+  });
+  await T('List', 'รายงานตารางแบ่งหน้าที่เซิร์ฟเวอร์: ตัดตาม lim/off · ค้นหาและกรองคอลัมน์ทั้งชุด · ไม่ส่ง lim = ทั้งชุด', async t => {
+    const C = { user_id: 1, wh_id: 1 }, full = await t.R.report('stock', {}, C), a = await t.R.report('stock', { lim: 3 }, C), b = await t.R.report('stock', { lim: 3, off: 3 }, C);
+    is([a.rows.length, a.total, full.rows.length], [Math.min(3, full.rows.length), full.rows.length, full.rows.length], 'ตัดหน้า');
+    is(a.rows.concat(b.rows).map(x => x.sku), full.rows.slice(0, 6).map(x => x.sku), 'หน้าต่อกัน');
+    const sku = String(full.rows[0].sku), hit = full.rows.filter(x => full.cols.some(c => norm(x[c.k]).includes(norm(sku)))).length, q = await t.R.report('stock', { q: sku.toLowerCase(), lim: 2 }, C);
+    is([q.total, q.rows.length > 0], [hit, true], 'ค้นหาทั้งชุดไม่สนตัวพิมพ์');
+    const col = full.cols.find(c => full.fc && full.fc[c.k]) || full.cols.find(c => !c.num); const f = await t.R.report('stock', { fk: col.k, fv: String(full.rows[0][col.k]), lim: 0 }, C);
+    is(f.rows.every(x => String(x[col.k]) === String(full.rows[0][col.k])), true, 'กรองคอลัมน์ทั้งชุด');
+    is(full.fc && Object.keys(full.fc).length > 0, true, 'ส่งค่ากรองของแต่ละคอลัมน์มาด้วย');
+  });
+  await T('Form', 'ช่องค้นหาสินค้าในใบ: ค้นทีละหน้าจากทั้งชุด · ฟอร์มใบใหม่ไม่ส่งสินค้าทั้งชุด แต่บอกจำนวนสินค้าได้', async t => {
+    const C = { user_id: 1, wh_id: 1 }, all = await t.R.pickProducts('', 0, 1000, C), p = await t.R.pickProducts('', 0, 2, C);
+    is([p.rows.length, p.total, all.total, all.rows.length], [Math.min(2, all.total), all.total, all.total, all.total], 'แบ่งหน้า');
+    const F = await t.R.formData('issue_order', null, C);
+    is([F.refs.product.length, F.refs.productCount, F.refs.product_uom.length], [0, all.total, 0], 'ใบใหม่ไม่มีสินค้าในรายการ');
   });
   await T('List', 'เซิร์ฟเวอร์แบ่งหน้าสต็อก: ไม่ใส่ pg ได้ครบแบบเดิม · ใส่ pg ได้ทีละหน้า หมวดที่ยุบไม่ถูกนับในหน้า', async t => {
     const C = { user_id: 1, wh_id: 1 }, full = await t.R.search('', C), a = await t.R.search('', C, { lim: 2 }), b = await t.R.search('', C, { off: 2, lim: 2 });
