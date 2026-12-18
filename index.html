@@ -748,14 +748,18 @@ body:not(.gate):not(.bars-off) main .actions.xl .btn{pointer-events:auto;max-wid
 .cathd.cfold{border:0;box-shadow:none;outline:0}
 .cathd.cfold svg.i{transition:transform .2s;color:var(--mute)}
 .cathd.cfold.shut svg.i{transform:rotate(-90deg)}
-/* v.417: การ์ดสถานะคงสีพื้นและกรอบตามสถานะตอน hover/กด (ไม่เป็นขาว/น้ำเงิน) วงกลมไอคอนทึบแล้วไอคอนต้องเป็นสีขาว */
-.card.t-ok,.card.t-ok:hover,.card.t-ok:active{background:var(--ok-bg);border-color:var(--ok)}
-.card.t-warn,.card.t-warn:hover,.card.t-warn:active{background:var(--warn-bg);border-color:var(--warn)}
-.card.t-bad,.card.t-bad:hover,.card.t-bad:active,.card.late:active{background:var(--bad-bg);border-color:var(--bad)}
-.card.t-info,.card.t-info:hover,.card.t-info:active{background:var(--info-bg);border-color:var(--info)}
+/* v.418: การ์ดสถานะคงสีเดิมตอน hover/กด และปุ่ม .rbtn ในการ์ดใช้สีธีมเดียวกับการ์ด */
+.card.t-ok,a.card.t-ok:hover,button.card.t-ok:hover,.card.t-ok:hover,.card.t-ok:active{background:var(--ok-bg);border-color:var(--ok)}
+.card.t-warn,a.card.t-warn:hover,button.card.t-warn:hover,.card.t-warn:hover,.card.t-warn:active{background:var(--warn-bg);border-color:var(--warn)}
+.card.t-bad,a.card.t-bad:hover,button.card.t-bad:hover,.card.t-bad:hover,.card.t-bad:active,.card.late,a.card.late:hover,button.card.late:hover,.card.late:active{background:var(--bad-bg);border-color:var(--bad)}
+.card.t-info,a.card.t-info:hover,button.card.t-info:hover,.card.t-info:hover,.card.t-info:active{background:var(--info-bg);border-color:var(--info)}
 .card.t-ok:hover .wk,.card.t-ok:active .wk{background:var(--ok)}
 .card.t-ok:hover .wk svg.i,.card.t-warn:hover .wk svg.i,.card.t-bad:hover .wk svg.i,.card.t-info:hover .wk svg.i,.card.late:hover .wk svg.i,
 .card.t-ok:active .wk svg.i,.card.t-warn:active .wk svg.i,.card.t-bad:active .wk svg.i,.card.t-info:active .wk svg.i,.card.late:active .wk svg.i{color:#fff}
+.card.t-ok .rbtn{border-color:var(--ok);color:var(--ok)}.card.t-ok .rbtn:hover,.card.t-ok .rbtn:active{background:var(--ok);color:#fff}
+.card.t-warn .rbtn{border-color:var(--warn);color:var(--warn)}.card.t-warn .rbtn:hover,.card.t-warn .rbtn:active{background:var(--warn);color:#fff}
+.card.t-bad .rbtn,.card.late .rbtn{border-color:var(--bad);color:var(--bad)}.card.t-bad .rbtn:hover,.card.t-bad .rbtn:active,.card.late .rbtn:hover,.card.late .rbtn:active{background:var(--bad);color:#fff}
+.card.t-info .rbtn{border-color:var(--info);color:var(--info)}.card.t-info .rbtn:hover,.card.t-info .rbtn:active{background:var(--info);color:#fff}
 </style>
 </head>
 <body data-sec="receive">
@@ -1006,7 +1010,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.417';
+const APP_VER = '2026.12.10.418';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
