@@ -1018,7 +1018,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.423';
+const APP_VER = '2026.12.10.424';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4839,7 +4839,8 @@ const Sheet = {
   },
   close(v) { if (!sheetEl.classList.contains('show')) return; sheetEl.classList.remove('show'); sheetEl.innerHTML = ''; $('#app').inert = false; const d = this.done; this.done = this.scan = null; this.act = {}; if (d) d(v); if (this.from && this.from.isConnected) this.from.focus({ preventScroll: true }); Scanner.focus(); },
   confirm(title, body, label, icon, red) { return new Promise(res => this.open({ title, body, foot: `<button class="btn main ${red ? 'red' : ''}" data-act="yes">${ic(icon)}${label}</button>`, act: { yes: () => this.close(true) }, onClose: v => res(v === true) })); },
-  choose(title, list, o = {}) { /* v.365: รายการเกิน 4 รายการมีช่องค้นหาอัตโนมัติ (ปิดได้ด้วย search:false) · v.408: x.tone = bad|warn|info|ok · v.419: วาดทีละ PAGE แถว ค้นหาจากทั้งรายการ */
+  choose(title, list, o = {}) { /* v.365: รายการเกิน 4 รายการมีช่องค้นหาอัตโนมัติ (ปิดได้ด้วย search:false) · v.408: x.tone = bad|warn|info|ok · v.419: วาดทีละ PAGE แถว ค้นหาจากทั้งรายการ · v.424: มีตัวเลือกเดียวข้าม modal ทันที (ปิดได้ด้วย auto:false) */
+    if (list.length === 1 && o.auto !== false) return Promise.resolve(list[0].value);
     o = { ...o, search: o.search === undefined ? list.length > 4 : !!o.search }; let q = '', n = PAGE;
     const one = (x, i) => `<button class="card ${x.on ? 'on' : ''}${x.tone ? ' t-' + x.tone : ''}" data-act="sel" data-i="${i}"><span class="row">${x.img ? `<img class="pth" data-pimg="${esc(x.img)}" alt="" style="width:40px;height:40px;flex:none">` : ic(x.icon)}<span class="grow"><b>${esc(x.label)}</b><br><span class="mute small">${esc(x.sub)}</span></span>${x.on ? ic('check') : ''}</span></button>`;
     const rows = () => { const hit = []; list.forEach((x, i) => { if (!q || x.always || norm(x.label + ' ' + (x.sub || '')).includes(q)) hit.push(i); }); return hit.slice(0, n).map(i => one(list[i], i)).join('') + Paged.btn('sheet', n, hit.length); };
