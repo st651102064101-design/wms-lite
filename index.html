@@ -1012,7 +1012,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.420';
+const APP_VER = '2026.12.10.421';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1022,6 +1022,16 @@ const isEn = () => UI_LANG === 'en';
 const roleName = r => ROLE_TH[r] ? (isEn() ? ROLE_EN[r] : `${ROLE_TH[r]} / ${ROLE_EN[r]}`) : r;
 /** แบ่งผู้ใช้ตามคลัง (มี work_whs = ขึ้นทุกคลังที่ทำงานได้ ไม่มี = คลังเริ่มต้น) คลัง first ขึ้นก่อน ในกลุ่มเรียงตามตำแหน่งแล้วชื่อ; คลังที่ปิดหรือไม่ระบุรวมไว้ท้าย */
 const roleGroups = users => ROLES.map(r => [r, users.filter(u => u.role === r).sort((a, b) => a.full_name.localeCompare(b.full_name, 'th'))]).filter(([, us]) => us.length);
+/* v.421: กลุ่ม/สถานะ/ลำดับของหน้าข้อมูลหลัก ใช้ชุดเดียวกันทั้ง pageMaster (เซิร์ฟเวอร์) และหน้าจอ ไม่งั้นตัวกรองกับหัวกลุ่มนับไม่ตรงกัน
+   กลุ่มช่องเก็บ: พื้น/จุดพัก = LP_FLOOR · สินค้าไม่มีหมวด = '-' (ห้ามว่าง: ตัวกรองค่าว่าง = ทั้งหมด) */
+const PAGE_ROWS = 50, pageArgs = o => ({ off: Math.max(0, Math.floor(Number(o && o.off) || 0)), lim: Math.min(500, Math.max(1, Math.floor(Number(o && o.lim) || PAGE_ROWS))) });
+const locKeys = r => { const p = lpParts(r) || {}, fl = !!p.floor || p.zone === LP_FLOOR || !lpParts(r); return fl ? [LP_FLOOR, '', ''] : [String(p.zone), String(p.rack), String(p.level ?? '')]; };
+const masterType = (ent, r) => ent === 'product' ? (r._catn || '-') : ent === 'location' ? locKeys(r)[0] : ent === 'app_user' ? r.role : null;
+const masterSts = (ent, E, rows) => ent === 'location' ? [['used', r => !!r._items], ['empty', r => !r._items]] : E.doc ? [...new Set(rows.map(r => r[E.doc]))].map(k => [k, r => r[E.doc] === k]) : E.active ? [['on', r => !!r.is_active], ['off', r => !r.is_active]] : [];
+const masterSort = ent => ent === 'product' ? (a, b) => (a._catn || '\uffff').localeCompare(b._catn || '\uffff', 'th') || String(a.sku).localeCompare(String(b.sku))
+  : ent === 'location' ? (a, b) => String(a.loc_code).localeCompare(String(b.loc_code), 'en', { numeric: true })
+  : ent === 'app_user' ? (a, b) => ROLES.indexOf(a.role) - ROLES.indexOf(b.role) || String(a.full_name).localeCompare(String(b.full_name), 'th') : () => 0;
+const masterGroups = (ent, r) => { if (ent === 'location') { const [z, k, l] = locKeys(r); return [z, `${z}|${k}`, `${z}|${k}|${l}`]; } const t = masterType(ent, r); return t == null ? [] : [t]; };
 const usersByWh = (users, whs, first) => {
   const g = [...whs].sort((a, b) => (b.wh_id === first) - (a.wh_id === first) || a.wh_id - b.wh_id).map(w => ({ wh: w, users: [] })), rest = { wh: null, users: [] };
   users.forEach(u => { const ids = u.work_whs || [u.default_wh_id], gs = g.filter(x => ids.includes(x.wh.wh_id)); (gs.length ? gs : [rest]).forEach(x => x.users.push(u)); });
@@ -2558,19 +2568,29 @@ function createRepo(store) {
     },
     async checkStockSerial(stock_id, sn, ctx) { const db = read(); return serialsIn(db, stockRow(db, stock_id, ctx), [sn])[0].serial_no; },
 
-    async search(q, ctx) {
+    /** pg (ไม่ใส่ = ส่งสินค้าทั้งหมดแบบเดิม) = { st, cat, fold: [หมวดที่ยุบ], off, lim } · v.421: แบ่งหน้าที่เซิร์ฟเวอร์
+     *  ผลเพิ่ม: all = จำนวนก่อนกรองสถานะ/หมวด, cats/sts = จำนวนต่อหมวด/สถานะ (ก่อนกรอง), heads = [[หมวด, จำนวน]] ตามลำดับหลังกรอง, total = จำนวนที่แบ่งหน้า (ไม่รวมหมวดที่ยุบ) */
+    async search(q, ctx, pg) {
       const db = read(), here = inWh(db, ctx), k = norm(q);
-      const rows = db.inventory.filter(here).map(i => fullRow(db, i));
+      const byP = new Map(); db.inventory.forEach(i => { if (i.on_hand_qty > 0 && here(i)) { if (!byP.has(i.product_id)) byP.set(i.product_id, []); byP.get(i.product_id).push(i); } });
       const has = (...v) => v.some(x => norm(x).includes(k));
-      const byProduct = p => { const r = rows.filter(i => i.product_id === p.product_id && i.on_hand_qty > 0).sort(rowSort), on = sum(r, i => i.on_hand_qty), al = sum(r, i => i.allocated_qty), av = r3(on - al), min = reorderOf(db, p, ctx.wh_id); /** สถานะสต็อก: OUT = ใช้ได้ 0 หรือน้อยกว่า, LOW = ใช้ได้ต่ำกว่าจุดสั่งซื้อของคลังนี้ (ยังไม่ตั้ง = ไม่เตือนใกล้หมด) */ const stock_state = av <= 0 ? 'OUT' : min != null && av < min ? 'LOW' : null; return { product: { ...p, product_name: nm(p, 'product_name') }, uoms: db.product_uom.filter(u => u.product_id === p.product_id), rows: r, on_hand: on, allocated: al, available: av, reorder: min, stock_state, cat: nm(get(db, 'category', 'category_id', p.category_id) || {}, 'category_name') || 'ไม่ระบุหมวด' }; };
+      /** สถานะสต็อก: OUT = ใช้ได้ 0 หรือน้อยกว่า, LOW = ใช้ได้ต่ำกว่าจุดสั่งซื้อของคลังนี้ (ยังไม่ตั้ง = ไม่เตือนใกล้หมด) */
+      const meta = p => { const r = byP.get(p.product_id) || [], on = sum(r, i => i.on_hand_qty), al = sum(r, i => i.allocated_qty), av = r3(on - al), min = reorderOf(db, p, ctx.wh_id); return { p, on, al, av, min, stock_state: av <= 0 ? 'OUT' : min != null && av < min ? 'LOW' : null, cat: nm(get(db, 'category', 'category_id', p.category_id) || {}, 'category_name') || 'ไม่ระบุหมวด' }; };
+      const byProduct = m => ({ product: { ...m.p, product_name: nm(m.p, 'product_name') }, uoms: db.product_uom.filter(u => u.product_id === m.p.product_id), rows: (byP.get(m.p.product_id) || []).map(i => fullRow(db, i)).sort(rowSort), on_hand: m.on, allocated: m.al, available: m.av, reorder: m.min, stock_state: m.stock_state, cat: m.cat });
       const lots = new Set(k ? db.lot.filter(l => l.lot_no !== 'NO-LOT' && has(l.lot_no)).map(l => l.product_id) : []);
       const viaUom = new Set(k ? db.product_uom.filter(u => u.barcode && has(u.barcode)).map(u => u.product_id) : []);
-      return {
-        products: db.product.filter(p => p.is_active || rows.some(i => i.product_id === p.product_id && i.on_hand_qty > 0)).filter(p => !k || has(p.sku, p.barcode, nm(p, 'product_name')) || lots.has(p.product_id) || viaUom.has(p.product_id)).map(byProduct).sort((a, b) => a.cat.localeCompare(b.cat, 'th') || a.product.sku.localeCompare(b.product.sku)),
-        locations: k ? db.location.filter(l => l.wh_id === ctx.wh_id && has(l.loc_code)).slice(0, 8) : [],
-        pallets: k ? db.pallet.filter(p => has(p.lpn) && (!p.location_id || here(p))).slice(0, 8) : [],
-        serials: k.length >= 3 ? db.serial.filter(s => has(s.serial_no) && serialWh(db, s) === ctx.wh_id).slice(0, 8).map(s => { const pr = get(db, 'product', 'product_id', s.product_id); return { ...s, product: pr && { ...pr, product_name: nm(pr, 'product_name') } }; }) : []
+      const ms = db.product.filter(p => p.is_active || byP.has(p.product_id)).filter(p => !k || has(p.sku, p.barcode, nm(p, 'product_name')) || lots.has(p.product_id) || viaUom.has(p.product_id)).map(meta).sort((a, b) => a.cat.localeCompare(b.cat, 'th') || a.p.sku.localeCompare(b.p.sku));
+      const first = !pg || !Number(pg.off), out = {
+        locations: k && first ? db.location.filter(l => l.wh_id === ctx.wh_id && has(l.loc_code)).slice(0, 8) : [],
+        pallets: k && first ? db.pallet.filter(p => has(p.lpn) && (!p.location_id || here(p))).slice(0, 8) : [],
+        serials: k.length >= 3 && first ? db.serial.filter(s => has(s.serial_no) && serialWh(db, s) === ctx.wh_id).slice(0, 8).map(s => { const pr = get(db, 'product', 'product_id', s.product_id); return { ...s, product: pr && { ...pr, product_name: nm(pr, 'product_name') } }; }) : []
       };
+      if (!pg) return { products: ms.map(byProduct), ...out };
+      const { off, lim } = pageArgs(pg), fold = new Set(Array.isArray(pg.fold) ? pg.fold.map(String) : []), cats = {}, sts = {}, heads = new Map();
+      ms.forEach(m => { cats[m.cat] = (cats[m.cat] || 0) + 1; if (m.stock_state) sts[m.stock_state] = (sts[m.stock_state] || 0) + 1; });
+      const hit = ms.filter(m => (!pg.cat || m.cat === pg.cat) && (!pg.st || m.stock_state === pg.st)); hit.forEach(m => heads.set(m.cat, (heads.get(m.cat) || 0) + 1));
+      const open = hit.filter(m => !fold.has(m.cat));
+      return { products: open.slice(off, off + lim).map(byProduct), off, total: open.length, all: ms.length, cats, sts, heads: [...heads], ...out };
     },
     /** kind: p = product, l = location, t = pallet, s = serial, r = แถวสต็อกเดียว */
     /** สั่งเพิ่มจากหน้าสินค้า: คำนวณจำนวนที่ควรสั่ง (จุดสั่ง − พร้อมใช้ − ที่สั่งไว้แล้วยังไม่มา) และซัพพลายเออร์ที่เคยสั่งล่าสุด */
@@ -3235,6 +3255,17 @@ function createRepo(store) {
       if (ent === 'product_location') rows = rows.map(r => { const p = get(db, 'product', 'product_id', r.product_id), l = get(db, 'location', 'location_id', r.location_id); return { ...r, _name: `${l.loc_code} · ${p.sku}`, _sub: `${nm(p, 'product_name')} · เติมเมื่อต่ำกว่า ${r.min_qty ?? '-'} ถึง ${r.max_qty ?? '-'} ${p.base_uom}` }; });
       if (ent === 'app_user') { const me = need(db, 'app_user', 'user_id', ctx.user_id, 'ผู้ใช้'), mine = whsOf(db, me); rows = rows.filter(r => me.all_wh || !r.all_wh && mine.includes(r.default_wh_id)).map(r => { const { pin_hash, ...x } = r; return { ...x, _whs: whsOf(db, r) }; }); }
       return rows;
+    },
+    /** v.421: หน้ารายการข้อมูลหลักแบบแบ่งหน้า: ค้นหา/กรอง/นับครบทั้งชุดที่นี่ ส่งกลับเฉพาะ rows ช่วง off..off+lim
+     *  o = { q, t: กลุ่ม (masterType), s: สถานะ (masterSts), off, lim }
+     *  types/sts = จำนวนของทั้งชุดก่อนกรอง (ไว้ใส่ในตัวเลือก) · groups = จำนวนต่อหัวกลุ่มหลังกรอง (masterGroups) */
+    async pageMaster(ent, o, ctx) {
+      const E = ENT[ent] || fail('NOT_FOUND', 'ไม่พบหมวดข้อมูล'); o = o || {};
+      const all = await api.listMaster(ent, ctx), { off, lim } = pageArgs(o), q = norm(o.q), sts = masterSts(ent, E, all), sf = o.s ? sts.find(x => x[0] === o.s) : null;
+      const types = {}, groups = {}; all.forEach(r => { const t = masterType(ent, r); if (t != null) types[t] = (types[t] || 0) + 1; });
+      const hit = all.filter(r => (!o.t || masterType(ent, r) === o.t) && (!sf || sf[1](r)) && (!q || norm(`${E.name(r)} ${E.sub(r)} ${r.name_en || ''}`).includes(q))).sort(masterSort(ent));
+      hit.forEach(r => masterGroups(ent, r).forEach(k => { groups[k] = (groups[k] || 0) + 1; }));
+      return { rows: hit.slice(off, off + lim), off, total: hit.length, count: all.length, types, sts: Object.fromEntries(sts.map(([k, f]) => [k, all.filter(f).length])), groups };
     },
     /** ข้อมูลสำหรับเปิดฟอร์ม: ค่าเดิมหรือค่าเริ่มต้น + ตัวเลือกอ้างอิง */
     async formData(ent, id, ctx) {
@@ -4980,7 +5011,7 @@ const Menu = {
 const GLOBAL = {
   back: () => { if (sheetEl.classList.contains('show')) return Sheet.close(); App.back(); },
   /* ปุ่ม "แสดงเพิ่ม" ของ Paged: วาดหน้าเดิมใหม่ คงตำแหน่งเลื่อนของทุกช่องที่เลื่อนได้ (หน้าแบ่งสองฝั่งเลื่อนแยกกัน) */
-  pmore: d => { const sel = '.list, .detail, .pane', top = [mainEl.scrollTop, ...[...mainEl.querySelectorAll(sel)].map(e => e.scrollTop)]; Paged.bump(d.k); App.render(false); mainEl.scrollTop = top[0]; mainEl.querySelectorAll(sel).forEach((e, i) => { if (top[i + 1]) e.scrollTop = top[i + 1]; }); }, closeSheet: () => Sheet.close(), go: d => App.go(d.to), fab: () => Dial.toggle(), menu: () => Menu.set(!Menu.on), rfAll: () => { Rfid.onlyKnown = !Rfid.onlyKnown; App.render(false); },
+  pmore: d => keepScroll(() => { Paged.bump(d.k); App.render(false); }), closeSheet: () => Sheet.close(), go: d => App.go(d.to), fab: () => Dial.toggle(), menu: () => Menu.set(!Menu.on), rfAll: () => { Rfid.onlyKnown = !Rfid.onlyKnown; App.render(false); },
   /* ปุ่มในแผ่นเป็นสำเนา กดแล้วสั่งปุ่มจริงที่ซ่อนอยู่ในแถบล่าง (ใช้ action ของหน้าจอเดิม) */
   more: (d, el) => { const box = el.parentElement.querySelector('.more-items'), names = [...new Set([...box.querySelectorAll('[data-act]')].map(x => x.dataset.act))];
     Sheet.open({ title: 'เพิ่มเติม', body: `<div class="btns">${box.innerHTML}</div>`, act: Object.fromEntries(names.map(n => [n, () => { Sheet.close(); return App.click(box.querySelector(`[data-act="${n}"]`)); }])) }); },
@@ -5213,18 +5244,20 @@ async function dockScreen() {
   return S;
 }
 /** ตัวกรองหน้ารายการเอกสาร (ใบเบิก/รับเข้า): ประเภท + สถานะ เป็นปุ่มเปิดรายการเลือก
- *  cfg = { typeOf(row), types: [[key, ชื่อ]], statuses: [[key, ชื่อ, row => bool]] } */
+ *  cfg = { typeOf(row), types: [[key, ชื่อ]], statuses: [[key, ชื่อ, row => bool]] }
+ *  v.421: ลิสต์ที่เซิร์ฟเวอร์กรองให้ ใส่ cfg.count = { t: key => n, s: key => n } และ cfg.change = async () => โหลดใหม่ · bar รับจำนวนแทนลิสต์ได้ */
 const DocFilter = (S, cfg, rows) => {
   const F = { t: '', s: '' }, on = () => !!(F.t || F.s), stN = k => (cfg.statuses.find(x => x[0] === k) || [0, 'ทั้งหมด'])[1], tN = k => (cfg.types.find(x => x[0] === k) || [0, 'ทุกประเภท'])[1], stOpts = () => cfg.statuses || [];
   const pass = r => (!F.t || cfg.typeOf(r) === F.t) && (!F.s || cfg.statuses.find(x => x[0] === F.s)[2](r)), tall = cfg.tall || 'ทุกประเภท', tl = cfg.tl || 'ประเภท';
+  const changed = async () => { if (cfg.change) await cfg.change(); App.render(false); };
   const btn_ = (act, label, val, hot) => `<button class="fbtn ${hot ? 'on' : ''}" data-act="${act}"><span class="mute small">${label}</span><b class="cut">${esc(val)}</b>${ic('down')}</button>`;
   return {
     F, on, apply: list => list.filter(pass),
-    bar: list => (!list.length && !on()) || (!cfg.statuses && !cfg.types.length) ? '' : `<div class="fbar"><div class="frow">${cfg.types.length || F.t ? btn_('dft', tl, F.t ? tN(F.t) : tall, !!F.t) : ''}${cfg.statuses ? btn_('dfs', 'สถานะ', F.s ? stN(F.s) : 'ทั้งหมด', !!F.s) : ''}${on() ? `<button class="fclr" data-act="dfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`,
+    bar: list => (!(typeof list === 'number' ? list : list.length) && !on()) || (!cfg.statuses && !cfg.types.length) ? '' : `<div class="fbar"><div class="frow">${cfg.types.length || F.t ? btn_('dft', tl, F.t ? tN(F.t) : tall, !!F.t) : ''}${cfg.statuses ? btn_('dfs', 'สถานะ', F.s ? stN(F.s) : 'ทั้งหมด', !!F.s) : ''}${on() ? `<button class="fclr" data-act="dfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`,
     act: {
-      async dft() { const all = rows(), v = await Sheet.choose(cfg.tt || 'ประเภทใบ', [{ label: tall, sub: F.t ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.types.map(([k, n]) => ({ label: n, sub: `${fmt(all.filter(r => cfg.typeOf(r) === k).length)} ${cfg.unit || 'ใบ'}${F.t === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.t = v.k; App.render(false); } },
-      async dfs() { const all = rows(), v = await Sheet.choose('สถานะใบ', [{ label: 'ทั้งหมด', sub: F.s ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.statuses.map(([k, n, f]) => ({ label: n, sub: `${fmt(all.filter(f).length)} ใบ${F.s === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.s = v.k; App.render(false); } },
-      dfx() { F.t = ''; F.s = ''; App.render(false); }
+      async dft() { const all = rows(), v = await Sheet.choose(cfg.tt || 'ประเภทใบ', [{ label: tall, sub: F.t ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.types.map(([k, n]) => ({ label: n, sub: `${fmt(cfg.count ? cfg.count.t(k) : all.filter(r => cfg.typeOf(r) === k).length)} ${cfg.unit || 'ใบ'}${F.t === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.t = v.k; await changed(); } },
+      async dfs() { const all = rows(), v = await Sheet.choose('สถานะใบ', [{ label: 'ทั้งหมด', sub: F.s ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.statuses.map(([k, n, f]) => ({ label: n, sub: `${fmt(cfg.count ? cfg.count.s(k) : all.filter(f).length)} ${cfg.count ? cfg.unit || 'ใบ' : 'ใบ'}${F.s === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.s = v.k; await changed(); } },
+      async dfx() { F.t = ''; F.s = ''; await changed(); }
     }
   };
 };
@@ -5749,7 +5782,8 @@ let lastQuery = '';
 /* จัดรายการเอกสารเป็นกลุ่มตามประเภทเอกสาร (ตามลำดับที่กำหนด); ประเภทที่ไม่มีรายการไม่แสดง */
 /** v.419: ลิสต์ยาววาดทีละ PAGE แถว ปุ่ม "แสดงเพิ่ม" เลื่อนเข้าจอแล้วโหลดต่อเอง (กดเองก็ได้) จำนวนที่เปิดแล้วจำตาม key จนกว่าจะเปลี่ยนหน้า
  *  key ต้องรวมคำค้น/ตัวกรอง เปลี่ยนตัวกรองแล้วเริ่ม PAGE แถวใหม่ */
-const PAGE = 50;
+const PAGE = PAGE_ROWS;
+const keepScroll = fn => { const sel = '.list, .detail, .pane', top = [mainEl.scrollTop, ...[...mainEl.querySelectorAll(sel)].map(e => e.scrollTop)]; fn(); mainEl.scrollTop = top[0]; mainEl.querySelectorAll(sel).forEach((e, i) => { if (top[i + 1]) e.scrollTop = top[i + 1]; }); };
 const Paged = {
   n: {},
   shown(k) { return this.n[k] || PAGE; },
@@ -6353,10 +6387,13 @@ async function stockScreen([k, id]) {
   if (k === 'extra') return stockExtra();
   id = Number(id); if (k === 'adj') return adjustScreen(id);
   const S = { parent: k ? '#/stock' : App.home(), tab: 'now', sel: null, q: lastQuery, st: '', cat: '' };
-  S.reload = async () => { S.r = await Repo.search(S.q, App.ctx); S.cats = S.q ? [] : await Repo.listMaster('category', App.ctx); if (k) { S.v = await Repo.stockView(k, id, App.ctx); S.h = await Repo.history(k, id, App.ctx); S.ro = k === 'p' ? await Repo.reorderInfo({ product_id: id }, App.ctx).catch(() => null) : null; const on = S.v.rows.filter(r => r.on_hand_qty > 0); S.sel = on.length === 1 ? on[0].stock_id : null; } };
+  /* v.421: สินค้าโหลดจากเซิร์ฟเวอร์ทีละหน้า กรองสถานะ/หมวด/หมวดที่ยุบที่เซิร์ฟเวอร์ S.r.products = ที่โหลดแล้ว S.r.total = ทั้งหมด */
+  let sn = 0; const pgOf = (more, keep) => ({ st: S.st, cat: S.cat, fold: [...(S.cfold || [])], off: more ? S.r.products.length : 0, lim: keep ? Math.max(PAGE, S.r.products.length) : PAGE });
+  S.load = async (more, q = S.q, keep) => { const t = ++sn, r = await Repo.search(q, App.ctx, pgOf(more, keep)); if (t !== sn) return false; S.q = q; S.r = more ? { ...r, products: S.r.products.concat(r.products), locations: S.r.locations, pallets: S.r.pallets, serials: S.r.serials } : r; return true; };
+  S.reload = async () => { await S.load(); S.cats = S.q ? [] : await Repo.listMaster('category', App.ctx); if (k) { S.v = await Repo.stockView(k, id, App.ctx); S.h = await Repo.history(k, id, App.ctx); S.ro = k === 'p' ? await Repo.reorderInfo({ product_id: id }, App.ctx).catch(() => null) : null; const on = S.v.rows.filter(r => r.on_hand_qty > 0); S.sel = on.length === 1 ? on[0].stock_id : null; } };
   await S.reload();
   const results = () => {
-    const r = S.r, P = r.products.filter(x => (!S.cat || x.cat === S.cat) && (!S.st || x.stock_state === S.st)), mini = (href, icon, t, sub) => `<a class="card" href="${href}"><div class="row">${ic(icon)}<div class="grow"><b class="mono wrap">${esc(t)}</b><div class="mute small cut">${esc(sub)}</div></div>${ic('next')}</div></a>`;
+    const r = S.r, P = r.products, mini = (href, icon, t, sub) => `<a class="card" href="${href}"><div class="row">${ic(icon)}<div class="grow"><b class="mono wrap">${esc(t)}</b><div class="mute small cut">${esc(sub)}</div></div>${ic('next')}</div></a>`;
     const sec = (t, h) => h ? (t ? `<div class="cathd">${t}</div>` : '') + h : '';
     const stLine = x => {
       if (x.stock_state === 'OUT') return `<span class="pill bad">${ic('x')}หมด</span>`;
@@ -6374,15 +6411,18 @@ async function stockScreen([k, id]) {
       if (rows.length === 1) return `<div class="mute small" style="margin-top:6px">${locPill(rows[0].location)}</div>`;
       return `<div class="mute small" style="margin-top:6px">${rows.slice(0, 3).map(i => `${locPill(i.location)} ${fmt(i.on_hand_qty)}`).join(' · ')}${rows.length > 3 ? ` · +${rows.length - 3}` : ''}</div>`;
     };
-    const folded = x => !!(S.cfold && S.cfold.has(x.cat)), pk = `stk|${S.q}|${S.st}|${S.cat}`, lim = Paged.shown(pk), open = P.filter(x => !folded(x)).length;
-    let left = lim; const vis = []; for (const x of P) { if (!folded(x)) { if (left <= 0) break; left--; } vis.push(x); }
+    const folded = c => !!(S.cfold && S.cfold.has(c)), more = P.length < r.total;
+    const head = (c, n) => `<button type="button" class="cathd cfold${folded(c) ? ' shut' : ''}" data-act="cfold" data-c="${esc(c)}" aria-expanded="${!folded(c)}" style="background:none;font-size:13px;color:#64748b;padding:8px 2px 2px;width:100%;display:flex;align-items:center;gap:6px;min-height:44px;text-align:left">${esc(c)} · ${fmt(n)}<span style="margin-left:auto;display:grid;place-items:center">${ic('down')}</span></button>`;
+    const pcard = x => `<a class="card ${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div class="stk-qty"><div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(baseName(x.product))}</div></div></div>${ctnLine(x) || unitLegend(x) ? `<div class="stk-note">${ctnLine(x)}${unitLegend(x)}</div>` : ''}<div class="pills" style="margin-top:8px">${stLine(x)}</div>${locLine(x)}</a>`;
+    /* หัวหมวดเรียงตามเซิร์ฟเวอร์ หมวดที่ยุบโชว์แค่หัว หยุดที่หมวดแรกที่ยังไม่ได้โหลดสินค้า */
+    let i = 0, list = ''; for (const [c, n] of r.heads || []) { const mine = []; while (i < P.length && P[i].cat === c) mine.push(P[i++]); if (!folded(c) && !mine.length) break; list += head(c, n) + (folded(c) ? '' : mine.map(pcard).join('')); }
     const html = sec('ช่องเก็บ', r.locations.map(l => mini('#/stock/l/' + l.location_id, 'pin', l.loc_code, locWords(l))).join('')) + sec('พาเลท (LPN)', r.pallets.map(p => mini('#/stock/t/' + p.pallet_id, 'pallet', p.lpn, p.status)).join('')) + sec('S/N', r.serials.map(s => mini('#/stock/s/' + s.serial_id, 'tag', s.serial_no, s.product.product_name + ' · ' + SN_ST[s.status][0])).join(''))
-      + sec('', vis.map((x, n, all) => (n === 0 || all[n - 1].cat !== x.cat ? `<button type="button" class="cathd cfold${S.cfold && S.cfold.has(x.cat) ? ' shut' : ''}" data-act="cfold" data-c="${esc(x.cat)}" aria-expanded="${!(S.cfold && S.cfold.has(x.cat))}" style="background:none;font-size:13px;color:#64748b;padding:8px 2px 2px;width:100%;display:flex;align-items:center;gap:6px;min-height:44px;text-align:left">${esc(x.cat)} · ${P.filter(y => y.cat === x.cat).length}<span style="margin-left:auto;display:grid;place-items:center">${ic('down')}</span></button>` : '') + (S.cfold && S.cfold.has(x.cat) ? '' : `<a class="card ${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div class="stk-qty"><div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(baseName(x.product))}</div></div></div>${ctnLine(x) || unitLegend(x) ? `<div class="stk-note">${ctnLine(x)}${unitLegend(x)}</div>` : ''}<div class="pills" style="margin-top:8px">${stLine(x)}</div>${locLine(x)}</a>`)).join('') + Paged.btn(pk, lim, open) + catRows(r.products, S.cats || []));
+      + sec('', list + Paged.btn(`stk|${S.q}|${S.st}|${S.cat}`, P.length, r.total) + (more ? '' : catRows(Object.keys(r.cats || {}).map(cat => ({ cat })), S.cats || [])));
     return html || (S.q || S.st || S.cat ? empty('search', 'ไม่พบ ลองล้างตัวกรอง') : empty('box', 'ยังไม่มีสินค้า') + link_('product', 'เพิ่มสินค้า'));
   };
   const ST_NAME = { '': 'ทั้งหมด', LOW: 'ใกล้หมด', OUT: 'หมด' };
   /* ตัวกรองแบบปุ่มเปิดรายการเลือก: หมวดกี่ร้อยหมวดก็ไม่ล้นจอ ข้อความไม่บีบ */
-  const chips = () => { const ps = S.r.products; if (ps.length < 3 && !S.st && !S.cat) return '';
+  const chips = () => { if ((S.r.all || 0) < 3 && !S.st && !S.cat) return '';
     const f = (act, label, val, on) => `<button class="fbtn ${on ? 'on' : ''}" data-act="${act}"><span class="mute small">${label}</span><b class="cut">${esc(val)}</b>${ic('down')}</button>`;
     return `<div class="fbar"><div class="frow">${f('fst', 'สถานะ', ST_NAME[S.st], !!S.st)}${f('fcat', 'หมวด', S.cat || 'ทุกหมวด', !!S.cat)}${S.st || S.cat ? `<button class="fclr" data-act="fclr" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`; };
   const listHtml = () => `${top_('สต็อก')}${methodSeg('stock', false)}${Scanner.box('ยิงหรือค้นหา', { icon: 'search', value: S.q, id: 'q' })}<div id="chips">${chips()}</div><div class="cards" id="res">${results()}</div>${App.can('count') ? moreCard('#/stock/extra', Rfid.ready ? 'นับสต็อก · เขียนแท็ก · เรดาร์' : 'นับสต็อก') : ''}`;
@@ -6399,21 +6439,22 @@ async function stockScreen([k, id]) {
     return `${top_(title, sub, 'back1')}<div class="seg" role="tablist"><button role="tab" data-act="tab" data-t="now" aria-selected="${S.tab === 'now'}">สต็อก</button><button role="tab" data-act="tab" data-t="hist" aria-selected="${S.tab === 'hist'}">ประวัติ</button></div>${S.tab === 'now' ? now_ : hist}`;
   };
   S.html = () => split(listHtml(), k ? detail() : empty('box', 'เลือกสินค้า'), !!k);
-  let timer, n = 0;
+  let timer;
   S.after = () => { const i = $('#q'); if (i) i.dataset.keep = 1; };
-  const find = async q => { const t = ++n, r = await Repo.search(q, App.ctx); if (t !== n || App.screen !== S) return; S.q = lastQuery = q; S.r = r; $('#chips').innerHTML = chips(); $('#res').innerHTML = results(); };
+  const find = async q => { if (!await S.load(false, q) || App.screen !== S) return; lastQuery = q; $('#chips').innerHTML = chips(); $('#res').innerHTML = results(); };
   S.live = e => { if (e && e.target.id === 'q') { clearTimeout(timer); timer = setTimeout(() => find(e.target.value.trim()), 120); } };
   S.scan = async code => {
     clearTimeout(timer); const r = await Repo.resolve(code, App.ctx);
     if (r && !(r.type === 'serial' && r.count > 1)) { Feedback.tick(); lastQuery = ''; return App.go(r.type === 'product' ? '#/stock/p/' + r.product.product_id : r.type === 'location' ? '#/stock/l/' + r.location.location_id : r.type === 'pallet' ? '#/stock/t/' + r.pallet.pallet_id : '#/stock/s/' + r.serial.serial_id); }
-    await find(code); const t = S.r; if (!t.products.length && !t.locations.length && !t.pallets.length && !t.serials.length) { const q = $('#q'); if (q) q.select(); fail('NOT_FOUND', `ไม่พบ ${code}`); } if (t.products.length === 1 && !t.locations.length && !t.pallets.length && !t.serials.length) App.go('#/stock/p/' + t.products[0].product.product_id);
+    await find(code); const t = S.r; if (!t.products.length && !t.locations.length && !t.pallets.length && !t.serials.length) { const q = $('#q'); if (q) q.select(); fail('NOT_FOUND', `ไม่พบ ${code}`); } if (t.total === 1 && t.products.length === 1 && !t.locations.length && !t.pallets.length && !t.serials.length) App.go('#/stock/p/' + t.products[0].product.product_id);
   };
   S.act = {
     /* v.364: หัวหมวดยุบ/ขยายได้ เริ่มต้นแสดงทั้งหมด */
-    cfold(d) { S.cfold = S.cfold || new Set(); S.cfold.has(d.c) ? S.cfold.delete(d.c) : S.cfold.add(d.c); App.render(false); },
-    async fst() { const v = await Sheet.choose('สถานะสต็อก', Object.entries(ST_NAME).map(([k, l]) => ({ label: l, sub: S.st === k ? 'เลือกอยู่' : '', icon: 'search', value: { k } }))); if (v) { S.st = v.k; App.render(false); } },
-    async fcat() { const cs = [...new Set(S.r.products.map(x => x.cat))].sort((a, b) => String(a).localeCompare(String(b), 'th')); const v = await Sheet.choose('หมวดสินค้า', [{ label: 'ทุกหมวด', sub: S.cat ? '' : 'เลือกอยู่', icon: 'grid', value: { k: '' } }, ...cs.map(c => ({ label: c, sub: `${fmt(S.r.products.filter(x => x.cat === c).length)} รายการ${S.cat === c ? ' · เลือกอยู่' : ''}`, icon: 'box', img: ((S.cats || []).find(k => nm(k, 'category_name') === c) || {}).photo_key || '', value: { k: c } }))]); if (v) { S.cat = v.k; App.render(false); } },
-    fclr() { S.st = ''; S.cat = ''; App.render(false); },
+    async cfold(d) { S.cfold = S.cfold || new Set(); S.cfold.has(d.c) ? S.cfold.delete(d.c) : S.cfold.add(d.c); if (await S.load(false, S.q, true)) keepScroll(() => App.render(false)); },
+    async fst() { const v = await Sheet.choose('สถานะสต็อก', Object.entries(ST_NAME).map(([k, l]) => ({ label: l, sub: `${k ? fmt((S.r.sts || {})[k] || 0) + ' รายการ' : ''}${S.st === k ? (k ? ' · ' : '') + 'เลือกอยู่' : ''}`, icon: 'search', value: { k } }))); if (v) { S.st = v.k; if (await S.load()) App.render(false); } },
+    async fcat() { const cn = S.r.cats || {}, cs = Object.keys(cn).sort((a, b) => String(a).localeCompare(String(b), 'th')); const v = await Sheet.choose('หมวดสินค้า', [{ label: 'ทุกหมวด', sub: S.cat ? '' : 'เลือกอยู่', icon: 'grid', value: { k: '' } }, ...cs.map(c => ({ label: c, sub: `${fmt(cn[c])} รายการ${S.cat === c ? ' · เลือกอยู่' : ''}`, icon: 'box', img: ((S.cats || []).find(k => nm(k, 'category_name') === c) || {}).photo_key || '', value: { k: c } }))]); if (v) { S.cat = v.k; if (await S.load()) App.render(false); } },
+    async fclr() { S.st = ''; S.cat = ''; if (await S.load()) App.render(false); },
+    async pmore() { if (await S.load(true)) keepScroll(() => App.render(false)); },
     tab: d => { S.tab = d.t; App.render(); }, sel: d => { S.sel = +d.id === S.sel ? null : +d.id; const p = [mainEl, mainEl.querySelector('.detail')], y = p.map(x => x.scrollTop); App.render(false); [mainEl, mainEl.querySelector('.detail')].forEach((x, i) => { x.scrollTop = y[i]; }); },
     move: () => { back_ = location.hash; App.go(k === 's' ? '#/move/s/' + id : '#/move/r/' + S.sel); }, pal: () => { back_ = location.hash; App.go('#/move/t/' + id); },
     adj: () => { if (!App.can('adjust')) fail('FORBIDDEN', 'ไม่มีสิทธิ์ปรับยอด'); back_ = location.hash; App.go('#/stock/adj/' + S.sel); },
@@ -6946,9 +6987,13 @@ async function masterScreen(p) {
   const [ent, mode, zone, rack] = p || [];
   if (ent === 'location' && mode === 'rack' && zone && rack) { if (!App.can('master')) fail('FORBIDDEN', 'ไม่มีสิทธิ์จัดช่องแร็ค'); return rackEditScreen(decodeURIComponent(zone), decodeURIComponent(rack)); }
   if (ent === 'extra') return masterExtra();
-  const E = ENT[ent], S = { parent: E ? '#/master' : App.home() }; S.reload = async () => { S.rows = E ? await Repo.listMaster(ent, App.ctx) : []; if (ent === 'app_user') S.whs = (await Repo.session()).warehouses; }; await S.reload();
+  /* v.421: รายการมาจากเซิร์ฟเวอร์ทีละหน้า (pageMaster) S.pg.rows = แถวที่โหลดแล้ว · S.all = ทั้งชุด โหลดเฉพาะงานที่ต้องเห็นครบ (แร็ค/นำเข้า) */
+  const E = ENT[ent], S = { parent: E ? '#/master' : App.home(), pg: { rows: [], total: 0, count: 0, types: {}, sts: {}, groups: {} }, qn: 0 };
+  S.load = async more => { if (!E) return false; const t = ++S.qn, r = await Repo.pageMaster(ent, { q: S.q || '', t: DF.F.t, s: DF.F.s, off: more ? S.pg.rows.length : 0, lim: PAGE }, App.ctx); if (t !== S.qn) return false; S.pg = more ? { ...r, rows: S.pg.rows.concat(r.rows) } : r; return true; };
+  S.reload = async () => { S.all = null; await S.load(); if (ent === 'app_user') S.whs = (await Repo.session()).warehouses; };
+  const allRows = async () => S.all || (S.all = await Repo.listMaster(ent, App.ctx));
   /** ผังคลังแบบต้นไม้ในแผงซ้าย (สไตล์หน้าจัดการโครงสร้างคลัง): โซน → แร็ค พร้อมจำนวนช่องและช่องที่มีของ แตะเพื่อเปิด */
-  const treeInner = () => { const all = S.rows.map(r => ({ r, p: lpParts(r) })), q = norm(S.tq || ''), zones = [...new Set(all.map(x => x.p.zone))].sort((a, b) => (a === LP_FLOOR) - (b === LP_FLOOR) || a.localeCompare(b, 'en', { numeric: true }));
+  const treeInner = () => { const all = (S.all || []).map(r => ({ r, p: lpParts(r) })), q = norm(S.tq || ''), zones = [...new Set(all.map(x => x.p.zone))].sort((a, b) => (a === LP_FLOOR) - (b === LP_FLOOR) || a.localeCompare(b, 'en', { numeric: true }));
     const out = zones.map(z => { const xs = all.filter(x => x.p.zone === z), zn = z === LP_FLOOR ? 'พื้น / จุดพัก' : 'โซน ' + z, racks = z === LP_FLOOR ? [] : [...new Set(xs.map(x => x.p.rack))].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })), zhit = !q || norm(zn).includes(q);
       const rk = racks.filter(k => zhit || norm('แร็ค ' + k).includes(q)); if (q && !zhit && !rk.length) return '';
       return `<button class="nt ${S.zone === z && !S.rack ? 'on' : ''}" data-act="lz" data-z="${esc(z)}">▾ ${esc(zn)}<span class="count">${z === LP_FLOOR ? xs.length + ' ช่อง' : racks.length + ' แร็ค'}</span></button>` + rk.map(k => { const rs = xs.filter(x => x.p.rack === k), used = rs.filter(x => x.r._items).length; return `<button class="nt sub ${S.rack === k ? 'on' : ''}" data-act="rk" data-r="${esc(k)}">▤ แร็ค ${esc(k)}<span class="count">${used}/${rs.length} มีของ</span></button>`; }).join(''); }).join('');
@@ -6958,36 +7003,46 @@ async function masterScreen(p) {
   const statsOf = xs => { const n = xs.length, u = xs.filter(x => x.r._items).length; return `<div class="lstats"><div><b>${fmt(n)}</b><span>ช่องทั้งหมด</span></div><div><b>${fmt(u)}</b><span>มีของ</span></div><div><b>${fmt(n - u)}</b><span>ว่าง</span></div></div>`; };
   const crumbs = (z, k, lvl) => `<nav class="crumb" aria-label="ตำแหน่ง"><button data-act="lz" data-z="">ทุกโซน</button>${z ? ` / ${k ? `<button data-act="back">โซน ${esc(z)}</button>` : `<b>${z === LP_FLOOR ? 'พื้น / จุดพัก' : 'โซน ' + esc(z)}</b>`}` : ''}${k ? (lvl ? ` / <button data-act="lv" data-v="">แร็ค ${esc(k)}</button> / <b>ชั้น ${Number(lvl)}</b>` : ` / <b>แร็ค ${esc(k)}</b>`) : ''}</nav>`;
   const menu = () => `${top_('ข้อมูลหลัก')}<div class="grid">${Object.entries(ENT).map(([k, e]) => `<a class="card tile ${k === ent ? 'on' : ''}" href="#/master/${k}">${ic(e.icon)}${e.title}</a>`).join('')}<a class="card tile" href="#/pallets">${ic('pallet')}พาเลท (LPN)</a><a class="card tile" href="#/assets">${ic('truck')}ทรัพย์สิน</a></div>${moreCard('#/master/extra', 'ป้าย · ตั้งค่า · สำรองข้อมูล')}`;
-  const mTypeOf = r => ent === 'product' ? (r._catn || 'ไม่ระบุหมวด') : ent === 'location' ? ((lpParts(r) || {}).zone === LP_FLOOR || !lpParts(r) ? 'พื้น / จุดพัก' : 'โซน ' + lpParts(r).zone) : ent === 'app_user' ? roleName(r.role) : '';
-  const DF = DocFilter(S, { tl: ent === 'product' ? 'หมวด' : ent === 'location' ? 'โซน' : 'บทบาท', tall: ent === 'product' ? 'ทุกหมวด' : ent === 'location' ? 'ทุกโซน' : 'ทุกบทบาท', tt: 'เลือก', unit: 'รายการ', typeOf: mTypeOf,
-    get types() { return ['product', 'location', 'app_user'].includes(ent) ? [...new Set(S.rows.map(mTypeOf))].sort((a, b) => a.localeCompare(b, 'th', { numeric: true })).map(t => [t, t]) : []; },
-    get statuses() { const a = []; if (ent === 'location') a.push(['used', 'มีของ', r => !!r._items], ['empty', 'ว่าง', r => !r._items]); if (E && E.doc) [...new Set(S.rows.map(r => r[E.doc]))].forEach(k => a.push([k, (DOC_ST[k] || [k])[0] || k, r => r[E.doc] === k])); else if (E && E.active) a.push(['on', 'ใช้งาน', r => !!r.is_active], ['off', 'ปิดอยู่', r => !r.is_active]); return a.length ? a : undefined; } }, () => S.rows);
-  const shown = () => DF.apply(S.rows).filter(x => !S.q || norm(E.name(x) + ' ' + E.sub(x)).includes(norm(S.q)));
-  const tools = () => App.cur === 'rack' ? '' : `${DF.bar(S.rows)}${ent === 'location' ? `<a class="btn thin" href="#/labels">${ic('printer')}พิมพ์ป้าย</a>${App.can('master') ? '<button class="btn thin" data-act="rack">＋ แร็ค / โซน</button>' : ''}` : ''}${IMPORT_KEY[ent] && App.can('master') ? `<div class="btns two"><button class="btn thin" data-act="xin">${ic('inbox')}นำเข้า Excel/CSV</button><button class="btn thin" data-act="xtpl">${ic('clipboard')}แบบฟอร์ม</button></div>` : ''}${S.rows.length > 12 ? Scanner.box('ค้นหา', { icon: 'search', value: S.q || '', id: 'mq' }) : ''}`;
+  const tName = t => ent === 'product' ? (t === '-' ? 'ไม่ระบุหมวด' : t) : ent === 'location' ? (t === LP_FLOOR ? 'พื้น / จุดพัก' : 'โซน ' + t) : ent === 'app_user' ? roleName(t) : t;
+  const ST_TH = { used: 'มีของ', empty: 'ว่าง', on: 'ใช้งาน', off: 'ปิดอยู่' };
+  const DF = DocFilter(S, { tl: ent === 'product' ? 'หมวด' : ent === 'location' ? 'โซน' : 'บทบาท', tall: ent === 'product' ? 'ทุกหมวด' : ent === 'location' ? 'ทุกโซน' : 'ทุกบทบาท', tt: 'เลือก', unit: 'รายการ', typeOf: r => masterType(ent, r),
+    get types() { return ['product', 'location', 'app_user'].includes(ent) ? Object.keys(S.pg.types).map(t => [t, tName(t)]).sort((a, b) => a[1].localeCompare(b[1], 'th', { numeric: true })) : []; },
+    get statuses() { const a = !E ? [] : E.doc ? Object.keys(S.pg.sts).map(k => [k, r => r[E.doc] === k]) : masterSts(ent, E, []); return a.length ? a.map(([k, f]) => [k, E.doc ? (DOC_ST[k] || [k])[0] || k : ST_TH[k] || k, f]) : undefined; },
+    count: { t: k => S.pg.types[k] || 0, s: k => S.pg.sts[k] || 0 }, change: () => S.load() }, () => S.pg.rows);
+  await S.reload();
+  const shown = () => S.pg.rows;
+  const tools = () => App.cur === 'rack' ? '' : `${DF.bar(S.pg.count)}${ent === 'location' ? `<a class="btn thin" href="#/labels">${ic('printer')}พิมพ์ป้าย</a>${App.can('master') ? '<button class="btn thin" data-act="rack">＋ แร็ค / โซน</button>' : ''}` : ''}${IMPORT_KEY[ent] && App.can('master') ? `<div class="btns two"><button class="btn thin" data-act="xin">${ic('inbox')}นำเข้า Excel/CSV</button><button class="btn thin" data-act="xtpl">${ic('clipboard')}แบบฟอร์ม</button></div>` : ''}${S.pg.count > 12 ? Scanner.box('ค้นหา', { icon: 'search', value: S.q || '', id: 'mq' }) : ''}`;
   const mk = () => `mst|${ent}|${S.q || ''}|${DF.F.t}|${DF.F.s}`;
-  const grpCards = rows => { if (ent !== 'product') return Paged.rows(mk(), rows, r => card(r)); const gs = new Map(); rows.slice().sort((a, b) => (a._catn || '\uffff').localeCompare(b._catn || '\uffff', 'th') || String(a.sku).localeCompare(String(b.sku))).forEach(r => { const c = r._catn || 'ไม่ระบุหมวด'; if (!gs.has(c)) gs.set(c, []); gs.get(c).push(r); }); return Paged.groups(mk(), [...gs], c => `<div class="cathd">${esc(c)}</div>`, r => card(r)); };
+  const more = () => Paged.btn(mk(), S.pg.rows.length, S.pg.total), gN = k => fmt(S.pg.groups[k] || 0);
+  const grpCards = rows => { if (ent !== 'product') return rows.map(r => card(r)).join(''); let last = null; return rows.map(r => { const c = masterType(ent, r); return (c !== last ? (last = c, `<div class="cathd">${esc(tName(c))} · ${gN(c)}</div>`) : '') + card(r); }).join(''); };
   /** ช่องเก็บแบบละเอียด: โซน (กางได้) > แร็ค > ช่องเรียงตามรหัส; พื้น/จุดพักแยกเป็นกลุ่มของตัวเอง */
-  const locGroups = l => { const Z = new Map(); l.slice().sort((a, b) => a.loc_code.localeCompare(b.loc_code, 'en', { numeric: true })).forEach(r => { const p = lpParts(r) || {}, fl = !!p.floor || p.zone === LP_FLOOR || !lpParts(r), zk = fl ? '~' : String(p.zone), rk = fl ? '' : String(p.rack); if (!Z.has(zk)) Z.set(zk, { title: fl ? 'พื้น / จุดพัก' : `โซน ${p.zone}`, racks: new Map() }); const z = Z.get(zk); if (!z.racks.has(rk)) z.racks.set(rk, []); z.racks.get(rk).push(r); }); return [...Z.values()]; };
-  const lvGroups = (rs, b) => { const L = new Map(); rs.forEach(r => { const k = String((lpParts(r) || {}).level ?? ''); if (!L.has(k)) L.set(k, []); L.get(k).push(r); }); return [...L].map(([k, g]) => { if (b.left <= 0) return ''; const part = g.slice(0, b.left); b.left -= part.length; return `${k ? `<div class="cathd lv">ชั้น ${esc(k)} · ${g.length} ช่อง</div>` : ''}<div class="cards">${part.map(r => card(r)).join('')}</div>`; }).join(''); };
-  const listOf = () => { const l = shown(); if (ent === 'location' && l.length) { const lim = Paged.shown(mk()), b = { left: lim }; return locGroups(l).map(z => b.left <= 0 ? '' : `<details class="grp" open><summary><b class="grow cut">${esc(z.title)}</b><span class="mute small">${[...z.racks.values()].reduce((a, b) => a + b.length, 0)} ช่อง</span>${ic('next')}</summary>${[...z.racks].map(([rk, rs]) => b.left <= 0 ? '' : `${rk ? `<div class="cathd">แร็ค ${esc(rk)} · ${rs.length} ช่อง</div>` : ''}${lvGroups(rs, b)}`).join('')}</details>`).join('') + Paged.btn(mk(), lim, l.length); } if (ent === 'app_user' && l.length) return roleGroups(l).map(([role, us]) => `<details class="grp" open><summary><b class="grow cut">${esc(roleName(role))}</b><span class="mute small">${us.length} คน</span>${ic('next')}</summary><div class="cards">${us.map(r => card(r)).join('')}</div></details>`).join(''); return grpCards(l) || empty(E.icon, S.q ? 'ไม่พบ' : 'ยังไม่มีข้อมูล'); };
-  S.after = () => { const i = $('#mq'); if (i) i.dataset.keep = 1; const t = $('#tq'); if (t) t.dataset.keep = 1; }; S.live = e => { if (e && e.target.id === 'mq') { S.q = e.target.value; $('#mlist').innerHTML = listOf(); } if (e && e.target.id === 'tq') { S.tq = e.target.value; const t = $('.navtree'); if (t) t.innerHTML = treeInner(); } }; S.scan = async c => { S.q = c; $('#mlist').innerHTML = listOf(); const i = $('#mq'); if (i) i.select(); };
+  /** ช่องเก็บที่โหลดแล้ว (เรียงตามรหัสจากเซิร์ฟเวอร์) จัดเป็น โซน > แร็ค > ชั้น จำนวนในหัวกลุ่มมาจากเซิร์ฟเวอร์ (นับครบแม้ยังโหลดไม่หมด) */
+  const nest = (rows, keyOf) => { const m = new Map(); rows.forEach(r => { const k = keyOf(r); if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return [...m]; };
+  const locList = l => nest(l, r => locKeys(r)[0]).map(([z, zs]) => `<details class="grp" open><summary><b class="grow cut">${esc(tName(z))}</b><span class="mute small">${gN(z)} ช่อง</span>${ic('next')}</summary>${nest(zs, r => locKeys(r)[1]).map(([k, ks]) => `${k ? `<div class="cathd">แร็ค ${esc(k)} · ${gN(`${z}|${k}`)} ช่อง</div>` : ''}${nest(ks, r => locKeys(r)[2]).map(([v, vs]) => `${v ? `<div class="cathd lv">ชั้น ${esc(v)} · ${gN(`${z}|${k}|${v}`)} ช่อง</div>` : ''}<div class="cards">${vs.map(r => card(r)).join('')}</div>`).join('')}`).join('')}</details>`).join('');
+  const listOf = () => { const l = shown(); if (!l.length) return empty(E.icon, S.q || DF.on() ? 'ไม่พบ' : 'ยังไม่มีข้อมูล');
+    if (ent === 'location') return locList(l) + more();
+    if (ent === 'app_user') return nest(l, r => r.role).map(([role, us]) => `<details class="grp" open><summary><b class="grow cut">${esc(roleName(role))}</b><span class="mute small">${gN(role)} คน</span>${ic('next')}</summary><div class="cards">${us.map(r => card(r)).join('')}</div></details>`).join('') + more();
+    return grpCards(l) + more(); };
+  const refresh = () => { const m = $('#mlist'); if (m) m.innerHTML = listOf(); };
+  const liveQ = q => { S.q = q; clearTimeout(S.qt); S.qt = setTimeout(async () => { if (await S.load() && App.screen === S) refresh(); }, 200); };
+  S.after = () => { const i = $('#mq'); if (i) i.dataset.keep = 1; const t = $('#tq'); if (t) t.dataset.keep = 1; }; S.live = e => { if (e && e.target.id === 'mq') liveQ(e.target.value); if (e && e.target.id === 'tq') { S.tq = e.target.value; const t = $('.navtree'); if (t) t.innerHTML = treeInner(); } }; S.scan = async c => { S.q = c; clearTimeout(S.qt); if (await S.load()) refresh(); const i = $('#mq'); if (i) i.select(); };
   const card = (r, sub) => `<button class="card ${E.active && !r.is_active ? 'off' : ''}${ent === 'location' ? (r.zone === 'DMG' ? ' t-bad' : r.is_hold ? ' t-warn' : isRcv(r) ? ' t-info' : '') : ''}" data-act="edit" data-id="${r[E.pk]}"><div class="row">${(ent === 'product' || mphOf(ent)) && r.photo_key ? `<img class="pth" data-pimg="${esc(r.photo_key)}" alt="" style="width:48px;height:48px;flex:none">` : ''}<div class="grow"><b class="wrap ${E.doc || ent === 'location' ? 'mono' : ''}">${esc(E.name(r))}</b><div class="mute small cut">${esc(sub == null ? E.sub(r) : sub)}</div>${ent === 'location' && r._lpns && r._lpns.length ? `<div class="mono small wrap">${r._lpns.map(esc).join(' · ')}</div>` : ''}</div>${E.doc ? `<span class="pill ${DOC_ST[r[E.doc]][1]}">${r[E.doc]}</span>` : E.active && !r.is_active ? '<span class="pill">ปิดอยู่</span>' : ''}${ic(E.doc && r[E.doc] !== 'OPEN' ? 'next' : 'edit')}</div></button>`;
-  S.html = () => split(menu(), E ? `${top_(E.title, E.wh ? nm(App.wh, 'wh_name') : `${S.rows.length} รายการ`, 'back1')}${tools()}${navTree()}<div class="cards" id="mlist">${listOf()}</div><button class="fab" data-act="edit" aria-label="เพิ่ม${E.title}">${ic('plus')}</button>` : empty('gear', 'เลือกหมวด'), !!E);
+  S.html = () => split(menu(), E ? `${top_(E.title, E.wh ? nm(App.wh, 'wh_name') : `${fmt(S.pg.count)} รายการ`, 'back1')}${tools()}${navTree()}<div class="cards" id="mlist">${listOf()}</div><button class="fab" data-act="edit" aria-label="เพิ่ม${E.title}">${ic('plus')}</button>` : empty('gear', 'เลือกหมวด'), !!E);
   S.fab = () => ent === 'location' && App.can('master') && App.cur !== 'rack' ? [{ l: 'สร้างแร็ค', i: 'rack', run: () => S.act.rack() }] : [];
   S.act = {
     lz: d => { S.zone = d.z; if (App.cur === 'rack') return App.back(); App.render(false); },
     async rackTog() {
-      const lvl = S.lv || '', xs = S.rows.map(r => ({ r, p: lpParts(r) })).filter(x => x.p.rack === S.rack && x.p.zone === (S.zone || x.p.zone) && (!lvl || x.p.level === lvl)), offAll = xs.length && xs.every(x => !x.r.is_active), zone = xs[0] ? xs[0].p.zone : S.zone, tag = lvl ? ` ชั้น ${Number(lvl)}` : '';
+      const lvl = S.lv || '', xs = (await allRows()).map(r => ({ r, p: lpParts(r) })).filter(x => x.p.rack === S.rack && x.p.zone === (S.zone || x.p.zone) && (!lvl || x.p.level === lvl)), offAll = xs.length && xs.every(x => !x.r.is_active), zone = xs[0] ? xs[0].p.zone : S.zone, tag = lvl ? ` ชั้น ${Number(lvl)}` : '';
       if (offAll) { await Repo.setRackActive({ zone, rack: S.rack, level: lvl, active: true }, App.ctx, newKey('RACKON')); Feedback.ok(`เปิดใช้งานแร็ค ${S.rack}${tag} แล้ว`); await S.reload(); App.render(false); return; }
       const v = await Sheet.choose(`ปิดใช้งานแร็ค ${S.rack}${tag}?`, [{ value: 'off', icon: 'lock', label: lvl ? 'ปิดทั้งชั้น (ทุกช่อง)' : 'ปิดทั้งแร็ค (ทุกช่อง)' }, { value: '', icon: 'x', label: 'ยกเลิก' }]);
       if (v !== 'off') return;
       try { const o = await Repo.setRackActive({ zone, rack: S.rack, level: lvl, active: false }, App.ctx, newKey('RACKOFF')); Feedback.ok(`ปิดใช้งานแร็ค ${S.rack}${tag} แล้ว (${fmt(o.made)} ช่อง)`); await S.reload(); App.render(false); } catch (e) { Feedback.bad(e.message || 'ปิดไม่ได้'); }
     },
     rk: d => { S.rack = d.r; S.lv = ''; App.step('rack'); },
-    rackEdit: () => { const z = (S.rows.map(lpParts).find(p => p.rack === S.rack) || {}).zone; if (z) App.go(`#/master/location/rack/${encodeURIComponent(z)}/${encodeURIComponent(S.rack)}`); },
+    rackEdit: async () => { const z = ((await allRows()).map(lpParts).find(p => p.rack === S.rack) || {}).zone; if (z) App.go(`#/master/location/rack/${encodeURIComponent(z)}/${encodeURIComponent(S.rack)}`); },
     lv: d => { S.lv = d.v; App.render(false); },
-    rackMore() {
-      const xs = S.rows.map(r => ({ r, p: lpParts(r) })).filter(x => x.p.rack === S.rack && x.p.zone === (S.zone || x.p.zone)); if (!xs.length) return;
+    async rackMore() {
+      const xs = (await allRows()).map(r => ({ r, p: lpParts(r) })).filter(x => x.p.rack === S.rack && x.p.zone === (S.zone || x.p.zone)); if (!xs.length) return;
       const lv = new Set(xs.map(x => x.p.level)).size, sl = Math.max(1, ...xs.map(x => Number(x.p.slot) || 1)), mp = xs.find(x => x.r.max_pallet);
       S.act.rack({ zone: xs[0].p.zone, rack: Number(S.rack.split('-').pop()) || 1, levels: lv + 1, slots: sl, max: mp ? mp.r.max_pallet : '', more: S.rack });
     },
@@ -6999,18 +7054,19 @@ async function masterScreen(p) {
         act: { async mk() { const v = val(), o = await Repo.createRack(v, App.ctx, key); Sheet.close(); Feedback.ok(`สร้าง ${fmt(o.made)} ช่อง${o.skipped ? ` ข้าม ${fmt(o.skipped)} ที่มีแล้ว` : ''}`); const pat = App.settings.loc_pattern || 'ZRLS', z = String(v.zone || '').toUpperCase(), n = Number(v.rack_from), rk = pat === 'RLS' ? z + pad(n) : `${z}-${pad(n)}`; if (!pre && n) App.go(`#/master/location/rack/${encodeURIComponent(z)}/${encodeURIComponent(rk)}`); else { await S.reload(); App.render(); } } } }); prev();
     },
     edit: d => openForm(ent, d.id ? Number(d.id) : null, async () => { await S.reload(); App.render(false); }),
-    xtpl() { saveXlsx(`${ent}_template`, importCols(ent), S.rows.slice(0, 3), 'Template'); Feedback.ok('ส่งออกแบบฟอร์มแล้ว (มีตัวอย่าง 3 แถวจากข้อมูลเดิม)'); },
+    xtpl() { saveXlsx(`${ent}_template`, importCols(ent), S.pg.rows.slice(0, 3), 'Template'); Feedback.ok('ส่งออกแบบฟอร์มแล้ว (มีตัวอย่าง 3 แถวจากข้อมูลเดิม)'); },
     xin() {
       const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
       f.onchange = async () => { const file = f.files && f.files[0]; if (!file) return;
         try {
-          const rows = sheetRows(ent, /\.xlsx$/i.test(file.name) ? await readXlsx(await file.arrayBuffer()) : parseCsv(await file.text())), k = IMPORT_KEY[ent], have = new Set(S.rows.map(r => norm(r[k]))), upd = rows.filter(r => have.has(norm(r[k]))).length;
+          const rows = sheetRows(ent, /\.xlsx$/i.test(file.name) ? await readXlsx(await file.arrayBuffer()) : parseCsv(await file.text())), k = IMPORT_KEY[ent], have = new Set((await allRows()).map(r => norm(r[k]))), upd = rows.filter(r => have.has(norm(r[k]))).length;
           if (!await Sheet.confirm(`นำเข้า${E.title} ${fmt(rows.length)} แถว?`, `<p>เพิ่มใหม่ ${fmt(rows.length - upd)} · แก้ของเดิม ${fmt(upd)} (จับคู่ด้วย ${esc(importCols(ent).find(c => c.k === k).l)})</p><p class="mute small">ช่องว่างในแถวที่มีอยู่แล้ว = ไม่แก้ค่านั้น ผิดแถวเดียวจะไม่บันทึกทั้งไฟล์</p>`, 'นำเข้า', 'inbox')) return;
           const o = await Repo.importMaster(ent, rows, App.ctx, newKey('XIN')); Feedback.ok(`นำเข้าแล้ว เพิ่ม ${fmt(o.added)} แก้ ${fmt(o.updated)}`); await S.reload(); App.render(false);
         } catch (e) { Feedback.bad(e.message); } };
       f.click();
     },
   };
+  S.act.pmore = async d => { if (d.k !== mk()) return GLOBAL.pmore(d); if (await S.load(true)) keepScroll(() => App.render(false)); };
   S.act = { ...DF.act, ...S.act };
   return S;
 }
@@ -8343,6 +8399,27 @@ async function runSelfTest() {
       is([cnt(g), g.includes('<h>A·30</h>'), g.includes('<h>B·60</h>'), g.includes('<h>C'), g.includes('50 จาก 120')], [50, true, true, false, true], 'กลุ่ม');
       const d = docGroups(xs.map(i => ({ i, k: i % 2 ? 'X' : 'Y' })), x => x.k, [['X', 'เอ็กซ์']], x => `<i>${x.i}</i>`, 'dg'); is([cnt(d), d.includes('เอ็กซ์ · 60'), d.includes('อื่น ๆ · 60')], [50, true, false], 'docGroups');
     } finally { Paged.n = was; }
+  });
+  await T('List', 'เซิร์ฟเวอร์แบ่งหน้าข้อมูลหลัก: ค้นหา/กรองทั้งชุด ส่งทีละหน้า หน้าต่อไปไม่ซ้ำ จำนวนหัวกลุ่มครบ', async t => {
+    const C = { user_id: 1, wh_id: 1 }, all = await t.R.listMaster('product', C), a = await t.R.pageMaster('product', { lim: 2 }, C), b = await t.R.pageMaster('product', { off: 2, lim: 2 }, C);
+    is([all.length > 2, a.rows.length, a.total, a.count, b.off, b.rows.length], [true, 2, all.length, all.length, 2, Math.min(2, all.length - 2)], 'หน้าแรก');
+    is(a.rows.concat(b.rows).map(r => r.product_id).length, new Set(a.rows.concat(b.rows).map(r => r.product_id)).size, 'หน้าสองไม่ซ้ำหน้าแรก');
+    const p = all[0], pt = masterType('product', p), q = await t.R.pageMaster('product', { q: p.sku.toLowerCase() }, C);
+    is(q.rows.some(r => r.product_id === p.product_id) && q.total <= all.length, true, 'ค้นหาไม่สนตัวพิมพ์');
+    const c = await t.R.pageMaster('product', { t: pt }, C); is([c.total, c.groups[pt], a.types[pt]], Array(3).fill(all.filter(r => masterType('product', r) === pt).length), 'กรองหมวด');
+    const off = await t.R.pageMaster('product', { s: 'off' }, C); is(off.total, all.filter(r => !r.is_active).length, 'สถานะปิด');
+    const L = await t.R.listMaster('location', C), l = await t.R.pageMaster('location', { lim: 3 }, C), z = locKeys(l.rows[0])[0];
+    is([l.groups[z], l.sts.used + l.sts.empty], [L.filter(r => locKeys(r)[0] === z).length, L.length], 'ช่องเก็บ: นับโซนครบ');
+    await t.no('FORBIDDEN', () => t.R.pageMaster('app_user', {}, { user_id: t.db().app_user.find(u => u.role === 'OPERATOR').user_id, wh_id: 1 }));
+  });
+  await T('List', 'เซิร์ฟเวอร์แบ่งหน้าสต็อก: ไม่ใส่ pg ได้ครบแบบเดิม · ใส่ pg ได้ทีละหน้า หมวดที่ยุบไม่ถูกนับในหน้า', async t => {
+    const C = { user_id: 1, wh_id: 1 }, full = await t.R.search('', C), a = await t.R.search('', C, { lim: 2 }), b = await t.R.search('', C, { off: 2, lim: 2 });
+    is([a.products.length, a.total, a.all, sum(a.heads, h => h[1])], [2, full.products.length, full.products.length, full.products.length], 'หน้าแรก');
+    is(a.products.concat(b.products).map(x => x.product.product_id), full.products.slice(0, 4).map(x => x.product.product_id), 'ลำดับต่อกัน');
+    is(a.products[0].on_hand, full.products[0].on_hand, 'ยอดเท่าแบบเดิม');
+    const c0 = full.products[0].cat, f = await t.R.search('', C, { fold: [c0] }), n0 = full.products.filter(x => x.cat === c0).length;
+    is([f.total, f.products.some(x => x.cat === c0), f.heads.find(h => h[0] === c0)[1]], [full.products.length - n0, false, n0], 'ยุบหมวด');
+    const o = await t.R.search('', C, { st: 'OUT' }); is(o.total, full.products.filter(x => x.stock_state === 'OUT').length, 'กรองสถานะ');
   });
   await T('Role', 'ครบ 5 ตำแหน่ง และทุกตำแหน่งมีคนใช้งาน', async t => { is(ROLES.map(r => t.db().app_user.some(u => u.role === r && u.is_active)), ROLES.map(() => true), 'มีคนทุกตำแหน่ง'); is([ROLES.every(r => ROLE_TH[r] && ROLE_EN[r]), CHECKS.app_user.role.length], [true, 5], 'ชื่อและ CHECK'); });
   await T('Role', 'ผู้ดูข้อมูล: ดูรายงานได้ แต่แก้อะไรไม่ได้เลย', async t => {
