@@ -8,6 +8,9 @@ services:
       - "8790:8790"
     volumes:
       - ./server/data:/data
+      # dev: ใช้ index.html / server.js จากโฟลเดอร์โปรเจกต์ตรงกับพอร์ต 4173 ไม่ต้อง rebuild ทุกครั้งที่แก้ UI
+      - ./index.html:/app/index.html:ro
+      - ./server/server.js:/app/server.js:ro
     environment:
       - TZ=Asia/Bangkok
     restart: unless-stopped
