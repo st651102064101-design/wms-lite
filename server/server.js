@@ -5,7 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const { randomBytes, scryptSync } = require('node:crypto');
+const { randomBytes, scryptSync, timingSafeEqual, createHash } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
 const PORT = Number(process.env.PORT) || 8790;
@@ -77,9 +77,64 @@ const repo = core.createRepo(store);
 let queue = Promise.resolve();
 const serial = fn => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
 
+// ===== โหมดซ้อม: เริ่ม = เก็บข้อมูลทั้งก้อนไว้ แล้วสร้างงานซ้อมครบทุกแบบจากข้อมูลจริง, จบ = คืนข้อมูลก้อนเดิม =====
+// งานจริงที่ทำระหว่างซ้อมจะหายตอนจบซ้อมด้วย หน้าแอปจึงขึ้นแถบ "โหมดซ้อม" ทุกเครื่อง
+const PRACTICE_SNAP = 'practice_snap', PRACTICE_META = 'practice_meta';
+const delDoc = sql.prepare('DELETE FROM doc WHERE k = ?');
+const practiceMeta = () => { const r = getDoc.get(PRACTICE_META); return r ? JSON.parse(r.v) : null; };
+async function seedPractice(ctx) {
+  const notes = [], K = t => `PRAC-${t}-${randomBytes(6).toString('hex')}`, p2 = n => String(n).padStart(2, '0');
+  const step = async (label, fn) => { try { await fn(); notes.push({ ok: true, label }); } catch (e) { notes.push({ ok: false, label, msg: e.message }); } };
+  await step('รับเข้า: PO ซ้อม', () => repo.drillStart(ctx, K('PO')));
+  const found = await repo.search('', ctx), ps = found.products.filter(p => p.available >= 2 && p.product.barcode && !p.product.is_serial_tracked && !p.product.is_lot_tracked && !p.product.require_qc).slice(0, 2);
+  const cust = (await repo.listMaster('customer', ctx))[0], t = new Date(Date.now() + 864e5), ymd = stamp().slice(2, 10).replace(/-/g, '');
+  const so = no => repo.saveMaster('issue_order', { order_type: 'SALES', issue_no: no, customer_id: cust ? cust.customer_id : null, required_at: `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())} 10:00`,
+    lines: ps.map(p => ({ product_id: p.product.product_id, uom_code: p.product.base_uom, required_qty: Math.max(1, Math.min(2, Math.floor(p.available / 2))) })) }, ctx, K('SO'));
+  if (!ps.length) notes.push({ ok: false, label: 'เบิก: ใบซ้อม', msg: 'ไม่มีสินค้าที่มีของพอให้ซ้อมเบิก' });
+  else {
+    await step('หยิบ: ใบเบิกซ้อม', () => so(`PRAC-PICK-${ymd}`));
+    await step('แพ็ค/ส่งออก: ใบเบิกซ้อม (หยิบแล้ว)', async () => {
+      const id = (await so(`PRAC-PACK-${ymd}`)).id; let g = await repo.getIssue(id, ctx);
+      await repo.allocate({ issue_order_id: id, versions: g.versions }, ctx, K('AL'));
+      for (let i = 0; i < 20; i++) { g = await repo.getIssue(id, ctx); const a = g.allocs[0]; if (!a) break; await repo.pick({ alloc_id: a.alloc_id, qty_base: a.alloc_qty_base, versions: g.versions }, ctx, K('PK')); }
+    });
+  }
+  await step('นับ: งานนับซ้อม', async () => {
+    const l = (await repo.listMaster('location', ctx)).find(x => x._items > 0 && !/^(RCV|DMG)/i.test(x.loc_code));
+    if (!l) throw err('NOT_FOUND', 'ไม่มีช่องที่มีของให้นับ'); await repo.startCount({ location_id: l.location_id }, ctx, K('CT'));
+  });
+  return notes;
+}
+// PDA บอกเซิร์ฟเวอร์ว่ากำลังเปิดหน้าไหน (เฉพาะช่วงซ้อม) เพื่อให้จอ PC โชว์บาร์โค้ดของขั้นที่ PDA อยู่
+const practiceFocus = new Map(), FOCUS_MS = 15 * 60e3;
+async function practice(op, s, ctx, dev, extra) {
+  const meta = practiceMeta();
+  if (op === 'focus') { if (meta) practiceFocus.set(dev, { hash: String(extra || '').slice(0, 80), at: Date.now() }); return { ok: true }; }
+  if (op === 'status') {
+    if (!meta) return { active: false };
+    let f = null; for (const [d, v] of practiceFocus) if (d !== dev && Date.now() - v.at < FOCUS_MS && (!f || v.at > f.at)) f = v;
+    return { active: true, ...meta, focus: f };
+  }
+  if (!s.user || s.user.role !== 'ADMIN') throw err('FORBIDDEN', 'เริ่ม/จบโหมดซ้อมได้เฉพาะผู้ดูแลระบบ');
+  if (op === 'start') {
+    if (meta) throw err('PRACTICE_ON', 'กำลังอยู่ในโหมดซ้อมแล้ว');
+    if (text == null) store.load();
+    const m = { at: stamp(), by: s.user.full_name, wh_id: ctx.wh_id };
+    sql.exec('BEGIN'); try { putDoc.run(PRACTICE_SNAP, text); putDoc.run(PRACTICE_META, JSON.stringify(m)); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
+    practiceFocus.clear(); return { active: true, ...m, notes: await seedPractice(ctx) };
+  }
+  if (op === 'end') {
+    const snap = getDoc.get(PRACTICE_SNAP); if (!meta || !snap) throw err('PRACTICE_OFF', 'ไม่ได้อยู่ในโหมดซ้อม');
+    sql.exec('BEGIN'); try { putDoc.run('db', snap.v); delDoc.run(PRACTICE_SNAP); delDoc.run(PRACTICE_META); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
+    text = snap.v; readIdle(JSON.parse(text)); practiceFocus.clear(); return { active: false };
+  }
+  throw err('BAD_VALUE', 'คำสั่งโหมดซ้อมไม่ถูกต้อง');
+}
+
 const PUBLIC = new Set(['session', 'login', 'logout', 'setup']);
 const NEED_CTX = new Set(['reset', 'clear']);
-const isCtx = v => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length === 2 && 'user_id' in v && 'wh_id' in v;
+const OWNER_API = new Set(['report', 'saveSession']);
+const isCtx = v => v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).filter(k => k !== 'lang').length === 2 && 'user_id' in v && 'wh_id' in v;
 const err = (code, message) => Object.assign(new Error(message), { code });
 
 // เครื่องที่ไม่ได้เรียกเซิร์ฟเวอร์นานเกิน idle_min ถูกออกจากระบบที่นี่ ไม่พึ่งตัวจับเวลาในแอป (token ที่หลุดไปใช้ต่อไม่ได้)
@@ -101,16 +156,30 @@ function upgradePin(user_id, pin) {
   if (u && /^[0-9a-f]{8}$/.test(u.pin_hash || '') && u.pin_hash === core.legacyPinHash(String(pin || ''))) { u.pin_hash = serverPinHash(String(pin || '')); store.save(db); }
 }
 const filePath = k => path.join(FILES, k);
-function pruneFiles(minAgeMs) {
+// ไฟล์ที่ข้อมูลไม่อ้างถึงแล้ว (ลบไฟล์แนบ / รีเซ็ต / นำเข้า / ส่งขึ้นแต่แนบไม่สำเร็จ) เปลี่ยนชื่อเป็น .gone แล้วเก็บไว้เท่าอายุไฟล์สำรอง
+// กู้ไฟล์สำรองย้อนหลัง (นำเข้า JSON) แล้วรูปกลับมาเอง; ระหว่างนั้นเปิดดูไม่ได้เพราะ GET ต้องมี attachment
+const GRACE_MS = 3600e3;   // เวลาระหว่าง PUT กับ addAttachment
+function pruneFiles() {
   try {
     if (text == null) store.load();
-    const keep = new Set((JSON.parse(text).attachment || []).map(a => a.file_key)), old = Date.now() - minAgeMs;
-    for (const f of fs.readdirSync(FILES)) if (!keep.has(f) && fs.statSync(filePath(f)).mtimeMs < old) fs.unlinkSync(filePath(f));
+    const keep = new Set((JSON.parse(text).attachment || []).map(a => a.file_key)), t = Date.now();
+    for (const f of fs.readdirSync(FILES)) {
+      const p = filePath(f), age = t - fs.statSync(p).mtimeMs;
+      if (f.endsWith('.gone')) { if (keep.has(f.slice(0, -5))) fs.renameSync(p, p.slice(0, -5)); else if (age > KEEP_BACKUPS * 864e5) fs.unlinkSync(p); }
+      else if (f.endsWith('.part')) { if (age > GRACE_MS) fs.unlinkSync(p); }
+      else if (!keep.has(f) && age > GRACE_MS) { fs.renameSync(p, p + '.gone'); fs.utimesSync(p + '.gone', new Date(), new Date()); }
+    }
   } catch (e) { console.error('pruneFiles', e); }
 }
+const fileOf = k => { const p = filePath(k); if (!fs.existsSync(p) && fs.existsSync(p + '.gone')) fs.renameSync(p + '.gone', p); return fs.existsSync(p) ? p : null; };
 
 async function call(dev, m, a) {
   // เมธอดขึ้นต้นด้วย _ เป็นตัวช่วยภายในที่รับ db ตรง ๆ และไม่ตรวจสิทธิ์เอง ห้ามเรียกจากเครื่อง
+  if (m === 'practice') {
+    enterDevice(dev); const s = await loggedIn(), c = (Array.isArray(a) ? a : []).find(isCtx), mine = new Set((s.my_whs || []).map(w => w.wh_id));
+    if (!c || !mine.has(c.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้');
+    return practice(String(a[0] || ''), s, { user_id: s.user.user_id, wh_id: c.wh_id, lang: c.lang === 'en' ? 'en' : 'th' }, dev, a[2]);
+  }
   if (typeof m !== 'string' || m[0] === '_' || !Object.prototype.hasOwnProperty.call(repo, m) || typeof repo[m] !== 'function') throw err('NOT_FOUND', `ไม่มีคำสั่ง ${m}`);
   if (!Array.isArray(a)) a = [];
   enterDevice(dev);
@@ -119,29 +188,31 @@ async function call(dev, m, a) {
     const s = await loggedIn();
     // ไม่เชื่อ user_id จากเครื่อง: ใช้คนที่เข้าระบบอยู่ในเครื่องนี้ คลังมาจากเครื่องได้ แต่ต้องเป็นคลังที่คนนั้นทำงาน (เมธอดอ่านหลายตัวไม่ผ่าน begin())
     const mine = new Set((s.my_whs || []).map(w => w.wh_id));
-    a = a.map(v => { if (!isCtx(v)) return v; if (!mine.has(v.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้'); return { user_id: s.user.user_id, wh_id: v.wh_id }; });
+    a = a.map(v => { if (!isCtx(v)) return v; if (!mine.has(v.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้'); return { user_id: s.user.user_id, wh_id: v.wh_id, lang: v.lang === 'en' ? 'en' : 'th' }; });
     if (NEED_CTX.has(m) && !a.some(isCtx)) throw err('FORBIDDEN', 'ต้องเข้าระบบด้วยสิทธิ์จัดการข้อมูล');
+    // ผู้ใช้ของเจ้าของสินค้า (3PL) เรียกได้แค่รายงาน (ในรายงานเองตัดเหลือเฉพาะสินค้าของเขา) คำสั่งอ่านอื่นที่ไม่ตรวจสิทธิ์ใน core ถูกกันที่นี่
+    if (s.user && s.user.owner_id && !OWNER_API.has(m)) throw err('FORBIDDEN', 'ผู้ใช้ของเจ้าของสินค้าดูได้เฉพาะรายงานของตัวเอง');
   }
   if (m === 'addAttachment') {
     const d = a[0] && typeof a[0] === 'object' ? a[0] : {}, k = String(d.file_key || '');
-    const st = FILE_KEY.test(k) && fs.existsSync(filePath(k)) ? fs.statSync(filePath(k)) : null;
+    const p = FILE_KEY.test(k) && fileOf(k), st = p ? fs.statSync(p) : null;
     if (!st) throw err('BAD_FILE', 'ยังไม่ได้ส่งตัวไฟล์ขึ้นเซิร์ฟเวอร์');
     a[0] = { ...d, size_bytes: st.size };
   }
-  const result = await repo[m](...a);
-  if (m === 'removeAttachment' && result && FILE_KEY.test(result.file_key || '')) fs.rmSync(filePath(result.file_key), { force: true });
-  if (m === 'reset' || m === 'clear' || m === 'importJson') pruneFiles(10 * 6e4);
-  return result;
+  const r = await repo[m](...a);
+  if (m === 'session' && r && typeof r === 'object') r.practice = practiceMeta();
+  return r;
 }
 
 function backup() {
   try {
     const dir = path.join(DATA, 'backup'), f = path.join(dir, `wms-${stamp().slice(0, 10)}.json`);
     if (text == null) store.load();
-    if (!fs.existsSync(f)) fs.writeFileSync(f, text);
+    const snap = getDoc.get(PRACTICE_SNAP);   // ระหว่างซ้อม สำรองข้อมูลก่อนซ้อม ไม่ใช่ข้อมูลซ้อม
+    if (!fs.existsSync(f)) fs.writeFileSync(f, snap ? snap.v : text);
     fs.readdirSync(dir).filter(x => /^wms-\d{4}-\d{2}-\d{2}\.json$/.test(x)).sort().reverse().slice(KEEP_BACKUPS).forEach(x => fs.unlinkSync(path.join(dir, x)));
   } catch (e) { console.error('backup', e); }
-  pruneFiles(3600e3);
+  pruneFiles();
   dropDevs.run(new Date(Date.now() - DROP_DEVICE_DAYS * 864e5).toISOString());
 }
 
@@ -154,8 +225,12 @@ function fileRoute(req, res, key) {
   if (req.method === 'GET') {
     return serial(async () => {
       enterDevice(dev); const s = await loggedIn(), a = (JSON.parse(text).attachment || []).find(x => x.file_key === key);
-      if (!a || !fs.existsSync(filePath(key))) throw err('NOT_FOUND', 'ไม่พบไฟล์');
-      if (!(s.my_whs || []).some(w => w.wh_id === a.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้');
+      if (!a || !fileOf(key)) throw err('NOT_FOUND', 'ไม่พบไฟล์');
+      if (a.ref_type === 'PRODUCT') {
+        // รูปสินค้าใช้ร่วมกันทุกคลัง แต่ผู้ใช้ของเจ้าของสินค้า (3PL) ดูได้เฉพาะสินค้าของเจ้าของตัวเอง
+        const pr = (JSON.parse(text).product || []).find(x => x.product_id === a.ref_id);
+        if (!pr || (s.user && s.user.owner_id && pr.owner_id !== s.user.owner_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ดูรูปของสินค้านี้');
+      } else if (!(s.my_whs || []).some(w => w.wh_id === a.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้');
       return a;
     }).then(a => { res.writeHead(200, { 'content-type': a.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }); fs.createReadStream(filePath(key)).pipe(res); }, e => { if (!e.code) console.error(e); fail(e); });
   }
@@ -167,9 +242,49 @@ function fileRoute(req, res, key) {
     if (!size) return send(res, 400, { error: { code: 'BAD_FILE', message: 'ไฟล์ว่าง' } });
     serial(async () => {
       enterDevice(dev); await loggedIn();
-      if (fs.existsSync(filePath(key))) throw err('DUPLICATE', 'ไฟล์นี้ส่งไว้แล้ว');
+      if (fs.existsSync(filePath(key)) || fs.existsSync(filePath(key) + '.gone')) throw err('DUPLICATE', 'ไฟล์นี้ส่งไว้แล้ว');
       const tmp = filePath(key) + '.part'; fs.writeFileSync(tmp, Buffer.concat(parts)); fs.renameSync(tmp, filePath(key));
     }).then(() => send(res, 200, { ok: true }), e => { if (!e.code) console.error(e); fail(e); });
+  });
+}
+
+// ===== จุดเชื่อมระบบอื่น (ERP / 3PL) =====
+// ตั้งรหัส API ในตั้งค่าระบบ (ว่าง = ปิด): GET /api/feed?since=<txn_id> ดึงความเคลื่อนไหวสต็อก, POST /api/inbound ส่งข้อมูลหลักเข้า
+// และทุกครั้งที่มีการบันทึกที่เครื่องหน้างาน ระบบ POST แจ้งไป webhook_url (ส่งไม่สำเร็จข้ามไป ไม่กระทบงานหน้างาน)
+const settingOf = k => { try { const r = (JSON.parse(text).app_setting || []).find(x => x.key === k); return r ? String(r.value) : ''; } catch (e) { return ''; } };
+const tokenOk = req => {
+  const want = settingOf('api_token'), got = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (!want || !got) return false; const a = createHash('sha256').update(want).digest(), b = createHash('sha256').update(got).digest(); return timingSafeEqual(a, b);
+};
+function feed(url) {
+  const db = JSON.parse(text), since = Math.max(0, Number(url.searchParams.get('since')) || 0), lim = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit')) || 200));
+  const by = (t, k, v) => (db[t] || []).find(x => x[k] === v) || {}, loc = id => id ? by('location', 'location_id', id).loc_code || null : null;
+  const rows = (db.inventory_transaction || []).filter(t => t.txn_id > since).sort((a, b) => a.txn_id - b.txn_id).slice(0, lim).map(t => {
+    const p = by('product', 'product_id', t.product_id), l = by('lot', 'lot_id', t.lot_id), sn = t.serial_id ? by('serial', 'serial_id', t.serial_id).serial_no : null;
+    const ref = t.ref_doc_type === 'GR' ? by('goods_receipt', 'gr_id', t.ref_doc_id).gr_no : t.ref_doc_type === 'ISSUE' ? by('issue_order', 'issue_order_id', t.ref_doc_id).issue_no : null;
+    return { txn_id: t.txn_id, at: t.created_at, type: t.txn_type, sku: p.sku || null, lot: l.lot_no && l.lot_no !== 'NO-LOT' ? l.lot_no : null, serial: sn, qty: t.qty_base, uom: p.base_uom || null, from: loc(t.from_location_id), to: loc(t.to_location_id), reason: t.reason_code || null, ref_type: t.ref_doc_type || null, ref_no: ref || null };
+  });
+  return { rows, next: rows.length ? rows[rows.length - 1].txn_id : since };
+}
+const hook = (m, a, result) => {
+  const u = settingOf('webhook_url'); if (!u || typeof fetch !== 'function') return;
+  const key = typeof a[a.length - 1] === 'string' ? a[a.length - 1] : null; if (!key || PUBLIC.has(m)) return;   // เฉพาะคำสั่งบันทึก (มี idempotency key)
+  const body = JSON.stringify({ event: m, at: stamp(), key, result: result && typeof result === 'object' ? Object.fromEntries(Object.entries(result).filter(([, v]) => v == null || ['string', 'number', 'boolean'].includes(typeof v))) : null });
+  fetch(u, { method: 'POST', headers: { 'content-type': 'application/json', 'x-wms-event': m }, body, signal: AbortSignal.timeout(5000) }).catch(e => console.error('webhook', e.message));
+};
+const INBOUND = new Set(['product', 'supplier', 'customer', 'location']);
+function inbound(req, res) {
+  let size = 0; const parts = [];
+  req.on('data', c => { size += c.length; if (size > MAX_BODY) { send(res, 413, { error: { code: 'TOO_LARGE', message: 'ข้อมูลใหญ่เกิน' } }); req.destroy(); } else parts.push(c); });
+  req.on('end', () => {
+    if (res.writableEnded) return;
+    let b; try { b = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch (e) { return send(res, 400, { error: { code: 'BAD_JSON', message: 'ข้อมูลไม่ใช่ JSON' } }); }
+    if (!INBOUND.has(b.entity) || !Array.isArray(b.rows)) return send(res, 400, { error: { code: 'BAD_VALUE', message: 'ต้องระบุ entity (product/supplier/customer/location) และ rows' } });
+    serial(async () => {
+      cur = ''; if (text == null) store.load(); const db = JSON.parse(text), u = db.app_user.find(x => x.role === 'ADMIN' && x.is_active), wh = db.warehouse.find(w => w.is_active);
+      if (!u || !wh) throw err('NOT_FOUND', 'ไม่มีผู้ดูแลระบบ'); const key = String(req.headers['idempotency-key'] || '').slice(0, 40) || 'API-' + createHash('sha256').update(JSON.stringify(b)).digest('hex').slice(0, 32);
+      return repo.importMaster(b.entity, b.rows, { user_id: u.user_id, wh_id: wh.wh_id }, key);
+    }).then(r => send(res, 200, { result: r }), e => { if (!e.code) console.error(e); send(res, 400, { error: { code: e.code || 'SERVER', message: e.code ? e.message : 'เซิร์ฟเวอร์ทำงานผิดพลาด' } }); });
   });
 }
 
@@ -179,7 +294,12 @@ const send = (res, code, body, type = 'application/json; charset=utf-8') => { re
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return send(res, 200, page(), 'text/html; charset=utf-8');
-  if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, ver: core.APP_VER });
+  if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, ver: core.APP_VER, practice: !!practiceMeta() });
+  if (url.pathname === '/api/feed' || url.pathname === '/api/inbound') {
+    if (!tokenOk(req)) return send(res, 401, { error: { code: 'LOGIN', message: 'รหัส API ไม่ถูกต้องหรือยังไม่ได้เปิดการเชื่อม' } });
+    if (url.pathname === '/api/feed') return req.method === 'GET' ? serial(async () => { cur = ''; if (text == null) store.load(); return feed(url); }).then(r => send(res, 200, r), e => { console.error(e); send(res, 500, { error: { code: 'SERVER', message: 'เซิร์ฟเวอร์ทำงานผิดพลาด' } }); }) : send(res, 405, { error: { code: 'NOT_FOUND', message: 'ใช้ GET' } });
+    return req.method === 'POST' ? inbound(req, res) : send(res, 405, { error: { code: 'NOT_FOUND', message: 'ใช้ POST' } });
+  }
   const fm = url.pathname.match(/^\/api\/file\/([^/]+)$/);
   if (fm) return fileRoute(req, res, fm[1]);
   if (req.method !== 'POST' || url.pathname !== '/api/call') return send(res, 404, { error: { code: 'NOT_FOUND', message: 'ไม่พบหน้า' } });
@@ -191,7 +311,7 @@ const server = http.createServer((req, res) => {
     let dev = String(req.headers['x-device'] || ''), fresh = false;
     if (!/^[0-9a-f]{48}$/.test(dev) || !getDev.get(dev)) { dev = randomBytes(24).toString('hex'); putDev.run(dev, '{}', stamp()); fresh = true; }
     serial(() => call(dev, body.m, body.a))
-      .then(result => send(res, 200, { result, ...(fresh ? { dev } : {}) }))
+      .then(result => { send(res, 200, { result, ...(fresh ? { dev } : {}) }); hook(body.m, Array.isArray(body.a) ? body.a : [], result); })
       .catch(e => { if (!e.code) console.error(e); send(res, 200, { error: { code: e.code || 'SERVER', message: e.code ? e.message : 'เซิร์ฟเวอร์ทำงานผิดพลาด' }, ...(fresh ? { dev } : {}) }); });
   });
 });
