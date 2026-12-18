@@ -217,8 +217,7 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 #net>div{background:var(--bg);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(16px + var(--sab));display:flex;flex-direction:column;gap:12px}
 #sheet{position:fixed;left:0;right:0;top:0;height:var(--vvh,100%);z-index:40;display:none;background:rgba(17,24,32,.55);align-items:flex-end;justify-content:center}#sheet.show{display:flex}
 #sheet>section{background:var(--bg);width:100%;max-height:92%;border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden}
-/* v.415: หัวชีตมี ← ซ้ายเหมือนหน้าเต็ม · ไม่มี X */
-#sheet .shead{display:flex;align-items:center;gap:4px;padding:8px 16px 4px 8px;flex:none}
+#sheet .shead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 4px 18px;flex:none}
 #sheet .shead h2{flex:1;min-width:0;margin:0;font-size:20px;font-weight:800;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sheet .sbody{overflow:auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:14px}#sheet .sbody>*{flex:none}
 #sheet .sfoot{padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);flex:none}
@@ -1018,7 +1017,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.425';
+const APP_VER = '2026.12.10.426';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4853,8 +4852,8 @@ const Sheet = {
   act: {}, scan: null, done: null, from: null,
   open(o) {
     this.from = document.activeElement; this.act = o.act || {}; this.scan = o.scan || null; this.done = o.onClose || null; this.change = o.change || null;
-    sheetEl.innerHTML = `<section role="dialog" aria-modal="true" aria-label="${esc(o.title)}"><div class="shead"><button class="ico" data-act="closeSheet" aria-label="กลับ">${ic('back')}</button><h2>${esc(o.title)}</h2></div><div class="sbody">${o.body}</div>${o.foot ? `<div class="sfoot">${o.foot}</div>` : ''}</section>`;
-    sheetEl.classList.add('show'); $('#app').inert = true; if (this.scan) Scanner.focus(); else sheetEl.querySelector('.shead button').focus({ preventScroll: true });
+    sheetEl.innerHTML = `<section role="dialog" aria-modal="true" aria-label="${esc(o.title)}"><div class="shead"><h2>${esc(o.title)}</h2><button type="button" class="ico" data-act="closeSheet" aria-label="ปิด">${ic('x')}</button></div><div class="sbody">${o.body}</div>${o.foot ? `<div class="sfoot">${o.foot}</div>` : ''}</section>`;
+    sheetEl.classList.add('show'); $('#app').inert = true; if (this.scan) Scanner.focus(); else sheetEl.querySelector('.shead .ico').focus({ preventScroll: true });
   },
   close(v) { if (!sheetEl.classList.contains('show')) return; sheetEl.classList.remove('show'); sheetEl.innerHTML = ''; $('#app').inert = false; const d = this.done; this.done = this.scan = null; this.act = {}; if (d) d(v); if (this.from && this.from.isConnected) this.from.focus({ preventScroll: true }); Scanner.focus(); },
   confirm(title, body, label, icon, red) { return new Promise(res => this.open({ title, body, foot: `<button class="btn main ${red ? 'red' : ''}" data-act="yes">${ic(icon)}${label}</button>`, act: { yes: () => this.close(true) }, onClose: v => res(v === true) })); },
@@ -6764,7 +6763,7 @@ const SelX = {
     const from = document.activeElement, o = document.createElement('div'), label = s.getAttribute('aria-label') || (s.closest('label') && s.closest('label').querySelector('span') ? s.closest('label').querySelector('span').textContent : '') || 'เลือกรายการ';
     const canAdd = s.name === 'supplier_id' && App.can('master');
     o.className = 'sxo';
-    o.innerHTML = `<div class="sxw" role="dialog" aria-modal="true" aria-label="${esc(label)}"><div class="row" style="margin-bottom:8px"><button type="button" class="ico" data-x aria-label="กลับ">${ic('back')}</button><b class="grow">${esc(label)}</b>${canAdd ? `<button type="button" class="ico" data-add aria-label="เพิ่มผู้จำหน่าย">${ic('plus')}</button>` : ''}</div><div class="sxbody"><input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา"><ul role="listbox"></ul></div></div>`;
+    o.innerHTML = `<div class="sxw" role="dialog" aria-modal="true" aria-label="${esc(label)}"><div class="row" style="margin-bottom:8px"><b class="grow">${esc(label)}</b>${canAdd ? `<button type="button" class="ico" data-add aria-label="เพิ่มผู้จำหน่าย">${ic('plus')}</button>` : ''}<button type="button" class="ico" data-x aria-label="ปิด">${ic('x')}</button></div><div class="sxbody"><input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา"><ul role="listbox"></ul></div></div>`;
     document.body.appendChild(o);
     const body = o.querySelector('.sxbody'), opts = () => [...s.options];
     const close = () => { o.remove(); if (from && from.isConnected) from.focus({ preventScroll: true }); };
