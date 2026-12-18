@@ -48,29 +48,119 @@ const core = loadCore();
 const sql = new DatabaseSync(path.join(DATA, 'wms.sqlite'));
 sql.exec(`PRAGMA journal_mode = WAL;
   CREATE TABLE IF NOT EXISTS doc (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+  CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS device (dev TEXT PRIMARY KEY, sess TEXT NOT NULL, seen_at TEXT NOT NULL)`);
 const getDoc = sql.prepare('SELECT v FROM doc WHERE k = ?'), putDoc = sql.prepare('INSERT INTO doc (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
 const getDev = sql.prepare('SELECT sess, seen_at FROM device WHERE dev = ?'), putDev = sql.prepare('INSERT INTO device (dev, sess, seen_at) VALUES (?, ?, ?) ON CONFLICT(dev) DO UPDATE SET sess = excluded.sess, seen_at = excluded.seen_at');
 const touchDev = sql.prepare('UPDATE device SET seen_at = ? WHERE dev = ?'), dropDevs = sql.prepare('DELETE FROM device WHERE seen_at < ?');
 
 // _session ในแอปคือ "ของเครื่องนี้" บนเซิร์ฟเวอร์จึงแยกตาม token ของเครื่อง ส่วนข้อมูลอื่นใช้ร่วมกัน
-let cur = '', text = null, idleMin = 15;
+let cur = '', idleMin = 15;
 const stamp = () => new Date().toISOString();
 const readIdle = db => { const r = (db.app_setting || []).find(x => x.key === 'idle_min'); const n = Number(r ? r.value : 15); idleMin = n > 0 ? n : DEFAULT_IDLE_MIN; };
-const store = {
-  load() {
-    if (text == null) { const r = getDoc.get('db'); text = r ? r.v : null; }
-    const db = JSON.parse(text); core.migrate(db);
-    const s = cur && getDev.get(cur);
-    return { _draft_serial: [], _idem: {}, ...db, _session: s ? JSON.parse(s.sess) : {} };
-  },
-  save(db) {
-    const { _session, ...rest } = db, s = JSON.stringify(rest);
-    sql.exec('BEGIN');
-    try { putDoc.run('db', s); if (cur) putDev.run(cur, JSON.stringify(_session || {}), stamp()); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
-    text = s; readIdle(rest);
-  }
+
+// ===== ที่เก็บข้อมูลแบบตาราง: หนึ่งตาราง SQL ต่อหนึ่งหมวด แถวละหนึ่งเรคคอร์ด (แผน: docs/plans/2026-12-18-sql-storage.md) =====
+// core ยังเห็น db.<ตาราง> เป็น array เหมือนเดิม: load() คัดลอกจากแคชเฉพาะตารางที่ถูกแตะ save() เขียนเฉพาะแถวที่เปลี่ยน
+const TABLE_PK = { po_line: ['po_id', 'line_no'], goods_receipt_line: ['gr_id', 'line_no'], issue_line: ['issue_order_id', 'line_no'], count_line: ['task_id', 'line_no'], user_warehouse: ['user_id', 'wh_id'] };
+const TABLE_IDX = {
+  inventory: ['wh_id', 'product_id', 'location_id', 'lot_id', 'pallet_id'], inventory_transaction: ['product_id', 'created_at', 'ref_doc_id', 'from_location_id', 'to_location_id'],
+  audit_log: ['wh_id', 'at', 'entity_id'], location: ['wh_id', 'loc_code'], product: ['sku', 'barcode', 'category_id', 'owner_id'], product_uom: ['product_id', 'barcode'],
+  purchase_order: ['wh_id', 'po_status'], po_line: ['product_id'], issue_order: ['wh_id', 'issue_status'], issue_line: ['product_id'], issue_allocation: ['issue_order_id', 'stock_id'],
+  goods_receipt: ['po_id', 'wh_id'], goods_receipt_line: ['product_id'], lot: ['product_id'], serial: ['product_id', 'serial_no', 'stock_id'], pallet: ['lpn', 'location_id'],
+  count_task: ['wh_id', 'status'], count_line: ['stock_id'], barcode_log: ['product_id'], attachment: ['ref_id', 'file_key'], customer: ['customer_code'], supplier: ['supplier_code']
 };
+const SAFE = /^_?[a-z][a-z0-9_]*$/;
+const tq = t => `"t_${t}"`;
+const C = new Map();   // ตาราง -> { rows: [แถว], text: [JSON], ids: [id], ord: [ลำดับ], at: Map(id -> index), flat: [bool], gen }
+let M = new Map(), gen = 0;   // meta: คีย์ -> JSON
+const made = new Set(), stm = new Map();
+const isFlat = r => r === null || typeof r !== 'object' || Object.values(r).every(v => v === null || typeof v !== 'object');
+function ensure(t) {
+  if (made.has(t)) return; if (!SAFE.test(t)) throw new Error(`ชื่อตารางไม่ถูกต้อง: ${t}`);
+  sql.exec(`CREATE TABLE IF NOT EXISTS ${tq(t)} (id TEXT PRIMARY KEY, ord INTEGER NOT NULL, v TEXT NOT NULL)`);
+  for (const f of TABLE_IDX[t] || []) sql.exec(`CREATE INDEX IF NOT EXISTS "ix_${t}__${f}" ON ${tq(t)} (json_extract(v, '$.${f}'))`);
+  made.add(t);
+  stm.set(t, { up: sql.prepare(`INSERT INTO ${tq(t)} (id, ord, v) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET ord = excluded.ord, v = excluded.v`), del: sql.prepare(`DELETE FROM ${tq(t)} WHERE id = ?`), clr: sql.prepare(`DELETE FROM ${tq(t)}`) });
+}
+const tablesOnDisk = () => sql.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 't\\_%' ESCAPE '\\'").all().map(r => r.name.slice(2));
+function cacheTable(t, rows, text, ids, ord) { const at = new Map(); ids.forEach((id, i) => at.set(id, i)); C.set(t, { rows, text, ids, ord, at, flat: rows.map(isFlat), gen: ++gen }); }
+function loadAll() {
+  C.clear(); M = new Map(sql.prepare('SELECT k, v FROM meta').all().map(r => [r.k, r.v]));
+  for (const t of tablesOnDisk()) { if (!SAFE.test(t)) continue; ensure(t); const rs = sql.prepare(`SELECT id, ord, v FROM ${tq(t)} ORDER BY ord`).all(); cacheTable(t, rs.map(r => JSON.parse(r.v)), rs.map(r => r.v), rs.map(r => r.id), rs.map(r => r.ord)); }
+}
+const hasData = () => M.size > 0 || C.size > 0;
+// สำเนาที่ส่งให้ core: แถวแบน = คัดลอกตื้น (เร็ว) แถวที่มี object ซ้อน = parse ใหม่จาก JSON (กัน core แก้ของในแคช)
+const handed = new WeakMap();
+function cloneTable(t) {
+  const c = C.get(t); if (!c) return [];
+  return c.rows.map((r, i) => { if (r === null || typeof r !== 'object') return r; const x = c.flat[i] ? { ...r } : JSON.parse(c.text[i]); handed.set(x, { gen: c.gen, i }); return x; });
+}
+const touchedOf = new WeakMap();   // db จาก load() -> Set ของตารางที่ถูกแตะ
+const META_DEFAULT = { _draft_serial: '[]', _idem: '{}' };
+function load() {
+  const db = {}, touched = new Set(); touchedOf.set(db, touched);
+  for (const t of C.keys()) Object.defineProperty(db, t, {
+    configurable: true, enumerable: true,
+    get() { const v = cloneTable(t); touched.add(t); Object.defineProperty(db, t, { value: v, writable: true, configurable: true, enumerable: true }); return v; },
+    set(v) { touched.add(t); Object.defineProperty(db, t, { value: v, writable: true, configurable: true, enumerable: true }); }
+  });
+  for (const [k, v] of Object.entries(META_DEFAULT)) if (!M.has(k) && !C.has(k)) db[k] = JSON.parse(v);
+  for (const [k, v] of M) db[k] = JSON.parse(v);
+  const s = cur && getDev.get(cur);
+  db._session = s ? JSON.parse(s.sess) : {};
+  return db;
+}
+const rowId = (pk, r) => { const v = pk.map(k => r[k]); return v.some(x => x === undefined || x === null || x === '') ? null : v.join('|'); };
+// เขียนตารางเดียว: แถวเดิมที่ไม่เปลี่ยนไม่ถูกเขียน · ลำดับ (ord) คงเดิมถ้าเป็นการต่อท้าย/ลบ ถ้าสลับลำดับเขียน ord ใหม่ทั้งตาราง
+function writeTable(t, A) {
+  ensure(t); const c = C.get(t) || { rows: [], text: [], ids: [], ord: [], at: new Map(), flat: [], gen: -1 }, S = stm.get(t);
+  if (!Array.isArray(A)) A = [];
+  const obj = A.length && A[0] !== null && typeof A[0] === 'object', pk = TABLE_PK[t] || (obj ? [Object.keys(A[0])[0]] : null);
+  let ids = pk && A.every(r => r !== null && typeof r === 'object') ? A.map(r => rowId(pk, r)) : null;
+  if (!ids || ids.some(x => x === null) || new Set(ids).size !== ids.length) ids = A.map((_, i) => '#' + i);
+  const text = A.map(r => { const h = r !== null && typeof r === 'object' && handed.get(r); if (h && h.gen === c.gen && c.flat[h.i]) { const o = c.rows[h.i], ka = Object.keys(r); if (ka.length === Object.keys(o).length && ka.every(k => r[k] === o[k])) return c.text[h.i]; } return JSON.stringify(r); });
+  const keep = new Set(ids), oldKept = c.ids.filter(id => keep.has(id)), kept = ids.filter(id => c.at.has(id));
+  const tail = kept.length === oldKept.length && kept.every((id, i) => id === oldKept[i] && ids[i] === id);
+  let next = c.ord.length ? Math.max(...c.ord.slice(-1), 0) + 1 : 0;
+  const ord = ids.map((id, i) => tail && c.at.has(id) ? c.ord[c.at.get(id)] : tail ? next++ : i);
+  let n = 0;
+  for (const id of c.ids) if (!keep.has(id)) { S.del.run(id); n++; }
+  ids.forEach((id, i) => { const j = c.at.get(id); if (j === undefined || c.text[j] !== text[i] || c.ord[j] !== ord[i]) { S.up.run(id, ord[i], text[i]); n++; } });
+  const rows = A.map((r, i) => { const j = c.at.get(ids[i]); return j !== undefined && c.text[j] === text[i] ? c.rows[j] : JSON.parse(text[i]); });
+  return { n, commit: () => cacheTable(t, rows, text, ids, ord) };
+}
+const putMeta = sql.prepare('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v'), delMeta = sql.prepare('DELETE FROM meta WHERE k = ?');
+// db จาก load() = เขียนเฉพาะตารางที่ถูกแตะ · object อื่น (ล้างข้อมูล/ตั้งค่าเริ่มต้น/กู้ข้อมูล) = แทนทั้งชุด ตารางที่ไม่มีใน object ถูกล้าง
+function save(db) {
+  const touched = touchedOf.get(db), full = !touched, done = [], meta = new Map();
+  const keys = Object.keys(db).filter(k => k !== '_session');
+  sql.exec('BEGIN');
+  try {
+    for (const k of keys) {
+      const d = Object.getOwnPropertyDescriptor(db, k); if (!('value' in d)) continue;   // ตารางที่ไม่ถูกแตะ
+      if (Array.isArray(d.value)) { if (full || touched.has(k)) done.push(writeTable(k, d.value)); }
+      else meta.set(k, JSON.stringify(d.value === undefined ? null : d.value));
+    }
+    if (full) for (const t of C.keys()) if (!keys.includes(t)) done.push(writeTable(t, []));
+    for (const [k, v] of meta) if (M.get(k) !== v) putMeta.run(k, v);
+    if (full) for (const k of M.keys()) if (!meta.has(k)) delMeta.run(k);
+    if (cur) putDev.run(cur, JSON.stringify(db._session || {}), stamp());
+    sql.exec('COMMIT');
+  } catch (e) { sql.exec('ROLLBACK'); throw e; }
+  done.forEach(x => x.commit());
+  if (full) M = meta; else for (const [k, v] of meta) M.set(k, v);
+  if (full || touched.has('app_setting')) readIdle(peek());
+}
+// อ่านอย่างเดียวจากแคช (ไม่คัดลอก) ให้โค้ดเซิร์ฟเวอร์ที่ไม่ผ่าน core: ห้ามแก้ค่าที่ได้
+const peek = () => new Proxy({}, { get: (_, k) => typeof k !== 'string' ? undefined : C.has(k) ? C.get(k).rows : M.has(k) ? JSON.parse(M.get(k)) : undefined });
+// ข้อมูลทั้งก้อนเป็น JSON (สำรองรายวัน / โหมดซ้อม) และกู้กลับ
+const dump = () => { const o = {}; for (const [k, v] of M) o[k] = JSON.parse(v); for (const [t, c] of C) o[t] = c.rows; return JSON.stringify(o); };
+function restore(text) { const db = JSON.parse(text); core.migrate(db); const keep = cur; cur = ''; try { save(db); } finally { cur = keep; } }
+const store = { load, save, peek, dump, restore };
+loadAll();
+// ย้ายจากที่เก็บแบบก้อนเดียว (doc.db) ครั้งแรก: เก็บก้อนเดิมไว้เป็น db_legacy ไม่ลบ
+{ const old = getDoc.get('db'); if (old && !hasData()) { restore(old.v); sql.exec('BEGIN'); try { putDoc.run('db_legacy', old.v); sql.prepare('DELETE FROM doc WHERE k = ?').run('db'); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; } console.log(`ย้ายข้อมูลเป็นตาราง SQL แล้ว (${C.size} ตาราง)`); } }
+if (hasData()) { const db = JSON.parse(dump()); core.migrate(db); const before = dump(); const keep = cur; cur = ''; try { save(db); } finally { cur = keep; } if (dump() !== before) console.log('ปรับโครงสร้างข้อมูลตามเวอร์ชันใหม่แล้ว'); }
 const repo = core.createRepo(store);
 
 // เขียน/อ่านทีละคำขอ เมธอดของ Repo เป็น async จึงต้องต่อคิว กันสองคำขออ่านข้อมูลก้อนเดียวกันแล้วบันทึกทับกัน
@@ -118,15 +208,15 @@ async function practice(op, s, ctx, dev, extra) {
   if (!s.user || s.user.role !== 'ADMIN') throw err('FORBIDDEN', 'เริ่ม/จบโหมดซ้อมได้เฉพาะผู้ดูแลระบบ');
   if (op === 'start') {
     if (meta) throw err('PRACTICE_ON', 'กำลังอยู่ในโหมดซ้อมแล้ว');
-    if (text == null) store.load();
     const m = { at: stamp(), by: s.user.full_name, wh_id: ctx.wh_id };
-    sql.exec('BEGIN'); try { putDoc.run(PRACTICE_SNAP, text); putDoc.run(PRACTICE_META, JSON.stringify(m)); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
+    sql.exec('BEGIN'); try { putDoc.run(PRACTICE_SNAP, store.dump()); putDoc.run(PRACTICE_META, JSON.stringify(m)); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
     practiceFocus.clear(); return { active: true, ...m, notes: await seedPractice(ctx) };
   }
   if (op === 'end') {
     const snap = getDoc.get(PRACTICE_SNAP); if (!meta || !snap) throw err('PRACTICE_OFF', 'ไม่ได้อยู่ในโหมดซ้อม');
-    sql.exec('BEGIN'); try { putDoc.run('db', snap.v); delDoc.run(PRACTICE_SNAP); delDoc.run(PRACTICE_META); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
-    text = snap.v; readIdle(JSON.parse(text)); practiceFocus.clear(); return { active: false };
+    store.restore(snap.v);   // กู้ซ้ำได้ ถ้าหยุดกลางทางก่อนลบภาพก่อนซ้อม จบซ้อมอีกครั้งได้ผลเดิม
+    sql.exec('BEGIN'); try { delDoc.run(PRACTICE_SNAP); delDoc.run(PRACTICE_META); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
+    practiceFocus.clear(); return { active: false };
   }
   throw err('BAD_VALUE', 'คำสั่งโหมดซ้อมไม่ถูกต้อง');
 }
@@ -161,8 +251,7 @@ const filePath = k => path.join(FILES, k);
 const GRACE_MS = 3600e3;   // เวลาระหว่าง PUT กับ addAttachment
 function pruneFiles() {
   try {
-    if (text == null) store.load();
-    const keep = new Set((JSON.parse(text).attachment || []).map(a => a.file_key)), t = Date.now();
+    const keep = new Set((store.peek().attachment || []).map(a => a.file_key)), t = Date.now();
     for (const f of fs.readdirSync(FILES)) {
       const p = filePath(f), age = t - fs.statSync(p).mtimeMs;
       if (f.endsWith('.gone')) { if (keep.has(f.slice(0, -5))) fs.renameSync(p, p.slice(0, -5)); else if (age > KEEP_BACKUPS * 864e5) fs.unlinkSync(p); }
@@ -207,9 +296,7 @@ async function call(dev, m, a) {
 function backup() {
   try {
     const dir = path.join(DATA, 'backup'), f = path.join(dir, `wms-${stamp().slice(0, 10)}.json`);
-    if (text == null) store.load();
-    const snap = getDoc.get(PRACTICE_SNAP);   // ระหว่างซ้อม สำรองข้อมูลก่อนซ้อม ไม่ใช่ข้อมูลซ้อม
-    if (!fs.existsSync(f)) fs.writeFileSync(f, snap ? snap.v : text);
+    if (!fs.existsSync(f)) { const snap = getDoc.get(PRACTICE_SNAP); fs.writeFileSync(f, snap ? snap.v : store.dump()); }   // ระหว่างซ้อม สำรองข้อมูลก่อนซ้อม ไม่ใช่ข้อมูลซ้อม
     fs.readdirSync(dir).filter(x => /^wms-\d{4}-\d{2}-\d{2}\.json$/.test(x)).sort().reverse().slice(KEEP_BACKUPS).forEach(x => fs.unlinkSync(path.join(dir, x)));
   } catch (e) { console.error('backup', e); }
   pruneFiles();
@@ -224,11 +311,11 @@ function fileRoute(req, res, key) {
   const fail = e => send(res, e.code === 'LOGIN' ? 401 : e.code === 'NOT_FOUND' ? 404 : 400, { error: { code: e.code || 'SERVER', message: e.code ? e.message : 'เซิร์ฟเวอร์ทำงานผิดพลาด' } });
   if (req.method === 'GET') {
     return serial(async () => {
-      enterDevice(dev); const s = await loggedIn(), a = (JSON.parse(text).attachment || []).find(x => x.file_key === key);
+      enterDevice(dev); const s = await loggedIn(), a = (store.peek().attachment || []).find(x => x.file_key === key);
       if (!a || !fileOf(key)) throw err('NOT_FOUND', 'ไม่พบไฟล์');
       if (a.ref_type === 'PRODUCT') {
         // รูปสินค้าใช้ร่วมกันทุกคลัง แต่ผู้ใช้ของเจ้าของสินค้า (3PL) ดูได้เฉพาะสินค้าของเจ้าของตัวเอง
-        const pr = (JSON.parse(text).product || []).find(x => x.product_id === a.ref_id);
+        const pr = (store.peek().product || []).find(x => x.product_id === a.ref_id);
         if (!pr || (s.user && s.user.owner_id && pr.owner_id !== s.user.owner_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ดูรูปของสินค้านี้');
       } else if (!(s.my_whs || []).some(w => w.wh_id === a.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้');
       return a;
@@ -251,13 +338,13 @@ function fileRoute(req, res, key) {
 // ===== จุดเชื่อมระบบอื่น (ERP / 3PL) =====
 // ตั้งรหัส API ในตั้งค่าระบบ (ว่าง = ปิด): GET /api/feed?since=<txn_id> ดึงความเคลื่อนไหวสต็อก, POST /api/inbound ส่งข้อมูลหลักเข้า
 // และทุกครั้งที่มีการบันทึกที่เครื่องหน้างาน ระบบ POST แจ้งไป webhook_url (ส่งไม่สำเร็จข้ามไป ไม่กระทบงานหน้างาน)
-const settingOf = k => { try { const r = (JSON.parse(text).app_setting || []).find(x => x.key === k); return r ? String(r.value) : ''; } catch (e) { return ''; } };
+const settingOf = k => { try { const r = (store.peek().app_setting || []).find(x => x.key === k); return r ? String(r.value) : ''; } catch (e) { return ''; } };
 const tokenOk = req => {
   const want = settingOf('api_token'), got = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '');
   if (!want || !got) return false; const a = createHash('sha256').update(want).digest(), b = createHash('sha256').update(got).digest(); return timingSafeEqual(a, b);
 };
 function feed(url) {
-  const db = JSON.parse(text), since = Math.max(0, Number(url.searchParams.get('since')) || 0), lim = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit')) || 200));
+  const db = store.peek(), since = Math.max(0, Number(url.searchParams.get('since')) || 0), lim = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit')) || 200));
   const by = (t, k, v) => (db[t] || []).find(x => x[k] === v) || {}, loc = id => id ? by('location', 'location_id', id).loc_code || null : null;
   const rows = (db.inventory_transaction || []).filter(t => t.txn_id > since).sort((a, b) => a.txn_id - b.txn_id).slice(0, lim).map(t => {
     const p = by('product', 'product_id', t.product_id), l = by('lot', 'lot_id', t.lot_id), sn = t.serial_id ? by('serial', 'serial_id', t.serial_id).serial_no : null;
@@ -281,7 +368,7 @@ function inbound(req, res) {
     let b; try { b = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch (e) { return send(res, 400, { error: { code: 'BAD_JSON', message: 'ข้อมูลไม่ใช่ JSON' } }); }
     if (!INBOUND.has(b.entity) || !Array.isArray(b.rows)) return send(res, 400, { error: { code: 'BAD_VALUE', message: 'ต้องระบุ entity (product/supplier/customer/location) และ rows' } });
     serial(async () => {
-      cur = ''; if (text == null) store.load(); const db = JSON.parse(text), u = db.app_user.find(x => x.role === 'ADMIN' && x.is_active), wh = db.warehouse.find(w => w.is_active);
+      cur = ''; const db = store.peek(), u = db.app_user.find(x => x.role === 'ADMIN' && x.is_active), wh = db.warehouse.find(w => w.is_active);
       if (!u || !wh) throw err('NOT_FOUND', 'ไม่มีผู้ดูแลระบบ'); const key = String(req.headers['idempotency-key'] || '').slice(0, 40) || 'API-' + createHash('sha256').update(JSON.stringify(b)).digest('hex').slice(0, 32);
       return repo.importMaster(b.entity, b.rows, { user_id: u.user_id, wh_id: wh.wh_id }, key);
     }).then(r => send(res, 200, { result: r }), e => { if (!e.code) console.error(e); send(res, 400, { error: { code: e.code || 'SERVER', message: e.code ? e.message : 'เซิร์ฟเวอร์ทำงานผิดพลาด' } }); });
@@ -297,7 +384,7 @@ const server = http.createServer((req, res) => {
   if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, ver: core.APP_VER, practice: !!practiceMeta() });
   if (url.pathname === '/api/feed' || url.pathname === '/api/inbound') {
     if (!tokenOk(req)) return send(res, 401, { error: { code: 'LOGIN', message: 'รหัส API ไม่ถูกต้องหรือยังไม่ได้เปิดการเชื่อม' } });
-    if (url.pathname === '/api/feed') return req.method === 'GET' ? serial(async () => { cur = ''; if (text == null) store.load(); return feed(url); }).then(r => send(res, 200, r), e => { console.error(e); send(res, 500, { error: { code: 'SERVER', message: 'เซิร์ฟเวอร์ทำงานผิดพลาด' } }); }) : send(res, 405, { error: { code: 'NOT_FOUND', message: 'ใช้ GET' } });
+    if (url.pathname === '/api/feed') return req.method === 'GET' ? serial(async () => { cur = ''; return feed(url); }).then(r => send(res, 200, r), e => { console.error(e); send(res, 500, { error: { code: 'SERVER', message: 'เซิร์ฟเวอร์ทำงานผิดพลาด' } }); }) : send(res, 405, { error: { code: 'NOT_FOUND', message: 'ใช้ GET' } });
     return req.method === 'POST' ? inbound(req, res) : send(res, 405, { error: { code: 'NOT_FOUND', message: 'ใช้ POST' } });
   }
   const fm = url.pathname.match(/^\/api\/file\/([^/]+)$/);
@@ -317,8 +404,8 @@ const server = http.createServer((req, res) => {
 });
 
 (async () => {
-  if (!getDoc.get('db')) { cur = ''; store.save(process.env.WMS_EMPTY === '1' ? core.seed() : await core.demoDb()); console.log('เริ่มฐานข้อมูลใหม่'); }
-  else { store.load(); readIdle(JSON.parse(text)); }
+  if (!hasData()) { cur = ''; store.save(process.env.WMS_EMPTY === '1' ? core.seed() : await core.demoDb()); console.log('เริ่มฐานข้อมูลใหม่'); }
+  else readIdle(store.peek());
   backup(); setInterval(backup, 3600e3);
   server.listen(PORT, '0.0.0.0', () => console.log(`WMS Lite ${core.APP_VER} ที่พอร์ต ${PORT}`));
 })();
