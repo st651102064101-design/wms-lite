@@ -154,6 +154,9 @@ body.gate main>.pin{flex:1 1 auto;max-height:100%;overflow:hidden}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.tile{min-height:100px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:8px;font-weight:700;font-size:18px}.tile svg.i{width:32px;height:32px;color:var(--c)}.tile.on svg.i{color:inherit}
 .fab{position:sticky;bottom:16px;margin:auto 0 16px auto;width:72px;height:72px;border-radius:50%;border:0;background:var(--c);color:#fff;display:grid;place-items:center;box-shadow:0 4px 14px rgba(17,24,32,.35);z-index:3}.fab svg.i{width:34px;height:34px;stroke-width:3}
 #gfab{position:relative;grid-area:main;align-self:end;justify-self:end;width:64px;height:64px;margin:0 14px calc(var(--actb,0px) + 14px) 0;z-index:6}#gfab[hidden],body.gate #gfab{display:none}#app:not(:has(main .actions)) #gfab{margin-bottom:14px}#gfab svg.i{transition:transform .2s}#gfab.on svg.i{transform:rotate(45deg)}
+/* v.422: ปุ่ม + ซ่อนพร้อมแถบเมนูล่างตอนเลื่อนลง (bars-off) และโผล่กลับตอนเลื่อนขึ้น · จอกว้างเมนูล่างไม่ซ่อน ปุ่มจึงค้างไว้ตามเดิม */
+#gfab{transition:transform .25s ease,opacity .25s ease}body.bars-off:not(.gate) #gfab{transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
+@media (min-width:768px),(orientation:landscape) and (max-height:500px){body.bars-off:not(.gate) #gfab{transform:none;opacity:1;pointer-events:auto}}
 main .fab:not(#gfab){display:none}#app:has(#gfab:not([hidden])) main::after{content:'';flex:0 0 84px}#app:has(#gfab:not([hidden])) main :has(+ .actions){margin-bottom:84px}#app:has(main .actions) main::after{display:none}
 #dial{position:fixed;inset:0;z-index:5;background:rgba(17,24,32,.4);display:none}#dial.on{display:block}#dial .dl{position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:10px;overflow:auto;overscroll-behavior:contain;padding:4px}#dial .dl>button{flex:none}
 #dial button{display:flex;align-items:center;gap:12px;min-height:54px;padding:0 10px 0 18px;border:0;border-radius:99px;background:#fff;color:var(--ink);font:inherit;font-size:18px;font-weight:700;box-shadow:0 2px 10px rgba(17,24,32,.25);white-space:nowrap}#dial button svg.i{width:36px;height:36px;padding:6px;border-radius:50%;background:var(--soft);color:var(--c)}
@@ -1012,7 +1015,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.421';
+const APP_VER = '2026.12.10.422';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
