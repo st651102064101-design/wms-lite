@@ -52,6 +52,8 @@ sql.exec(`PRAGMA journal_mode = WAL;
 const getDoc = sql.prepare('SELECT v FROM doc WHERE k = ?'), putDoc = sql.prepare('INSERT INTO doc (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v');
 const getDev = sql.prepare('SELECT sess, seen_at FROM device WHERE dev = ?'), putDev = sql.prepare('INSERT INTO device (dev, sess, seen_at) VALUES (?, ?, ?) ON CONFLICT(dev) DO UPDATE SET sess = excluded.sess, seen_at = excluded.seen_at');
 const touchDev = sql.prepare('UPDATE device SET seen_at = ? WHERE dev = ?'), dropDevs = sql.prepare('DELETE FROM device WHERE seen_at < ?');
+const outOthers = sql.prepare("UPDATE device SET sess = json_set(sess, '$.logged', 0) WHERE dev <> ?");
+const outUser = sql.prepare("UPDATE device SET sess = json_set(sess, '$.logged', 0) WHERE json_extract(sess, '$.user_id') = ?");
 
 // _session ในแอปคือ "ของเครื่องนี้" บนเซิร์ฟเวอร์จึงแยกตาม token ของเครื่อง ส่วนข้อมูลอื่นใช้ร่วมกัน
 let cur = '', text = null, idleMin = 15;
@@ -145,6 +147,8 @@ function enterDevice(dev) {
   if (sess.logged && Date.now() - Date.parse(r.seen_at) > idleMin * 6e4) putDev.run(dev, JSON.stringify({ ...sess, logged: 0 }), stamp());
   else touchDev.run(stamp(), dev);
 }
+/** ระบบว่างจริง (เพิ่งล้าง) ไม่มีผู้ใช้และคลังแม้แต่แถวเดียว จึงไม่มีใครให้เข้าระบบ: ปุ่ม "ใช้ตัวอย่าง" หน้าตั้งค่าเริ่มต้นต้องกดได้ · มีข้อมูลอยู่แม้ปิดใช้งานหมด = ต้องเข้าระบบ ไม่ให้ใครล้างทิ้งได้ */
+function isBlank() { if (text == null) store.load(); const db = JSON.parse(text); return !(db.app_user || []).length && !(db.warehouse || []).length; }
 async function loggedIn() {
   const s = await repo.session();
   if (!s.logged || !s.user) throw err('LOGIN', 'หมดเวลาเข้าระบบ เข้าระบบใหม่');
@@ -173,7 +177,7 @@ function pruneFiles() {
 }
 const fileOf = k => { const p = filePath(k); if (!fs.existsSync(p) && fs.existsSync(p + '.gone')) fs.renameSync(p + '.gone', p); return fs.existsSync(p) ? p : null; };
 
-async function call(dev, m, a) {
+async function call(dev, m, a, q) {
   // เมธอดขึ้นต้นด้วย _ เป็นตัวช่วยภายในที่รับ db ตรง ๆ และไม่ตรวจสิทธิ์เอง ห้ามเรียกจากเครื่อง
   if (m === 'practice') {
     enterDevice(dev); const s = await loggedIn(), c = (Array.isArray(a) ? a : []).find(isCtx), mine = new Set((s.my_whs || []).map(w => w.wh_id));
@@ -184,8 +188,10 @@ async function call(dev, m, a) {
   if (!Array.isArray(a)) a = [];
   enterDevice(dev);
   if (m === 'login') upgradePin(a[0], a[1]);
-  if (!PUBLIC.has(m)) {
+  if (!PUBLIC.has(m) && !(m === 'reset' && isBlank())) {
     const s = await loggedIn();
+    // q มากับทุกคำสั่งบันทึก: คนที่กดต้องเป็นคนเดียวกับที่เข้าระบบอยู่ (อีกแท็บของเครื่องเดียวกันเปลี่ยนคนแล้ว รายการจะลงชื่อผิดคน)
+    if (q && a.some(v => isCtx(v) && v.user_id !== s.user.user_id)) throw err('OTHER_USER', 'เครื่องนี้เปลี่ยนคนเข้าระบบแล้ว รายการนี้ยังไม่ถูกบันทึก');
     // ไม่เชื่อ user_id จากเครื่อง: ใช้คนที่เข้าระบบอยู่ในเครื่องนี้ คลังมาจากเครื่องได้ แต่ต้องเป็นคลังที่คนนั้นทำงาน (เมธอดอ่านหลายตัวไม่ผ่าน begin())
     const mine = new Set((s.my_whs || []).map(w => w.wh_id));
     a = a.map(v => { if (!isCtx(v)) return v; if (!mine.has(v.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้'); return { user_id: s.user.user_id, wh_id: v.wh_id, lang: v.lang === 'en' ? 'en' : 'th' }; });
@@ -193,6 +199,8 @@ async function call(dev, m, a) {
     // ผู้ใช้ของเจ้าของสินค้า (3PL) เรียกได้แค่รายงาน (ในรายงานเองตัดเหลือเฉพาะสินค้าของเขา) คำสั่งอ่านอื่นที่ไม่ตรวจสิทธิ์ใน core ถูกกันที่นี่
     if (s.user && s.user.owner_id && !OWNER_API.has(m)) throw err('FORBIDDEN', 'ผู้ใช้ของเจ้าของสินค้าดูได้เฉพาะรายงานของตัวเอง');
   }
+  // q = มาจากคิวเน็ตหลุดของเครื่อง (r = งานจริง, p = ทำตอนซ้อม): ห้ามข้ามโหมด งานจริงที่ส่งระหว่างซ้อมจะหายตอนจบซ้อม งานซ้อมที่ส่งทีหลังจะเข้าข้อมูลจริง
+  if (q && (q === 'p') !== !!practiceMeta()) throw err('PRACTICE', 'รายการนี้ทำไว้คนละโหมดกับตอนนี้ (ซ้อม / งานจริง)');
   if (m === 'addAttachment') {
     const d = a[0] && typeof a[0] === 'object' ? a[0] : {}, k = String(d.file_key || '');
     const p = FILE_KEY.test(k) && fileOf(k), st = p ? fs.statSync(p) : null;
@@ -200,6 +208,8 @@ async function call(dev, m, a) {
     a[0] = { ...d, size_bytes: st.size };
   }
   const r = await repo[m](...a);
+  if (m === 'saveMaster' && a[0] === 'app_user' && a[1] && a[1].user_id && !Number(a[1].is_active ?? 1)) outUser.run(Number(a[1].user_id));   // ปิดบัญชีแล้วเปิดใหม่ เครื่องที่ค้างอยู่ต้องใส่ PIN ใหม่
+  if (['clear', 'reset', 'importJson'].includes(m)) outOthers.run(dev);   // ผู้ใช้ชุดใหม่อาจได้เลขเดียวกับคนเดิม เครื่องอื่นต้องเข้าระบบใหม่ ไม่ให้สวมสิทธิ์กัน
   if (m === 'session' && r && typeof r === 'object') r.practice = practiceMeta();
   return r;
 }
@@ -279,7 +289,7 @@ function inbound(req, res) {
   req.on('end', () => {
     if (res.writableEnded) return;
     let b; try { b = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch (e) { return send(res, 400, { error: { code: 'BAD_JSON', message: 'ข้อมูลไม่ใช่ JSON' } }); }
-    if (!INBOUND.has(b.entity) || !Array.isArray(b.rows)) return send(res, 400, { error: { code: 'BAD_VALUE', message: 'ต้องระบุ entity (product/supplier/customer/location) และ rows' } });
+    if (!b || !INBOUND.has(b.entity) || !Array.isArray(b.rows)) return send(res, 400, { error: { code: 'BAD_VALUE', message: 'ต้องระบุ entity (product/supplier/customer/location) และ rows' } });
     serial(async () => {
       cur = ''; if (text == null) store.load(); const db = JSON.parse(text), u = db.app_user.find(x => x.role === 'ADMIN' && x.is_active), wh = db.warehouse.find(w => w.is_active);
       if (!u || !wh) throw err('NOT_FOUND', 'ไม่มีผู้ดูแลระบบ'); const key = String(req.headers['idempotency-key'] || '').slice(0, 40) || 'API-' + createHash('sha256').update(JSON.stringify(b)).digest('hex').slice(0, 32);
@@ -292,7 +302,7 @@ const page = () => fs.readFileSync(HTML, 'utf8').replace('<script>\n\'use strict
 const send = (res, code, body, type = 'application/json; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
 
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url, 'http://x');
+  let url; try { url = new URL(req.url.replace(/^\/+/, '/'), 'http://x'); } catch (e) { return send(res, 400, { error: { code: 'BAD_VALUE', message: 'ที่อยู่ไม่ถูกต้อง' } }); }   // เช่น http://เครื่อง:8790// เดิมทำให้เซิร์ฟเวอร์ล่มทั้งตัว
   if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return send(res, 200, page(), 'text/html; charset=utf-8');
   if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, ver: core.APP_VER, practice: !!practiceMeta() });
   if (url.pathname === '/api/feed' || url.pathname === '/api/inbound') {
@@ -310,7 +320,7 @@ const server = http.createServer((req, res) => {
     let body; try { body = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch (e) { return send(res, 400, { error: { code: 'BAD_JSON', message: 'ข้อมูลที่ส่งมาไม่ใช่ JSON' } }); }
     let dev = String(req.headers['x-device'] || ''), fresh = false;
     if (!/^[0-9a-f]{48}$/.test(dev) || !getDev.get(dev)) { dev = randomBytes(24).toString('hex'); putDev.run(dev, '{}', stamp()); fresh = true; }
-    serial(() => call(dev, body.m, body.a))
+    serial(() => call(dev, body.m, body.a, body.q))
       .then(result => { send(res, 200, { result, ...(fresh ? { dev } : {}) }); hook(body.m, Array.isArray(body.a) ? body.a : [], result); })
       .catch(e => { if (!e.code) console.error(e); send(res, 200, { error: { code: e.code || 'SERVER', message: e.code ? e.message : 'เซิร์ฟเวอร์ทำงานผิดพลาด' }, ...(fresh ? { dev } : {}) }); });
   });

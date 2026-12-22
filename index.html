@@ -213,7 +213,7 @@ main .fab:not(#gfab){display:none}#app:has(#gfab:not([hidden])) main::after{cont
 .rkb .lv{align-items:stretch}.rkb .slot{cursor:pointer;min-height:64px}.rkb .slot.on{outline:3px solid var(--c);outline-offset:1px}.rkb .tools{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
 
 #toast{position:fixed;left:0;right:0;top:0;z-index:50;min-height:var(--head);display:flex;align-items:center;gap:14px;padding:12px 18px;font-weight:700;font-size:20px;line-height:1.35;color:#fff;transform:translateY(-110%);visibility:hidden;transition:transform .16s,visibility .16s}
-#toast.show{transform:none;visibility:visible}#toast.ok{background:var(--ok)}#toast.bad{background:var(--bad)}#toast svg.i{width:36px;height:36px;stroke-width:3}
+#toast.show{transform:none;visibility:visible}#toast.warn{background:#B45309}#toast.ok{background:var(--ok)}#toast.bad{background:var(--bad)}#toast svg.i{width:36px;height:36px;stroke-width:3}
 body::after{content:"";position:fixed;inset:0;z-index:60;pointer-events:none;border:0 solid transparent}
 body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::after{border:14px solid var(--bad)}
 .wk{width:48px;height:48px;border-radius:12px;display:grid;place-items:center;flex:none;background:var(--c-bg);color:var(--c)}
@@ -222,8 +222,10 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 @keyframes pinshake{0%,100%{transform:translateX(0)}20%{transform:translateX(-10px)}40%{transform:translateX(10px)}60%{transform:translateX(-8px)}80%{transform:translateX(6px)}}
 .pin.shake{animation:pinshake .4s ease}
 .pin.locked .pad{opacity:.4;pointer-events:none}
-#qpill{position:fixed;right:10px;bottom:calc(70px + var(--sab));z-index:40;background:#b45309;color:#fff;border:0;border-radius:99px;padding:8px 14px;font-weight:700}#qpill[hidden]{display:none}#qpill.bad{background:#b91c1c}
-#net>div{background:var(--bg);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(16px + var(--sab));display:flex;flex-direction:column;gap:12px}
+/* v.451: ป้ายรอส่งเดิมลอยมุมขวาล่าง ทับปุ่มหลัก ("ถัดไป" "หยิบ") เมนูล่าง ปุ่ม + และแผ่นที่เปิดอยู่ · มือถือเป็นแถบใต้หัวจอที่ดันเนื้อหาลง จอกว้างอยู่ช่องว่างกลางหัวจอ */
+#qpill{grid-area:main;align-self:start;z-index:6;height:40px;border:0;background:#b45309;color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 14px}#qpill svg.i{width:20px;height:20px;color:#fff}#qpill[hidden]{display:none}#qpill.bad{background:#b91c1c}#app:has(>#qpill:not([hidden]))>main{margin-top:40px}header #qpill{height:44px;border-radius:99px;min-width:0;flex:0 1 auto;white-space:nowrap;overflow:hidden}
+@media (orientation:landscape) and (max-height:500px){body.practice::before{left:auto!important;right:0;transform:none!important;border-radius:0 0 0 10px!important}#net .btns:not(.two){grid-template-columns:1fr 1fr 1fr}#net .btn{padding:8px;font-size:17px}}
+#net>div{max-height:100%;overflow:auto;background:var(--bg);width:100%;max-width:560px;border-radius:18px 18px 0 0;padding:18px 16px calc(16px + var(--sab));display:flex;flex-direction:column;gap:12px}
 #sheet{position:fixed;left:0;right:0;top:0;height:var(--vvh,100%);z-index:40;display:none;background:rgba(17,24,32,.55);align-items:flex-end;justify-content:center}#sheet.show{display:flex}
 #sheet>section{background:var(--bg);width:100%;max-height:92%;border-radius:18px 18px 0 0;display:flex;flex-direction:column;overflow:hidden}
 #sheet .shead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 8px 4px 18px;flex:none}
@@ -881,7 +883,15 @@ function rackShape(db, ctx, zone, rack, forView = false) {
 }
 /** เลือกช่องทีละขั้น คลัง > โซน > แร็ค > ชั้น > ช่อง แทน dropdown ยาวรวดเดียว; ช่องพื้น/จุดพักรวมไว้ใต้โซน "พื้น / จุดพัก" */
 const LP = [['zone', 'โซน'], ['rack', 'แร็ค'], ['level', 'ชั้น'], ['slot', 'ช่อง']], LP_FLOOR = '~';
-const lpParts = l => { const p = l.storage_mode === 'RACK' && !isRcv(l) && (parseLoc(l.loc_code) || parseLoc(l.loc_code, 'ZRLS') || parseLoc(l.loc_code, 'ZRL')); return p ? { zone: p.zone, rack: p.rack, level: p.level, slot: p.slot } : { zone: LP_FLOOR, rack: '', level: '', slot: l.loc_code }; };
+/* l._pat = แบบรหัสช่องของคลัง ติดมากับแถวจาก listMaster (บนเซิร์ฟเวอร์ LOC_PAT เป็นค่าตั้งต้นเสมอ ใช้ไม่ได้) */
+const lpParts = l => { const p = l.storage_mode === 'RACK' && !isRcv(l) && (parseLoc(l.loc_code, l._pat) || parseLoc(l.loc_code, 'ZRLS') || parseLoc(l.loc_code, 'ZRL')); return p ? { zone: p.zone, rack: p.rack, level: p.level, slot: p.slot } : { zone: LP_FLOOR, rack: '', level: '', slot: l.loc_code }; };
+/* v.451: ใช้ในการค้นหา/กรองของเซิร์ฟเวอร์ด้วย ต้องอยู่ในช่วง core */
+/** อ่านรหัสช่องเป็นคำ: โซน A · แร็ค A-01 · ชั้น 2 · ช่อง 1 (รหัสที่ไม่มีเลขช่องบอก "ไม่แบ่งช่อง") */
+const locWords = l => { const p = lpParts(l); if (p.zone === LP_FLOOR) return isRcv(l) ? 'จุดพักรับ' : { FLOOR: 'วางพื้น', BULK: 'กองรวม' }[l.storage_mode] || l.storage_mode;
+  return [`โซน ${p.zone}`, `แร็ค ${p.rack}`, `ชั้น ${Number(p.level)}`, p.slot ? `ช่อง ${Number(p.slot)}` : 'ไม่แบ่งช่อง'].join(' · '); };
+/** อยู่ในช่วงวันที่เลือกไหม: "วันนี้" = เฉพาะวันนี้ ไม่รวมใบที่กำหนดส่งวันหลัง */
+const inDays = (v, d) => { const x = String(v || '').slice(0, 10); return d === '1' ? x === sinceDay(1) : x >= sinceDay(d); };
+const sinceDay = n => { const d = new Date(); d.setDate(d.getDate() - Number(n) + 1); return dt(d).slice(0, 10); };
 function locPick(f, list, cur, sel, dis, whName) {
   const all = list.map(l => ({ l, p: lpParts(l) })).sort((a, b) => a.l.loc_code.localeCompare(b.l.loc_code, 'en', { numeric: true }));
   const c = all.find(x => String(x.l.location_id) === String(cur));
@@ -1062,7 +1072,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.450';
+const APP_VER = '2026.12.10.451';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1118,6 +1128,10 @@ const PROBLEM_ST = { NEW: 'ใหม่', DOING: 'กำลังดู', CLOSED
     pallet_type: pallet_type_id PK, wh_id FK, code VARCHAR(20) UK ต่อคลัง, name NVARCHAR(100), length_mm/width_mm/height_mm INT NULL,
                  owner_id INT FK -> owner NULL, condition VARCHAR(10) ('GOOD'|'DAMAGED'|'REPAIR'), note NVARCHAR(200) NULL, is_active BIT */
 const PALLET_CONDITIONS = { GOOD: 'ดี', DAMAGED: 'ชำรุด', REPAIR: 'รอซ่อม' };
+/** ประเภทบรรจุภัณฑ์ตามมาตรฐาน UN/CEFACT Rec.21 (ว่าง = ไม่ระบุ) */
+const PACK_TYPES = [['', 'ไม่ระบุประเภท'], ['EA', 'EA ชิ้น / หน่วย'], ['PK', 'PK แพ็ค / ห่อ'], ['BX', 'BX กล่องเล็ก'], ['CT', 'CT กล่องลูกฟูก / ลัง'], ['CS', 'CS ลัง / หีบ'], ['BG', 'BG ถุง / กระสอบ'], ['BO', 'BO ขวด'], ['CA', 'CA กระป๋อง'], ['DR', 'DR ถัง'], ['PL', 'PL พาเลท'], ['CR', 'CR ลังไม้โปร่ง'], ['CN', 'CN ตู้คอนเทนเนอร์']];
+/** ตัวบ่งชี้หลักของ GTIN ตามมาตรฐาน GS1: 0 = หน่วยย่อยที่สุด, 1–8 = ระดับบรรจุภัณฑ์, 9 = ปริมาณแปรผัน */
+const GS1_IND = [['', 'ไม่ระบุ'], ['0', '0 หน่วยย่อยที่สุด (Each)'], ['1', '1 ระดับบรรจุภัณฑ์ 1'], ['2', '2 ระดับบรรจุภัณฑ์ 2'], ['3', '3 ระดับบรรจุภัณฑ์ 3'], ['4', '4 ระดับบรรจุภัณฑ์ 4'], ['5', '5 ระดับบรรจุภัณฑ์ 5'], ['6', '6 ระดับบรรจุภัณฑ์ 6'], ['7', '7 ระดับบรรจุภัณฑ์ 7'], ['8', '8 ระดับบรรจุภัณฑ์ 8 (ลัง)'], ['9', '9 ปริมาณแปรผัน']];
 const ASSET_TYPES = ['ชั้นวางสินค้า', 'กล่อง / กระบะ / ตะแกรง', 'ตู้เก็บของ', 'รถโฟล์คลิฟท์', 'รถลากแฮนด์พาเลท', 'รถเข็น', 'สายพานลำเลียง', 'เครน / บันได', 'โต๊ะแพ็ค', 'เครื่องชั่ง', 'เครื่องพิมพ์บาร์โค้ด', 'เครื่องสแกนบาร์โค้ด', 'อุปกรณ์เซฟตี้ (PPE)', 'ถังดับเพลิง', 'กล้องวงจรปิด', 'อื่น ๆ'];
 const PERMS = [
   ['audit', 'ดูประวัติการใช้งาน (audit log)', [M]], ['master', 'แก้ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า)', [SV, M]], ['users', 'จัดการผู้ใช้ สิทธิ์ และค่าตั้งระบบ', []],
@@ -1617,21 +1631,30 @@ function createRepo(store) {
   async function tx(key, fn) {
     if (!key) fail('NO_KEY', 'ไม่มี idempotency_key');
     const db = read();                                   // สำเนาใหม่ทุกครั้ง ถ้า throw ระหว่างทาง = rollback
-    if (db._idem[key]) return Object.assign(JSON.parse(db._idem[key]), { replayed: true });
+    const had = db._idem[key]; if (had === 'X') fail('CANCELLED', 'รายการนี้ถูกยกเลิกไปแล้ว'); if (had) return had === '1' ? { replayed: true, old: true } : Object.assign(JSON.parse(had), { replayed: true });
+    /* คีย์เก่ามากจนทิ้งผลไปแล้ว แต่มีในประวัติสต็อก = เคยบันทึกแล้ว: ไม่ปฏิเสธ ไม่ทำซ้ำ */
+    const old = e => e.code !== 'FORBIDDEN' && inHistory(read(), key);
     const was = Object.fromEntries(db.app_setting.map(x => [x.key, x.value])); let out;
     try { out = fn(db) || {}; } catch (e) {   // คนไม่มีสิทธิ์พยายามทำ: บันทึกการปฏิเสธแยกอีกรอบ (ตัว tx นี้ rollback)
       if (e && e.code === 'FORBIDDEN' && db._actor) { const d2 = read(); audit(d2, { ...db._actor, action: 'DENIED', summary: String(e.message || ''), result: 'DENIED' }); store.save(d2); }
+      if (old(e)) return { replayed: true, old: true };
       throw e; }
     const act = db._actor; delete db._actor;
     if (act && db.app_setting.some(x => was[x.key] !== x.value) || (act && Object.keys(was).length !== db.app_setting.length)) {
       const now_ = Object.fromEntries(db.app_setting.map(x => [x.key, x.value])), ks = [...new Set([...Object.keys(was), ...Object.keys(now_)])].filter(k => was[k] !== now_[k] && !/token|webhook/.test(k)).slice(0, 20);
       if (ks.length) audit(db, { ...act, action: 'SETTINGS', summary: 'เปลี่ยนตั้งค่า: ' + ks.map(k => k.split('@')[0]).join(', ').slice(0, 200), detail: ks.map(k => ({ f: k, o: was[k] == null ? null : String(was[k]).slice(0, 80), n: now_[k] == null ? null : String(now_[k]).slice(0, 80) })) }); }
     const bad = integrity(db);
-    if (bad.length) fail('INTEGRITY', bad[0]);
-    db._idem[key] = JSON.stringify(out);
-    const keys = Object.keys(db._idem); keys.slice(0, Math.max(0, keys.length - 300)).forEach(k => delete db._idem[k]);
+    if (bad.length) { if (old({})) return { replayed: true, old: true }; fail('INTEGRITY', bad[0]); }
+    db._idem[key] = JSON.stringify(out); trimKeys(db);
     store.save(db);
     return out;
+  }
+  const inHistory = (db, key) => db.inventory_transaction.some(x => x.idempotency_key.startsWith(key + '-'));
+  /** ผลเต็มเก็บ 300 รายการล่าสุด ก่อนหน้านั้นจำแค่ว่าคีย์นี้บันทึกแล้ว ('1') หรือถูกยกเลิก ('X') อีก 3,000 รายการ
+      เครื่องที่เก็บงานไว้ส่งทีหลังหลายชั่วโมง (เน็ตหลุด โหมดซ้อม ออกจากระบบ) ส่งซ้ำแล้วจึงไม่เข้าสองรอบ */
+  function trimKeys(db) {
+    const keys = Object.keys(db._idem), n = keys.length;
+    keys.forEach((k, i) => { if (i < n - 3000) delete db._idem[k]; else if (i < n - 300 && db._idem[k].length > 1) db._idem[k] = '1'; });
   }
 
   /* ---------- ตัวช่วยตรวจ ---------- */
@@ -2215,10 +2238,18 @@ function createRepo(store) {
     /* ===== อ่าน ===== */
     async session() {
       const db = read(), lastOf = db._session.wh_of || {}, users = db.app_user.filter(u => u.is_active).map(({ pin_hash, ...u }) => { const ws = whsOf(db, u); return { ...u, work_whs: ws, last_wh: lastOf[u.user_id] || null, role_at: Object.fromEntries(ws.map(w => [w, roleAt(db, u, w)])) }; }), whs = db.warehouse.filter(w => w.is_active);
-      const u0 = users.find(u => u.user_id === db._session.user_id) || users[0], raw = u0 && db.app_user.find(u => u.user_id === u0.user_id), mine = raw ? whsOf(db, raw) : [], my = whs.filter(w => mine.includes(w.wh_id)), wh = my.find(w => w.wh_id === db._session.wh_id) || my[0] || whs[0];
+      /* v.451: คนที่เข้าระบบค้างอยู่ถูกปิดบัญชี = หลุดออก เดิมกลายเป็นคนแรกของรายชื่อ (ผู้ดูแลระบบ) โดยไม่ต้องใส่ PIN */
+      const me = users.find(u => u.user_id === db._session.user_id && (!db._session.un || db._session.un === u.username)), u0 = me || users[0], raw = u0 && db.app_user.find(u => u.user_id === u0.user_id), mine = raw ? whsOf(db, raw) : [], my = whs.filter(w => mine.includes(w.wh_id)), wh = my.find(w => w.wh_id === db._session.wh_id) || my[0] || whs[0];
       const user = u0 && wh ? { ...u0, base_role: u0.role, role: roleAt(db, u0, wh.wh_id) } : u0, settings = settingsOf(db, wh && wh.wh_id);
-      return { users, warehouses: whs, my_whs: my, user, wh, settings, has_owner: db.owner.some(o => o.is_active), has_expiry: db.lot.some(l => l.expiry_date), last: db._session.last || null, logged: !!db._session.logged,
+      return { users, warehouses: whs, my_whs: my, user, wh, settings, has_owner: db.owner.some(o => o.is_active), has_expiry: db.lot.some(l => l.expiry_date), last: db._session.last || null, logged: !!(db._session.logged && me && my.length),
         perms: raw ? Object.fromEntries(PERMS.map(p => [p[0], can(db, user, p[0])])) : {} };
+    },
+    /** v.451: คนกดยกเลิกตอนไม่รู้ผล (เน็ตหลุดก่อนได้คำตอบ) · บันทึกไปแล้ว = { done: true } · ยังไม่ถึง = กันคีย์ไว้ คำขอที่ค้างทางมาถึงทีหลังจะไม่ถูกบันทึก */
+    async cancelKey(key, ctx) {
+      if (typeof key !== 'string' || !/^[\w-]{6,64}$/.test(key)) fail('BAD_VALUE', 'คีย์ไม่ถูกต้อง');
+      const db = read(); begin(db, ctx); const had = db._idem[key]; if (had) return { done: had !== 'X' };
+      if (inHistory(db, key)) return { done: true };
+      db._idem[key] = 'X'; trimKeys(db); store.save(db); return { done: false };
     },
     /** จำคลังล่าสุดแยกรายคน (wh_of) และคนล่าสุดของเครื่อง (last) ไว้ใน _session ซึ่งอยู่ในเครื่องเท่านั้น */
     async saveSession(s) {
@@ -2242,7 +2273,7 @@ function createRepo(store) {
       const o = db._session, ok = id => mine.includes(id) ? id : null, wh_id = ok(want_wh) || ok((o.wh_of || {})[u.user_id]) || ok(u.default_wh_id) || ok(o.wh_id) || mine[0];
       if (!noPin) { u.pin_fail = 0; u.pin_lock_until = null; u.pin_locks = 0; u.pin_len = String(pin).length; }
       audit(db, { user_id: u.user_id, wh_id: ok(want_wh) || null, action: 'LOGIN_OK', summary: noPin ? 'เข้าระบบ (ไม่ใช้ PIN)' : 'เข้าระบบ' });
-      db._session = { ...o, user_id: u.user_id, wh_id, logged: 1, wh_of: { ...o.wh_of, [u.user_id]: wh_id }, last: { user_id: u.user_id, wh_id, role: roleAt(db, u, wh_id), at: now() } }; store.save(db); return { user_id: u.user_id, wh_id, role: roleAt(db, u, wh_id) };
+      db._session = { ...o, user_id: u.user_id, un: u.username, wh_id, logged: 1, wh_of: { ...o.wh_of, [u.user_id]: wh_id }, last: { user_id: u.user_id, wh_id, role: roleAt(db, u, wh_id), at: now() } }; store.save(db); return { user_id: u.user_id, wh_id, role: roleAt(db, u, wh_id) };
     },
     async logout() { const db = read(), uid = db._session && db._session.logged ? db._session.user_id : null; if (uid) audit(db, { user_id: uid, wh_id: db._session.wh_id, action: 'LOGOUT', summary: 'ออกจากระบบ' }); db._session = { ...db._session, logged: 0 }; store.save(db); },
     /** แก้ชื่อ/PIN ของตัวเองเท่านั้น (ไม่ต้องมีสิทธิ์ users) — ตำแหน่ง คลัง สิทธิ์แก้ที่ข้อมูลหลัก */
@@ -3395,7 +3426,7 @@ function createRepo(store) {
       if (ent === 'product') rows = rows.map(r => ({ ...r, _owner: r.owner_id ? (get(db, 'owner', 'owner_id', r.owner_id) || {}).owner_code || '' : '', _cat: r.category_id ? (get(db, 'category', 'category_id', r.category_id) || {}).category_code || '' : '', _catn: r.category_id ? nm(get(db, 'category', 'category_id', r.category_id) || {}, 'category_name') || '' : '' }));
       if (ent === 'category') rows = rows.map(r => ({ ...r, _sku: db.product.filter(x => x.category_id === r.category_id && x.is_active).length }));
       if (ent === 'owner') rows = rows.map(r => ({ ...r, _sku: db.product.filter(x => x.owner_id === r.owner_id && x.is_active).length }));
-      if (ent === 'location') { const q = {}, lp = {}; db.inventory.forEach(i => { if (i.on_hand_qty > 0) { q[i.location_id] = (q[i.location_id] || 0) + 1; const pl = i.pallet_id && get(db, 'pallet', 'pallet_id', i.pallet_id); if (pl && pl.status !== 'CLOSED') (lp[i.location_id] = lp[i.location_id] || new Set()).add(pl.lpn); } }); rows = rows.filter(r => !String(r.loc_code).startsWith('~')).map(r => ({ ...r, _items: q[r.location_id] || 0, _lpns: [...(lp[r.location_id] || [])].sort() })); }
+      if (ent === 'location') { const q = {}, lp = {}; db.inventory.forEach(i => { if (i.on_hand_qty > 0) { q[i.location_id] = (q[i.location_id] || 0) + 1; const pl = i.pallet_id && get(db, 'pallet', 'pallet_id', i.pallet_id); if (pl && pl.status !== 'CLOSED') (lp[i.location_id] = lp[i.location_id] || new Set()).add(pl.lpn); } }); rows = rows.filter(r => !String(r.loc_code).startsWith('~')).map(r => ({ ...r, _items: q[r.location_id] || 0, _lpns: [...(lp[r.location_id] || [])].sort(), _pat: setting(db, 'loc_pattern', ctx.wh_id) || undefined })); }
       if (ent === 'reorder_wh') rows = rows.map(r => { const p = get(db, 'product', 'product_id', r.product_id); return { ...r, _name: p.sku, _sub: `${nm(p, 'product_name')} · สั่งเมื่อต่ำกว่า ${r.reorder_qty} ${p.base_uom}` }; });
       if (ent === 'product_location') rows = rows.map(r => { const p = get(db, 'product', 'product_id', r.product_id), l = get(db, 'location', 'location_id', r.location_id); return { ...r, _name: `${l.loc_code} · ${p.sku}`, _sub: `${nm(p, 'product_name')} · เติมเมื่อต่ำกว่า ${r.min_qty ?? '-'} ถึง ${r.max_qty ?? '-'} ${p.base_uom}` }; });
       if (ent === 'app_user') { const me = need(db, 'app_user', 'user_id', ctx.user_id, 'ผู้ใช้'), mine = whsOf(db, me); rows = rows.filter(r => me.all_wh || !r.all_wh && mine.includes(r.default_wh_id)).map(r => { const { pin_hash, ...x } = r; return { ...x, _whs: whsOf(db, r) }; }); }
@@ -3408,8 +3439,8 @@ function createRepo(store) {
       const E = ENT[ent] || fail('NOT_FOUND', 'ไม่พบหมวดข้อมูล'); o = o || {};
       const all = await api.listMaster(ent, ctx), { off, lim } = pageArgs(o), q = norm(o.q), sts = masterSts(ent, E, all), sf = o.s ? sts.find(x => x[0] === o.s) : null;
       const types = {}, groups = {}; all.forEach(r => { const t = masterType(ent, r); if (t != null) types[t] = (types[t] || 0) + 1; });
-      const since = o.d && MASTER_DATE[ent] ? sinceDay(o.d) : '';
-      const hit = all.filter(r => (!since || String(r[MASTER_DATE[ent]] || '').slice(0, 10) >= since) && (!o.t || masterType(ent, r) === o.t) && (!sf || sf[1](r)) && (!q || norm(`${E.name(r)} ${E.sub(r)} ${r.name_en || ''}`).includes(q))).sort(masterSort(ent));
+      const byDay = o.d && MASTER_DATE[ent];
+      const hit = all.filter(r => (!byDay || inDays(r[byDay], o.d)) && (!o.t || masterType(ent, r) === o.t) && (!sf || sf[1](r)) && (!q || norm(`${E.name(r)} ${E.sub(r)} ${r.name_en || ''}`).includes(q))).sort(masterSort(ent));
       hit.forEach(r => masterGroups(ent, r).forEach(k => { groups[k] = (groups[k] || 0) + 1; }));
       return { rows: hit.slice(off, off + lim), off, total: hit.length, count: all.length, types, sts: Object.fromEntries(sts.map(([k, f]) => [k, all.filter(f).length])), groups };
     },
@@ -3608,7 +3639,7 @@ function createRepo(store) {
     async setRackActive(d, ctx, key) {
       return tx(key, db => {
         begin(db, ctx, 'master'); const zone = String(d.zone || ''), rack = String(d.rack || ''), on = !!d.active, level = d.level == null || d.level === '' ? null : String(d.level), name = `${zone}-${rack}${level == null ? '' : ' ชั้น ' + Number(level)}`;
-        const locs = db.location.filter(l => l.wh_id === ctx.wh_id && l.storage_mode === 'RACK' && (() => { const p = lpParts(l); return p.zone === zone && p.rack === rack && p.zone !== LP_FLOOR && (level == null || p.level === level); })());
+        const locs = db.location.filter(l => l.wh_id === ctx.wh_id && l.storage_mode === 'RACK' && (() => { const p = lpParts({ ...l, _pat: setting(db, 'loc_pattern', ctx.wh_id) }); return p.zone === zone && p.rack === rack && p.zone !== LP_FLOOR && (level == null || p.level === level); })());
         if (!locs.length) fail('NOT_FOUND', `ไม่พบแร็ค ${name}`);
         if (!on && locs.some(l => db.inventory.some(i => i.location_id === l.location_id && i.on_hand_qty > 0))) fail('IN_USE', `แร็ค ${name} ยังมีสต็อกอยู่ ปิดใช้งานไม่ได้`);
         let made = 0; locs.forEach(l => { const v = on ? 1 : 0; if (l.is_active !== v) { l.is_active = v; made++; } });
@@ -4385,10 +4416,6 @@ function createRepo(store) {
     db.barcode_log.push({ log_id: nextId(db, 'barcode_log', 'log_id'), product_id: x.product_id, uom_code: x.uom_code, old_barcode: x.old || null, new_barcode: x.neu || null, action: x.action,
       ref_doc_type: x.po_id ? 'PO' : null, ref_doc_id: x.po_id || null, wh_id: ctx.wh_id, created_at: now(), created_by: ctx.user_id });
   }
-  /** ประเภทบรรจุภัณฑ์ตามมาตรฐาน UN/CEFACT Rec.21 (ว่าง = ไม่ระบุ) */
-  const PACK_TYPES = [['', 'ไม่ระบุประเภท'], ['EA', 'EA ชิ้น / หน่วย'], ['PK', 'PK แพ็ค / ห่อ'], ['BX', 'BX กล่องเล็ก'], ['CT', 'CT กล่องลูกฟูก / ลัง'], ['CS', 'CS ลัง / หีบ'], ['BG', 'BG ถุง / กระสอบ'], ['BO', 'BO ขวด'], ['CA', 'CA กระป๋อง'], ['DR', 'DR ถัง'], ['PL', 'PL พาเลท'], ['CR', 'CR ลังไม้โปร่ง'], ['CN', 'CN ตู้คอนเทนเนอร์']];
-  /** ตัวบ่งชี้หลักของ GTIN ตามมาตรฐาน GS1: 0 = หน่วยย่อยที่สุด, 1–8 = ระดับบรรจุภัณฑ์, 9 = ปริมาณแปรผัน */
-  const GS1_IND = [['', 'ไม่ระบุ'], ['0', '0 หน่วยย่อยที่สุด (Each)'], ['1', '1 ระดับบรรจุภัณฑ์ 1'], ['2', '2 ระดับบรรจุภัณฑ์ 2'], ['3', '3 ระดับบรรจุภัณฑ์ 3'], ['4', '4 ระดับบรรจุภัณฑ์ 4'], ['5', '5 ระดับบรรจุภัณฑ์ 5'], ['6', '6 ระดับบรรจุภัณฑ์ 6'], ['7', '7 ระดับบรรจุภัณฑ์ 7'], ['8', '8 ระดับบรรจุภัณฑ์ 8 (ลัง)'], ['9', '9 ปริมาณแปรผัน']];
   function saveUoms(db, p, uoms) {
     let base = db.product_uom.find(u => u.product_id === p.product_id && u.is_base);
     if (!base) { base = { product_uom_id: nextId(db, 'product_uom', 'product_uom_id'), product_id: p.product_id }; db.product_uom.push(base); }
@@ -4471,76 +4498,192 @@ function apiError(j, status) {
 /** เน็ตหลุด: ลองส่งคำขอเดิมซ้ำเอง 3 ครั้ง ไม่ได้ก็ถามผู้ใช้ "ลองอีกครั้ง" โดยหน้าจอและสิ่งที่กรอกไว้ยังอยู่
     ส่งซ้ำปลอดภัยเพราะทุกการบันทึกมี idempotency key (tx เก็บผลของ key เดิมไว้ ส่งซ้ำได้ผลเดิม ไม่บันทึกซ้ำ) */
 const Net = {
-  el: null, ask_: null,
+  el: null, ask_: null, go_: null, canQ: false, bg: false, SLOW: 8000, CUT: 30000, WAIT: 1000,
   show(html) { if (!this.el) { this.el = document.createElement('div'); this.el.id = 'net'; this.el.setAttribute('role', 'alertdialog'); document.body.appendChild(this.el); } this.el.innerHTML = `<div>${html}</div>`; this.el.hidden = false; },
   hide() { if (this.el) this.el.hidden = true; },
-  wait(n) { if (this.ask_) return; this.show(`<h2>ต่อเซิร์ฟเวอร์ไม่ได้</h2><p class="mute">กำลังลองใหม่ (${n}/3) ไม่ต้องกดอะไร ของที่กรอกไว้ยังอยู่</p>`); },
+  /** มีรายการเก็บรอส่งอยู่: ย้ำว่าไม่หาย และไม่ต้องทำซ้ำ */
+  kept: n => n ? `<div class="notice ok">${ic('check')}<span>เก็บไว้ในเครื่องแล้ว ${n} รายการ จะส่งให้เองเมื่อมีเน็ต ไม่ต้องทำซ้ำ</span></div>` : '',
+  wait(n) { if (this.ask_) return; this.show(`<h2>ต่อเซิร์ฟเวอร์ไม่ได้</h2>${this.kept(Q.mine().length)}<p class="mute">กำลังลองใหม่ (${n}/3) ไม่ต้องกดอะไร ของที่กรอกไว้ยังอยู่</p>`); },
+  /** v.451: ส่งไปแล้วแต่ยังไม่มีคำตอบ (Wi-Fi อ่อน) เดิมจอเงียบ ปุ่มเทาเฉย ๆ คนไม่รู้ว่าต้องรอหรือกดซ้ำ */
+  slow() { if (this.ask_ || (this.el && !this.el.hidden)) return; this.show('<h2>กำลังรอเซิร์ฟเวอร์</h2><p class="mute">นานกว่าปกติ Wi-Fi ตรงนี้อาจอ่อน ไม่ต้องกดซ้ำ ของที่กรอกไว้ยังอยู่</p>'); },
+  async patient(p) { const tm = setInterval(() => this.slow(), this.SLOW); try { return await p; } finally { clearInterval(tm); } },
+  /** งานเบื้องหลัง (จุดแดงบนเมนู กระดิ่ง): เน็ตหลุดก็เงียบ ไม่เด้งแผ่นทับจอคนที่กำลังกรอก · ใช้: Net.quiet(() => Repo.work(ctx)) */
+  quiet(fn) { this.bg = true; try { return fn(); } finally { this.bg = false; } },
+  /** มีคำขอสำเร็จ = เน็ตกลับมาแล้ว: ถ้าถามค้างอยู่ ส่งรายการนั้นต่อให้เลย (เดิมแผ่นหายไปเฉย ๆ รายการค้างไม่ถูกส่ง และปุ่มกดไม่ได้อีก) */
+  back(quiet) { if (this.go_) this.go_(1); else if (!quiet) this.hide(); },
+  /** ส่ง 1 ครั้ง: ได้คำตอบ = { j, ok, status } · ไม่ถึงหรือคำตอบมาไม่ครบ = {} · เกิน CUT ไม่ตอบ = { cut: true } (นับเฉพาะตอนเครื่องตื่น)
+      ส่งซ้ำได้ปลอดภัยเพราะทุกการบันทึกมีคีย์กันซ้ำ · งานใหญ่ (นำเข้า สำรอง) ให้เวลา 10 เท่า */
+  async post(base, m, a, q) {
+    const ab = new AbortController(), step = Math.min(1000, this.CUT / 4), max = this.CUT * (/^(import|export|reset|practice)/.test(m) ? 10 : 1); let t = 0, cut = false;
+    const tm = setInterval(() => { t += step; if (t >= max) { cut = true; ab.abort(); } }, step);
+    try {
+      const r = await fetch(base + '/call', { signal: ab.signal, method: 'POST', headers: { 'content-type': 'application/json', 'x-device': apiDev }, body: JSON.stringify({ m, a, q }) });
+      if ([502, 503, 504].includes(r.status)) return {};
+      return { j: await r.json().catch(e => { if (r.ok) throw e; return {}; }), ok: r.ok, status: r.status };
+    } catch (e) { return { cut }; } finally { clearInterval(tm); }
+  },
   ask(canQueue) {
-    if (this.ask_) return this.ask_;
-    return this.ask_ = new Promise(res => {
-      this.show(`<h2>ต่อเซิร์ฟเวอร์ไม่ได้</h2><p>ของที่กรอกไว้ยังอยู่ ไปจุดที่ Wi-Fi แรงกว่าแล้วกด "ลองอีกครั้ง" ระบบส่งรายการเดิมซ้ำให้โดยไม่บันทึกซ้ำ</p>${canQueue ? `<p class="mute small">หรือกด "ทำต่อไปก่อน" ระบบเก็บรายการไว้ในเครื่องนี้แล้วส่งให้เองเมื่อมีเน็ต</p>` : ''}<div class="btns ${canQueue ? '' : 'two'}"><button class="btn" data-net="0">${ic('x')}<span>ยกเลิก</span></button>${canQueue ? `<button class="btn" data-net="2">${ic('inbox')}<span>ทำต่อไปก่อน</span></button>` : ''}<button class="btn main" data-net="1">${ic('reset')}<span>ลองอีกครั้ง</span></button></div>`);
-      this.el.querySelectorAll('[data-net]').forEach(b => b.onclick = () => { this.ask_ = null; const v = b.dataset.net; if (v === '1') this.wait(1); res(+v); });
-      this.el.querySelector('[data-net="1"]').focus();
-    });
+    if (this.ask_) { if (canQueue && !this.canQ) this.draw(true); return this.ask_; }   // แผ่นเปิดเพราะคำขออ่าน แล้วรายการที่เก็บได้มาสมทบ: เพิ่มปุ่มให้
+    return this.ask_ = new Promise(res => { this.go_ = v => { this.ask_ = this.go_ = null; if (v === 1) this.wait(1); res(v); }; this.draw(canQueue); });
+  },
+  draw(canQueue) {
+    this.canQ = !!canQueue; const kept = this.kept(Q.mine().length);
+    this.show(`<h2>ต่อเซิร์ฟเวอร์ไม่ได้</h2>${kept}<p>${kept && !canQueue ? 'จะทำงานต่อ ให้ไปจุดที่ Wi-Fi แรงกว่าแล้วกด "ลองอีกครั้ง"' : 'ของที่กรอกไว้ยังอยู่ ไปจุดที่ Wi-Fi แรงกว่าแล้วกด "ลองอีกครั้ง" ระบบส่งรายการเดิมซ้ำให้โดยไม่บันทึกซ้ำ'}</p>${canQueue ? `<p class="mute small">หรือกด "เก็บไว้ส่งทีหลัง" รายการจะอยู่ในเครื่องนี้ แล้วส่งให้เองเมื่อมีเน็ต</p>` : ''}<div class="btns ${canQueue ? '' : 'two'}"><button class="btn" data-net="0">${ic('x')}<span>ยกเลิก</span></button>${canQueue ? `<button class="btn" data-net="2">${ic('inbox')}<span>เก็บไว้ส่งทีหลัง</span></button>` : ''}<button class="btn main" data-net="1">${ic('reset')}<span>ลองอีกครั้ง</span></button></div>`);
+    this.el.querySelectorAll('[data-net]').forEach(b => b.onclick = () => { if (this.go_) this.go_(+b.dataset.net); });
+    this.el.querySelector('[data-net="1"]').focus();
   }
+};
+/** v.451: ส่งไปแล้วแต่เน็ตหลุดก่อนได้คำตอบ แล้วคนกด "ยกเลิก" = ไม่มีใครรู้ว่าบันทึกไปหรือยัง จอยังเป็นยอดเดิม คนจึงทำซ้ำ (คีย์ใหม่) แล้วของเข้าสองรอบ
+    จึงถามเซิร์ฟเวอร์ก่อนทำอย่างอื่นเสมอ: ยังไม่บันทึก = เซิร์ฟเวอร์กันคีย์เดิมไว้ ยกเลิกจริง ทำใหม่ได้ · บันทึกไปแล้ว = บอกคนแล้วโหลดหน้าใหม่ให้เห็นยอดจริงก่อน */
+const Doubt = {
+  open: new Map(),   // คีย์ที่ยังไม่รู้ผล → { m คำสั่ง, c: ctx, o: คีย์ตอนหน้าจอสร้าง, h: หน้า, s: แผ่นที่เปิดอยู่ตอนนั้น }
+  body: new Map(),   // คีย์ที่เคยส่งแล้วไม่ได้คำตอบ → เนื้อหาที่ส่งครั้งนั้น
+  swap: new Map(),   // คีย์ตอนหน้าจอสร้าง → คีย์ที่ใช้ส่งจริงตอนนี้ (คีย์เดิมถูกยกเลิกไปแล้ว)
+  busy: null, saved: null,   // saved = หน้าที่เพิ่งบันทึกสำเร็จแต่ยังโหลดยอดใหม่ไม่ได้ (จอยังเป็นยอดเดิม)
+  is: k => typeof k === 'string' && /^\w+-[0-9a-f]{32}/.test(k),
+  key(o) { return this.swap.get(o) || o; },
+  next(o) { const m = this.key(o).match(/^(\w+-[0-9a-f]{32})(?:r(\d+))?/), k = `${m[1]}r${(+m[2] || 0) + 1}`; this.swap.set(o, k); return k; },   // r1 r2 (ไม่ใช้ -1 เพราะประวัติสต็อกต่อท้ายคีย์ด้วย -1 -2)
+  mark(m, a, o) { const k = this.key(o); this.body.set(k, JSON.stringify(a.slice(0, -1))); return { m, c: a.find(v => v && typeof v === 'object' && 'user_id' in v && 'wh_id' in v) || (App.user && App.wh ? App.ctx : null), o, h: location.hash, s: sheetEl.classList.contains('show') ? sheetEl.firstElementChild : null }; },
+  add(m, a, o) { const e = this.mark(m, a, o); this.open.set(this.key(o), e); },
+  /** หน้าจอส่งคีย์เดิมมาอีกครั้ง: เนื้อหาเดิม = ลองใหม่ ใช้คีย์เดิม (ได้ผลเดิม) · เนื้อหาเปลี่ยน = คนละรายการ ใช้คีย์ใหม่ และต้องยกเลิกของเดิมก่อน */
+  use(m, a, o) {
+    const k = this.key(o); if (!this.body.has(k)) return;
+    if (this.body.get(k) === JSON.stringify(a.slice(0, -1))) { this.open.delete(k); return; }
+    if (!this.open.has(k)) this.open.set(k, { ...this.mark(m, a, o) }); this.body.delete(k); this.next(o);
+  },
+  clear() { this.open.clear(); this.body.clear(); this.swap.clear(); },
+  /** คืน null = ไม่มีอะไรค้าง · { done } = มีรายการที่บันทึกไปแล้ว (บอกคนแล้ว) · {} หรือ { cut } = ยังต่อเซิร์ฟเวอร์ไม่ได้ */
+  settle() { return !this.open.size || !API ? Promise.resolve(null) : this.busy || (this.busy = this.check().finally(() => { this.busy = null; })); },
+  async check() {
+    let done = null;
+    for (const [k, e] of [...this.open]) {
+      const x = await Net.post(API, 'cancelKey', [k, e.c]); if (!x.j) return done || x;
+      this.open.delete(k); this.body.delete(k);
+      if (!x.j.error && x.j.result && x.j.result.done) { done = { done: true }; Q.drop(k); this.tell(e); }
+      else if (!x.j.error) { Q.drop(k); if (this.key(e.o) === k) this.next(e.o); }   // ยกเลิกจริงแล้ว: กดยืนยันที่หน้าเดิมอีกครั้งใช้คีย์ใหม่
+    }
+    return done;
+  },
+  MSG: 'รายการก่อนหน้านี้บันทึกไปแล้วตั้งแต่ก่อนเน็ตหลุด ดูยอดบนจอก่อนทำต่อ',
+  tell(e) { Feedback.buzz('warn'); Feedback.bar('warn', 'alert', this.MSG, 9000); if (e.h === location.hash && !App.routing) setTimeout(() => App.again(e.s)); }
 };
 /** คิวออฟไลน์: รายการบันทึกที่ส่งไม่ได้เพราะไม่มีเน็ต เก็บในเครื่องแล้วส่งตามลำดับเมื่อเน็ตกลับมา (ส่งซ้ำปลอดภัยด้วย idempotency key)
     เซิร์ฟเวอร์เป็นคนตัดสินเมื่อชนกัน: ที่ถูกปฏิเสธไปอยู่ในรายการ "ส่งไม่ผ่าน" ให้ผู้จัดการแก้ */
-const QKEY = 'wmslite_q', QXKEY = 'wmslite_qx', QUEUEABLE = ['addReceiptLine', 'receive', 'pick', 'packItem', 'move', 'movePallet'];
+const QKEY = 'wmslite_q', QXKEY = 'wmslite_qx', QUEUEABLE = ['addReceiptLine', 'receive', 'pick', 'pickMany', 'packItem', 'move', 'movePallet'];
 const Q = {
+  NAME: { addReceiptLine: 'เพิ่มของที่รับ', receive: 'ยืนยันรับเข้า', pick: 'หยิบของ', pickMany: 'หยิบของ', packItem: 'ลงกล่อง', move: 'ย้ายของ', movePallet: 'ย้ายพาเลท' },
   get(k) { try { return JSON.parse(localStorage.getItem(k) || '[]'); } catch (e) { return []; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* เต็ม/ไม่มี: ข้าม */ } this.paint(); },
+  /** คืน false = ที่เก็บเต็ม ยังไม่ถูกเก็บ */
+  set(k, v) { let ok = true; try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { ok = false; } this.paint(); return ok; },
+  drop(k) { const q = this.items(); if (q.some(x => this.key(x) === k)) this.set(QKEY, q.filter(x => this.key(x) !== k)); },
   items() { return this.get(QKEY); }, bad() { return this.get(QXKEY); },
-  add(m, a) { const q = this.items(); if (!q.some(x => x.a[x.a.length - 1] === a[a.length - 1])) q.push({ m, a, t: Date.now() }); this.set(QKEY, q); if (typeof Feedback !== 'undefined') Feedback.buzz('warn'); },
+  key: e => e.a[e.a.length - 1],
+  WIDE: typeof matchMedia === 'function' ? matchMedia('(min-width:768px),(orientation:landscape) and (max-height:500px)') : null,
+  /** v.451: ส่งเฉพาะของคนที่เข้าระบบอยู่ เพราะเซิร์ฟเวอร์ลงชื่อตามคนที่เข้าระบบ ส่งแทนกันแล้วประวัติจะผิดคน ของคนก่อนรอจนเจ้าตัวเข้าเครื่องนี้ */
+  own: e => !!(!Tour.saved && App.logged && App.user && (((e.a || [])[(e.a || []).length - 2]) || {}).user_id === App.user.user_id),   // เปิดบทเรียนอยู่ = App.user เป็นคนสมมุติ
+  mine() { return this.items().filter(this.own); },
+  /** อะไร เท่าไร จากไหนไปไหน ใบไหน: แต่ละหน้าบอกเองผ่าน S.what (เดิมคัดข้อความบนจอมา 160 ตัว จำนวนที่พิมพ์ในช่องไม่ติดมา) */
+  words(m, d) { const S = App.screen; try { const t = S && S.what && S.what(m, d || {}); if (t) return t; } catch (e) { /* ใช้ข้อความบนจอแทน */ } return mainEl.innerText.replace(/\s*\n+\s*/g, ' · ').slice(0, 160); },
+  /** คืน true = เก็บลงเครื่องได้จริง · w = ข้อความบนจอที่เพิ่งยืนยัน ไว้บอกว่าเป็นรายการไหนถ้าส่งไม่ผ่าน · x = คีย์ที่คนกดยกเลิกไว้แต่ยังไม่รู้ผล ต้องถามก่อนส่งรายการนี้ */
+  add(m, a, x) {
+    const q = this.items(), k = a[a.length - 1];
+    if (!q.some(x => this.key(x) === k)) q.push({ m, a, t: Date.now(), p: document.body.classList.contains('practice'), by: App.user ? nm(App.user, 'full_name') : '', h: location.hash, w: this.words(m, a[0]), ...(x && x.length ? { x } : {}) });
+    this.set(QKEY, q); Feedback.buzz('warn'); return this.items().some(x => this.key(x) === k);
+  },
+  /** เพิ่งเข้าคิว: คำตอบเป็นตัวแทน ไม่มีจำนวนหรือเลขใบจริง ข้อความสำเร็จของหน้าจอ (ย้าย NaN ไป …) จึงใช้ไม่ได้ บอกว่าเก็บไว้แล้วแทน */
+  off: 0,   // เวลาที่เพิ่งกด "เก็บไว้ส่งทีหลัง": รู้แล้วว่าไม่มีเน็ต การโหลดยอดใหม่ที่ตามมาไม่ต้องลองวนแล้วถามซ้ำ ขึ้นหน้า "เก็บไว้แล้ว" เลย
+  at: 0, why: '', say(msg) { if (Date.now() - this.at > 1500) return msg; this.at = 0; const w = this.why; this.why = ''; return w || 'เก็บไว้ในเครื่องแล้ว จะส่งให้เองเมื่อมีเน็ต'; },
+  /** คำตอบแทนของรายการที่เพิ่งเก็บ · why = ข้อความเมื่อเหตุผลไม่ใช่เน็ตหลุด */
+  hold(why) { this.at = Date.now(); this.why = why || ''; return this.stub(); },
   stub() { return new Proxy({ queued: true }, { get: (o, k) => k in o ? o[k] : typeof k !== 'string' || k === 'then' ? undefined : '(รอส่ง)' }); },
   paint() {
     if (typeof document === 'undefined' || !document.body) return;
     let el = document.getElementById('qpill'); const n = this.items().length, x = this.bad().length;
     if (!n && !x) { if (el) el.hidden = true; return; }
-    if (!el) { el = document.createElement('button'); el.id = 'qpill'; el.onclick = () => Q.info(); document.body.appendChild(el); }
-    el.hidden = false; el.className = x ? 'bad' : ''; el.textContent = x ? `ส่งไม่ผ่าน ${x}` : `รอส่ง ${n} รายการ`;
+    if (!el) { el = document.createElement('button'); el.id = 'qpill'; el.onclick = () => Q.info(); }
+    const head = this.WIDE && this.WIDE.matches && !document.body.classList.contains('gate') ? document.querySelector('header') : null, box = head || document.getElementById('app'); if (el.parentElement !== box) box.insertBefore(el, head ? document.getElementById('btnSet') : null);
+    el.hidden = false; el.className = x ? 'bad' : ''; el.innerHTML = `<span>${x ? `ส่งไม่ผ่าน ${x}` : `รอส่ง ${n} รายการ`}</span>${ic('next')}`;
   },
   info() {
-    const q = this.items(), x = this.bad();
-    Sheet.open({ title: 'รายการที่รอส่ง', body: `${q.length ? `<p>รอส่ง ${q.length} รายการ ส่งให้เองเมื่อมีเน็ต</p>` : ''}${x.map(e => `<div class="card"><b>${esc(e.m)}</b><p class="mute small">${esc(e.err)}</p></div>`).join('')}`,
-      foot: `<button class="btn main" data-act="qsend">${ic('reset')}<span>ส่งตอนนี้</span></button>${x.length ? `<button class="btn" data-act="qclear">${ic('trash')}<span>ลบที่ไม่ผ่าน</span></button>` : ''}`,
-      act: { qsend: () => { Sheet.close(); Q.flush(); }, qclear: () => { Q.set(QXKEY, []); Sheet.close(); } } });
+    const all = this.items(), bad = this.bad(), my = e => !e.a || this.own(e), q = all.filter(this.own), o = all.filter(e => !this.own(e)), x = bad.filter(my), ox = bad.filter(e => !my(e)), names = l => [...new Set(l.map(e => e.by || '-'))].join(', '), who = names([...o, ...ox]);
+    const card = e => `<div class="card"><div class="row"><b class="grow">${this.NAME[e.m] || esc(e.m)}</b>${e.p ? '<span class="pill warn">ซ้อม</span>' : ''}<span class="mute small">${e.t ? when(dt(new Date(e.t))) : ''}</span></div>${this.own(e) || !e.by ? '' : `<div class="small"><b>${esc(e.by)}</b></div>`}${e.w ? `<div class="wrap">${esc(e.w)}</div>` : ''}${e.err ? `<div class="wrap" style="color:var(--bad)">${esc(e.err)}</div>` : ''}</div>`, list = l => `<div class="cards">${l.map(card).join('')}</div>`;
+    Sheet.open({ title: 'รายการที่รอส่ง', body: `${x.length ? `<p><b>ส่งไม่ผ่าน ยังไม่ถูกบันทึก</b><br>ดูเหตุผล แล้วทำรายการนี้ใหม่ เสร็จแล้วกด "ลบที่ไม่ผ่าน"</p>${list(x)}` : ''}${q.length ? `<p>รอส่ง ${q.length} รายการ ส่งให้เองเมื่อมีเน็ต</p>${list(q)}` : ''}${o.length ? `<p>ของ ${esc(names(o))}: ให้คนนี้เข้าระบบในเครื่องนี้ ระบบจะส่งให้เอง (ไม่ส่งแทนกัน ประวัติจะได้ไม่ผิดคน)</p>${list(o)}` : ''}${ox.length ? `<p><b>ของคนอื่น ส่งไม่ผ่าน</b><br>บอกเจ้าของรายการให้เข้าเครื่องนี้มาดูเหตุผล แล้วทำใหม่เอง</p>${list(ox)}` : ''}`,
+      foot: `<div class="btns">${q.length ? `<button class="btn main" data-act="qsend">${ic('reset')}<span>ส่งตอนนี้</span></button>` : ''}${x.length ? `<button class="btn" data-act="qclear">${ic('trash')}<span>ลบที่ไม่ผ่าน</span></button>` : ''}${who && App.logged && !App.lite ? `<button class="btn" data-act="qother">${ic('trash')}<span>ลบของคนอื่น</span></button>` : ''}</div>`,
+      act: { async qsend() { Sheet.close(); Feedback.bar('ok', 'inbox', 'กำลังส่งรายการที่เก็บไว้', 30000); const b = toastEl.firstElementChild; await Net.patient(Q.flush()); if (!Net.ask_) Net.hide(); if (toastEl.firstElementChild === b) Feedback.hide(); if (Q.mine().length) Feedback.bad(document.body.classList.contains('practice') ? 'กำลังซ้อมอยู่ จะส่งให้หลังจบซ้อม' : 'ยังต่อเซิร์ฟเวอร์ไม่ได้ รายการยังอยู่ในเครื่อง'); },
+        async qclear() { if (await Sheet.confirm('ลบรายการที่ส่งไม่ผ่าน?', `<p>${x.length} รายการนี้ยังไม่ถูกบันทึก ลบแล้วดูย้อนหลังไม่ได้ ทำรายการใหม่ครบแล้วค่อยลบ</p>`, 'ลบ', 'trash')) Q.set(QXKEY, Q.bad().filter(e => !my(e))); },
+        async qother() { if (await Sheet.confirm('ลบรายการของคนอื่น?', `<p>${o.length + ox.length} รายการของ ${esc(who)} ยังไม่ถูกบันทึก ลบแล้วต้องทำรายการใหม่เอง</p>`, 'ลบ', 'trash')) { Q.set(QKEY, Q.items().filter(Q.own)); Q.set(QXKEY, Q.bad().filter(my)); } } } });
   },
-  busy: false,
-  async flush() {
-    if (this.busy || !API) return; this.busy = true; let sent = 0, rej = 0;
-    try {
-      for (;;) {
-        const q = this.items(); if (!q.length) break; const e = q[0]; let r;
-        try { r = await fetch(API + '/call', { method: 'POST', headers: { 'content-type': 'application/json', 'x-device': apiDev }, body: JSON.stringify({ m: e.m, a: e.a }) }); } catch (er) { break; }
-        if ([502, 503, 504].includes(r.status)) break;
-        const j = await r.json().catch(() => ({}));
-        if (j.error && j.error.code === 'LOGIN') break;   // ยังไม่ได้เข้าระบบ: รอไว้
-        this.set(QKEY, this.items().slice(1));
-        if (j.error || !r.ok) rej++; else sent++;
-        if (j.error || !r.ok) this.set(QXKEY, this.bad().concat([{ ...e, err: (j.error && j.error.message) || `ผิดพลาด (${r.status})` }]));
-      }
-    } finally { this.busy = false; this.paint(); if (typeof Feedback !== 'undefined') { if (rej) Feedback.buzz('bad'); else if (sent) Feedback.buzz('ok'); } }
-  }
+  busy: null,
+  /** ส่งตามลำดับ คืน null = ไม่มีอะไรขวางแล้ว · {} หรือ { cut } = ยังต่อเซิร์ฟเวอร์ไม่ได้ ของในคิวยังไม่ไป คำสั่งถัดไปต้องไม่แซง · inCall = ส่งก่อนคำสั่งที่กดหรือก่อนโหลดหน้า หน้านั้นอัปเดตตัวเองอยู่แล้ว ไม่ต้องโหลดซ้อน */
+  flush(inCall) { return !API || Tour.saved ? Promise.resolve(null) : this.busy || (this.busy = this.send(inCall).finally(() => { this.busy = null; })); },
+  /** งานจริงระหว่างซ้อมรอไว้ก่อน (ส่งตอนนี้จะหายเมื่อจบซ้อม) */
+  held: e => !e.p && document.body.classList.contains('practice'),
+  async send(inCall) {
+    let sent = 0, rej = 0, drop = 0, off = null; const split = []; const done = new Set(), seen = new Set(); this.kick = false;
+    const no = (e, err) => { const b = this.bad(), one = { ...e, err }; return b.some(y => this.key(y) === this.key(e)) || this.set(QXKEY, b.concat([one])) || this.set(QXKEY, b.concat([{ ...one, w: '' }])); };
+    for (let e; (e = this.items().find(x => this.own(x) && !this.held(x) && !done.has(this.key(x))));) {
+      const k = this.key(e); let x = null, code = '', err = '';
+      for (const z of e.x || []) { const y = await Net.post(API, 'cancelKey', [z, e.a[e.a.length - 2]]); if (!y.j) { x = y; break; } if (y.j.result && y.j.result.done) err = Doubt.MSG; }   // ก่อนหน้านี้คนกดยกเลิกไว้แล้วทำใหม่ แต่ของเดิมบันทึกไปแล้ว: ให้คนตัดสิน ไม่ส่งซ้อน
+      if (!x && !err) { x = await Net.post(API, e.m, e.a, e.p ? 'p' : 'r'); code = (x.j && x.j.error && x.j.error.code) || ''; }
+      if (!err && !x.j) { off = x; break; }
+      if (code === 'LOGIN') break;   // ยังไม่ได้เข้าระบบ: รอไว้
+      if (code === 'OTHER_USER') { this.kick = true; break; }   // อีกแท็บเปลี่ยนคนเข้าระบบแล้ว: อ่านใหม่ว่าใครอยู่ รายการนี้รอเจ้าของ
+      if (code === 'PRACTICE' && !e.p) { done.add(k); Alerts.mode(true); continue; }   // มีคนเริ่มซ้อมที่เครื่องอื่น: ขึ้นแถบซ้อม แล้วรอจบซ้อม
+      let keep = false;
+      if (code === 'PRACTICE') { drop++; Alerts.mode(false); }   // จบซ้อมแล้ว: งานซ้อมทิ้ง ไม่ให้เข้าข้อมูลจริง เอาแถบซ้อมลง งานจริงที่รออยู่ส่งต่อได้เลย
+      else if (err || code || !x.ok) { const w = err || (x.j.error && x.j.error.message) || `ผิดพลาด (${x.status})`; if (no(e, w)) rej++; else { keep = true; Feedback.bar('bad', 'alert', `${this.NAME[e.m] || ''} ส่งไม่ผ่าน: ${w}`, 9000); } } else { sent++; const ps = (((x.j || {}).result || {}).parts || []).filter(y => y.picked > 0); if (ps.length > 1) split.push(...ps.map(y => `${y.issue_no}: ${fmt(y.picked)}`)); }
+      done.add(k); seen.add(k); seen.add(e.h); if (!keep) this.drop(k);   // ที่เก็บเต็ม จดเหตุผลไม่ได้: คงไว้ในคิว ไม่ให้หาย
+    }
+    if (this.kick) setTimeout(() => App.enter());
+    if (!sent && !rej) { if (drop) Feedback.bar('ok', 'check', 'จบซ้อมแล้ว ลบรายการที่ทำตอนซ้อมให้แล้ว', 4000); return off; }
+    this.paint(); Net.back(true);
+    if (rej) { Feedback.buzz('bad'); Feedback.bar('bad', 'alert', 'มีรายการที่ส่งไม่ผ่าน แตะปุ่มแดง "ส่งไม่ผ่าน" เพื่อดูเหตุผล', 6000); } else { Feedback.buzz('ok'); Feedback.bar('ok', 'check', `ส่งรายการที่เก็บไว้แล้ว ${sent} รายการ${split.length ? ` · แยกใส่: ${split.join(', ')}` : ''}`, split.length ? 15000 : 4000); }
+    if (!inCall && App.screen && (App.screen.off || seen.has(App.screen.key) || seen.has(location.hash))) App.again();   // หน้าบอกว่าไม่มีเน็ต = เปิดให้เลย · ยังค้างอยู่หน้าเดิมที่เพิ่งส่ง: โหลดใหม่ ไม่ให้เห็นปุ่มยืนยันเดิมแล้วทำซ้ำ
+    return off;
+  },
+  /** งานเบื้องหลังทุก 20 วินาทีและตอนเน็ตกลับ */
+  async tick() { if (Tour.saved || !App.logged) return; await Doubt.settle(); await this.flush(); },
+  /** จบซ้อมแล้ว: เรื่องที่ส่งไม่ผ่านตอนซ้อมไม่ต้องทำใหม่ */
+  tidy(practice) { if (!practice && this.bad().some(e => e.p)) this.set(QXKEY, this.bad().filter(e => !e.p)); }
 };
-if (typeof window !== 'undefined' && API) { window.addEventListener('online', () => Q.flush()); setInterval(() => Q.flush(), 20000); setTimeout(() => { Q.paint(); Q.flush(); }, 1500); }
+if (Q.WIDE && Q.WIDE.addEventListener) Q.WIDE.addEventListener('change', () => Q.paint());
+if (typeof window !== 'undefined' && API) { window.addEventListener('online', () => { const s = App.screen; if (s && s.off && s.check) s.check(); Q.tick(); }); setInterval(() => Q.tick(), 20000); setTimeout(() => { Q.paint(); Q.tick(); }, 1500); }
 function remoteRepo(base) {
-  let first = null;
+  let first = null; const PLAIN = ['session', 'login', 'logout', 'setup', 'practice'];
   const call = async (m, a) => {
+    const quiet = Net.bg, page = App.routing || PLAIN.includes(m), o = Doubt.is(a[a.length - 1]) ? a[a.length - 1] : '', q = o ? (document.body.classList.contains('practice') ? 'p' : 'r') : undefined;
     if (!apiDev && first) await first.catch(() => {});
-    let r = null;
+    if (!o && !quiet && !PLAIN.includes(m) && Date.now() - Q.off < 1500) fail('OFFLINE', OFFLINE_MSG);
+    if (o) { if (Doubt.busy) await Doubt.busy; Doubt.use(m, a, o); }
+    const args = () => o ? [...a.slice(0, -1), Doubt.key(o)] : a; let x;
     for (let n = 0; ; n++) {
-      try { r = await fetch(base + '/call', { method: 'POST', headers: { 'content-type': 'application/json', 'x-device': apiDev }, body: JSON.stringify({ m, a }) }); if (![502, 503, 504].includes(r.status)) break; } catch (e) { r = null; }
-      if (n < 3) { Net.wait(n + 1); await new Promise(ok => setTimeout(ok, 1000 * (n + 1))); continue; }
-      const cq = QUEUEABLE.includes(m) && typeof a[a.length - 1] === 'string', c = await Net.ask(cq);
-      if (c === 2 && cq) { Net.hide(); Q.add(m, a); return Q.stub(); }   // คำขออ่านที่ไปพร้อมกัน ห้ามถูกจับเข้าคิวเพราะคำตอบเดียวกัน
-      if (!c || c === 2) { Net.hide(); fail('OFFLINE', OFFLINE_MSG); }
+      /* ลำดับ: รู้ผลของที่ยกเลิกไว้ก่อน → ของที่เก็บไว้ → คำสั่งนี้ · อันใดยังไม่ถึงเซิร์ฟเวอร์ คำสั่งนี้ต้องไม่แซง (หน้าที่โหลดจะได้เห็นครบ และไม่ยืนยันรับทั้งที่บางรายการยังไม่ไป) */
+      x = await (quiet ? Net.post(base, m, a) : Net.patient((async () => {
+        if (!PLAIN.includes(m)) { const d = await Doubt.settle(); if (d && (!d.done || !page)) return d; const f = Q.mine().length ? await Q.flush(true) : null; if (f) return f; }
+        return Net.post(base, m, args(), q);
+      })()));
+      if (x.done) { if (!Net.ask_) Net.hide(); fail('DONE', Doubt.MSG); }   // รายการก่อนหน้าบันทึกไปแล้ว: ไม่ส่งซ้อน (บอกคนและโหลดหน้าใหม่ใน Doubt.tell)
+      if (x.j) break; if (quiet) fail('OFFLINE', OFFLINE_MSG);
+      if (n < 3 && !x.cut) { Net.wait(n + 1); await new Promise(ok => setTimeout(ok, Net.WAIT * (n + 1))); continue; }
+      const cq = QUEUEABLE.includes(m) && !!o, c = await Net.ask(cq);
+      if (c !== 1) Net.hide();
+      if (c === 2 && cq) { Doubt.mark(m, a, o); if (Q.add(m, args(), [...Doubt.open.keys()])) { Q.off = Date.now(); return Q.hold(); } fail('OFFLINE', 'ที่เก็บในเครื่องเต็ม รายการนี้ยังไม่ถูกบันทึก รอเน็ตแล้วลองอีกครั้ง'); }   // คำขออ่านที่ไปพร้อมกัน ห้ามถูกจับเข้าคิวเพราะคำตอบเดียวกัน
+      if (c !== 1) { if (o) Doubt.add(m, a, o); fail('OFFLINE', OFFLINE_MSG); }
       n = -1;
     }
-    Net.hide();
-    const j = await r.json().catch(() => ({}));
+    Net.back(quiet);
+    const j = x.j, code = (j.error && j.error.code) || '';
     if (j.dev && j.dev !== apiDev) { apiDev = j.dev; try { localStorage.setItem(DEV_KEY, apiDev); } catch (e) { /* ใช้ในหน่วยความจำ */ } }
-    if (j.error || !r.ok) throw apiError(j, r.status);
+    /* มีคนเริ่มหรือจบซ้อมที่เครื่องอื่น: งานจริงต้องไม่เข้าข้อมูลซ้อม (หายตอนจบซ้อม) งานซ้อมต้องไม่เข้าข้อมูลจริง */
+    if (code === 'PRACTICE' && o) {
+      setTimeout(() => App.enter());
+      if (q === 'r' && QUEUEABLE.includes(m) && Q.add(m, args())) return Q.hold('มีคนเริ่มซ้อมอยู่ งานจริงนี้เก็บไว้ในเครื่องแล้ว จะส่งให้หลังจบซ้อม');
+      fail('PRACTICE', q === 'r' ? 'มีคนเริ่มซ้อมอยู่ รายการนี้ยังไม่ถูกบันทึก ทำใหม่หลังจบซ้อม' : 'จบซ้อมแล้ว รายการนี้ยังไม่ถูกบันทึก ถ้าเป็นงานจริงให้ทำใหม่');
+    }
+    if (code === 'OTHER_USER') setTimeout(() => App.enter());
+    if (code || !x.ok) throw apiError(j, x.status);
+    if (j.result && j.result.old) { Doubt.tell({ h: location.hash }); fail('DONE', Doubt.MSG); }   // ส่งซ้ำหลังจากนานมาก: เซิร์ฟเวอร์รู้แค่ว่าบันทึกแล้ว ไม่มีรายละเอียดให้หน้าจอ
+    if (o) Doubt.saved = location.hash; else if (!quiet && !PLAIN.includes(m)) Doubt.saved = null;
     return j.result;
   };
   return new Proxy({}, { get: (_, m) => typeof m !== 'string' || m === 'then' ? undefined : (...a) => { const p = call(m, a); if (!apiDev && !first) first = p; return p; } });
@@ -4588,11 +4731,11 @@ const when = s => { const d = toDate(s), t = `${pad(d.getHours())}:${pad(d.getMi
 /* ===== ภาษา (I18N): ข้อความในโปรแกรมเป็นภาษาไทย เลือก English ได้ที่หน้า "ฉัน" =====
    แปลตอนวาดหน้าจอ: ข้อความที่ตรงกับพจนานุกรมหรือรูปแบบประโยคจะถูกแปล ที่ไม่มีในพจนานุกรมแสดงเป็นไทยตามเดิม (เพิ่มคำใน EN ได้โดยไม่ต้องแก้หน้าจอ) */
 const LANG_KEY = 'wmslite_lang';
-const EN = {"งาน": "Work", "สต็อก": "Stock", "ฉัน": "Me", "รออนุมัติ": "For approval", "ติดตาม": "Follow-up", "งานที่ต้องติดตาม": "To follow up", "ไม่มีเรื่องรออนุมัติ": "Nothing waiting for approval", "ไม่มีเรื่องต้องตามต่อ": "Nothing to follow up", "รายงาน": "Reports", "ข้อมูลหลัก": "Master data", "งานของฉัน": "My tasks", "งานอื่น": "Other tasks", "งานปฏิบัติการคลัง": "Warehouse operations", "งานของหัวหน้า": "Manager tasks", "ถัดไป": "Next", "บันทึก": "Save", "ยกเลิก": "Cancel", "ยืนยัน": "Confirm", "ตกลง": "OK", "ปิด": "Close", "กลับ": "Back", "ลบ": "Delete", "เพิ่ม": "Add", "แก้": "Edit", "สร้าง": "Create", "ค้นหา": "Search", "เลือก": "Select", "รับทราบ": "Got it", "เพิ่มเติม": "More", "ลองอีกครั้ง": "Try again", "ทำต่อไปก่อน": "Continue for now", "ต่อเซิร์ฟเวอร์ไม่ได้": "Can't reach the server", "ส่งตอนนี้": "Send now", "ลบที่ไม่ผ่าน": "Delete rejected", "รายการที่รอส่ง": "Waiting to send", "ส่งไม่ผ่าน": "Rejected", "เข้าระบบ": "Sign in", "ออกจากระบบ": "Sign out", "ออกจากระบบ / เปลี่ยนผู้ใช้": "Sign out / switch user", "เปลี่ยนคลัง": "Change warehouse", "เปลี่ยนผู้ใช้": "Switch user", "ค้นหาชื่อ": "Search name", "เลือกคลัง": "Choose warehouse", "วิธีใช้": "How to use", "ชื่อ": "Name", "ตำแหน่ง": "Role", "เวอร์ชัน": "Version", "รับเข้า": "Receive", "รับ": "Receive", "รับของ": "Receive goods", "เริ่มรับของ": "Start receiving", "ยืนยันรับ": "Confirm receipt", "รับเสร็จ": "Receiving done", "ทิ้งร่าง": "Discard draft", "สรุปการรับ": "Receipt summary", "ใบรับที่ยืนยันแล้ว": "Confirmed receipts", "หยิบ": "Pick", "เริ่มหยิบ": "Start picking", "จองไว้ก่อน": "Reserve first", "จองเพิ่ม": "Reserve more", "ยกเลิกใบงาน": "Cancel order", "ยกเลิกใบ": "Cancel document", "สรุปการหยิบ": "Pick summary", "แพ็ค": "Pack", "ลงกล่อง": "Put in box", "ปิดกล่อง": "Close box", "เปิดกล่องใหม่": "Open new box", "ไปส่งออก": "Go to dispatch", "กวาดแท็ก": "Sweep tags", "ใส่จำนวน": "Enter quantity", "ใส่ที่เหลือทั้งหมด": "Put all remaining", "ป้ายกล่อง": "Box labels", "ใบแนบกล่อง": "Packing list", "กวาดแท็กลงกล่อง": "Sweep tags into box", "แท็กที่อ่านได้": "Tags read", "เริ่มอ่าน": "Start reading", "ส่งออก": "Dispatch", "ส่งออกไฟล์": "Export file", "ส่งออก Excel": "Export Excel", "ส่งออกแล้ว": "Dispatched", "ตรวจก่อนส่ง": "Check before dispatch", "พร้อมส่ง": "Ready to ship", "แพ็คแล้ว": "Packed", "ส่งแล้ว": "Shipped", "ย้าย": "Move", "ย้ายทั้งพาเลท": "Move whole pallet", "ยืนยันย้าย": "Confirm move", "สรุปการย้าย": "Move summary", "ย้ายของ": "Move goods", "นับสต็อก": "Stock count", "นับช่อง": "Count location", "บันทึกผลนับ": "Post count", "ยกเลิกใบนับ": "Cancel count", "บันทึกจำนวน": "Save quantity", "กำลังนับ": "Counting", "นับครบ": "Counted", "ยังไม่นับ": "Not counted", "ปรับยอด": "Adjust", "ยืนยันปรับ": "Confirm adjust", "สรุปปรับยอด": "Adjust summary", "คำขอปรับยอด": "Adjust request", "อนุมัติ": "Approve", "ไม่อนุมัติ": "Reject", "รออนุมัติ": "Pending approval", "อนุมัติแล้ว": "Approved", "ส่งขออนุมัติ": "Submit for approval", "ยิงสินค้า": "Scan item", "ยิงอะไรก็ได้": "Scan anything", "พิมพ์เอง": "Type it", "กดไก · ยิงอะไรก็ได้": "Trigger · scan anything", "ยิง S/N": "Scan S/N", "ยิง LPN": "Scan LPN", "ยิง Lot": "Scan lot", "ยิงเลข PO": "Scan PO number", "ยิงเลขใบงาน": "Scan order number", "สินค้า": "Product", "หน่วย": "Unit", "จำนวน": "Quantity", "ช่อง": "Location", "คลัง": "Warehouse", "กล่อง": "Box", "พาเลท": "Pallet", "รายการ": "Items", "สถานะ": "Status", "หมายเหตุ": "Note", "เหตุผล": "Reason", "ค้นหาสินค้า": "Search products", "เบิกภายใน": "Internal issue", "เบิก/ขาย": "Issue/Sales", "ใบงาน": "Order", "เลยกำหนด": "Overdue", "ร่าง": "Draft", "ว่าง": "Empty", "ครบแล้ว": "Complete", "ครบ": "Complete", "ขาด": "Short", "จองแล้ว": "Reserved", "รอจอง": "Awaiting reservation", "กำลังหยิบ": "Picking", "วันนี้": "Today", "พรุ่งนี้": "Tomorrow", "เมื่อวาน": "Yesterday", "ม.ค.": "Jan", "ก.พ.": "Feb", "มี.ค.": "Mar", "เม.ย.": "Apr", "พ.ค.": "May", "มิ.ย.": "Jun", "ก.ค.": "Jul", "ส.ค.": "Aug", "ก.ย.": "Sep", "ต.ค.": "Oct", "พ.ย.": "Nov", "ธ.ค.": "Dec", "นัดรถเข้าส่ง": "Dock appointments", "นัดรถ": "Appointment", "รถถึงแล้ว": "Truck arrived", "ไม่มา": "No-show", "ยกเลิกนัด": "Cancel appointment", "บันทึกนัด": "Save appointment", "แก้นัด": "Edit appointment", "ทะเบียนรถ": "Plate no.", "คนขับ": "Driver", "ประตู": "Door", "ขนส่ง": "Carrier", "เลขพัสดุ": "Tracking no.", "ภาพรวม": "Overview", "ภาพรวมทุกคลัง": "All warehouses", "แยกเจ้าของสินค้า": "By owner", "สต็อกคงเหลือ": "Stock on hand", "มูลค่าคงคลัง": "Inventory value", "สรุปรับ-จ่าย": "In/out summary", "ถึงจุดสั่งซื้อ": "Reorder point", "ใกล้หมดอายุ": "Near expiry", "สินค้าค้างสต็อก": "Dead stock", "จัดกลุ่ม ABC / รอบนับ": "ABC / count cycle", "ของอยู่ระหว่างขนส่ง": "In transit", "จุดเติม": "Replenish", "สต็อกการ์ด": "Stock card", "ติดตามสินค้า (สต็อกการ์ด)": "Track product (stock card)", "อายุสต็อก": "Stock aging", "PO ค้างรับ": "Open POs", "ใบงานค้าง": "Open orders", "ประวัติปรับยอด": "Adjust history", "ประวัติบาร์โค้ด": "Barcode history", "รับเข้า / ส่งออก": "Inbound / Outbound", "ตรวจสอบย้อนหลัง": "Audit", "เลือกรายงาน": "Choose a report", "PO ค้าง": "Open POs", "ใบงานเลยกำหนด": "Overdue orders", "ช่องกำลังนับ": "Locations being counted", "ถึงจุดเติม": "At replenish point", "ไม่มีรายการ": "No items", "ทั้งหมด": "All", "7 วัน": "7 days", "30 วัน": "30 days", "60 วัน": "60 days", "90 วัน": "90 days", "180 วัน": "180 days", "ตั้งค่าระบบ": "System settings", "ตั้งค่าระบบ / สิทธิ์": "System settings / permissions", "ฟีเจอร์เสริม": "Optional features", "เชื่อมระบบอื่น (ERP / 3PL)": "Connect other systems (ERP / 3PL)", "ค่าทั้งระบบ (ทุกคลัง)": "System-wide (all warehouses)", "สิทธิ์รายตำแหน่ง": "Permissions by role", "สิทธิ์เฉพาะคนนี้": "Permissions for this user", "ตามตำแหน่ง": "By role", "ให้ทำได้": "Allow", "ห้ามทำ": "Deny", "ต้องเข้าระบบด้วย PIN": "Require PIN sign-in", "ใช้งาน": "Active", "ภาษา": "Language", "ภาษา / Language": "Language", "ข้อมูล": "Data", "ส่งออก JSON": "Export JSON", "นำเข้า JSON": "Import JSON", "รีเซ็ต": "Reset", "รีเซ็ตข้อมูลตัวอย่าง": "Reset sample data", "ป้ายช่อง": "Location label", "ข้อมูลป้าย": "Label data", "ข้อมูลป้าย / LPN": "Label data / LPN", "สร้างเลข LPN": "Generate LPN", "คิวพิมพ์": "Print queue", "เข้าคิว": "Queue", "เข้าคิวแล้ว": "Queued", "ผังแร็ค": "Rack map", "สร้างแร็ค": "Create rack", "เขียนแท็ก": "Write tag", "เรดาร์": "Radar", "แท็กที่ยังไม่รู้จัก": "Unknown tags", "ไฟล์แนบ": "Attachments", "ถ่ายรูป": "Take photo", "เลือกไฟล์": "Choose file", "ลบไฟล์": "Delete file", "ผู้จำหน่าย": "Supplier", "ลูกค้า": "Customer", "โซน": "Zone", "ทุกโซน": "All zones", "ราคาต่อหน่วย": "Unit price", "บาร์โค้ดเพิ่มเติม": "Extra barcodes", "หน่วยแปลง": "Unit conversions", "บันทึกแล้ว": "Saved", "ลบรายการ": "Delete item", "ลบไฟล์แล้ว": "File deleted", "ยกเลิกแล้ว": "Cancelled", "ยังไม่มีข้อมูล": "No data yet", "ไม่พบ": "Not found", "ไม่มีงานค้าง": "No open tasks", "ไม่มีเรื่องรอตัดสินใจ": "Nothing waiting for a decision", "คลังนี้ยังไม่มีช่องเก็บ": "This warehouse has no storage locations yet", "ยังไม่มีช่อง": "No locations yet", "ยังว่าง ยิงของลงกล่องนี้": "Empty — scan items into this box", "แพ็คครบแล้ว กดส่งออกได้": "Packing complete — you can dispatch", "ไม่มีแท็กลงกล่อง": "No tags put in the box", "แท็กเหล่านี้ลงกล่องแล้ว": "These tags are already in a box", "เกิดข้อผิดพลาด ลองอีกครั้ง": "Something went wrong, try again", "ต่อวิทยุไม่ได้": "Can't connect the RFID radio", "หัวอ่านไม่ตอบ": "Reader not responding", "ใช้ซ้ำ": "Reuse", "ไม่มีแท็ก": "No tag", "ยังไม่เจอ": "Not found yet", "เจอ": "Found", "ยังไม่ผูกกล่อง": "Not linked to a box", "รับโอน": "Transfer in", "รับคืน": "Return", "คืน": "Return", "เสียหาย": "Damaged", "พร้อมใช้": "Available", "หมดอายุ": "Expired", "ขาดแคลน": "Shortage", "กลุ่ม": "Group", "มูลค่า": "Value", "ส่วนต่าง": "Difference", "รวม": "Total", "ลำดับ": "No.", "ขนาด": "Size", "ชื่อสินค้า": "Product name", "รูปสินค้า": "Product photo", "ถ่ายรูปสินค้านี้": "Take a photo of this product", "ภาพหลัก": "Main photo", "ตั้งเป็นภาพหลัก": "Set as main photo", "เลือกรูป": "Choose photo", "หมวดสินค้า": "Product category", "แยกหมวดสินค้า": "By category", "รหัสหมวด": "Category code", "ชื่อหมวด": "Category name", "ไม่ระบุหมวด": "No category", "หมวดสินค้า (ว่าง = ไม่ระบุ)": "Product category (blank = none)", "งานที่ต้องให้ผู้จัดการอนุมัติ": "Tasks that need manager approval", "ปรับยอดเกินวงเงิน 100 หน่วยต่อรายการ เช่น ปรับสติ๊กเกอร์ Label จาก 200 เป็น 80 (ต่าง 120)": "Adjustments over 100 units per line, e.g. sticker label 200 to 80 (diff 120)", "ผลนับต่างจากระบบเกินวงเงิน เช่น นับช่อง OPEN-01 ได้ 40 ระบบมี 100 (ต่าง 60) รอผู้จัดการกดบันทึก": "Count differs from system by more than the limit, e.g. OPEN-01 counted 40, system 100 (diff 60), waits for manager to post", "ต่างไม่เกิน 100 หน่วย ทำเอง/บันทึกเองได้ ไม่เข้าคิวนี้": "Differences up to 100 units are done/posted by you and do not enter this queue" };
+const EN = {"งาน": "Work", "สต็อก": "Stock", "ฉัน": "Me", "รออนุมัติ": "For approval", "ติดตาม": "Follow-up", "งานที่ต้องติดตาม": "To follow up", "ไม่มีเรื่องรออนุมัติ": "Nothing waiting for approval", "ไม่มีเรื่องต้องตามต่อ": "Nothing to follow up", "รายงาน": "Reports", "ข้อมูลหลัก": "Master data", "งานของฉัน": "My tasks", "งานอื่น": "Other tasks", "งานปฏิบัติการคลัง": "Warehouse operations", "งานของหัวหน้า": "Manager tasks", "ถัดไป": "Next", "บันทึก": "Save", "ยกเลิก": "Cancel", "ยืนยัน": "Confirm", "ตกลง": "OK", "ปิด": "Close", "กลับ": "Back", "ลบ": "Delete", "เพิ่ม": "Add", "แก้": "Edit", "สร้าง": "Create", "ค้นหา": "Search", "เลือก": "Select", "รับทราบ": "Got it", "เพิ่มเติม": "More", "ลองอีกครั้ง": "Try again", "ต่อเซิร์ฟเวอร์ไม่ได้": "Can't reach the server", "ส่งตอนนี้": "Send now", "ลบที่ไม่ผ่าน": "Delete rejected", "รายการที่รอส่ง": "Waiting to send", "ส่งไม่ผ่าน": "Rejected", "เข้าระบบ": "Sign in", "ออกจากระบบ": "Sign out", "ออกจากระบบ / เปลี่ยนผู้ใช้": "Sign out / switch user", "เปลี่ยนคลัง": "Change warehouse", "เปลี่ยนผู้ใช้": "Switch user", "ค้นหาชื่อ": "Search name", "เลือกคลัง": "Choose warehouse", "วิธีใช้": "How to use", "ชื่อ": "Name", "ตำแหน่ง": "Role", "เวอร์ชัน": "Version", "รับเข้า": "Receive", "รับ": "Receive", "รับของ": "Receive goods", "เริ่มรับของ": "Start receiving", "ยืนยันรับ": "Confirm receipt", "รับเสร็จ": "Receiving done", "ทิ้งร่าง": "Discard draft", "สรุปการรับ": "Receipt summary", "ใบรับที่ยืนยันแล้ว": "Confirmed receipts", "หยิบ": "Pick", "เริ่มหยิบ": "Start picking", "จองไว้ก่อน": "Reserve first", "จองเพิ่ม": "Reserve more", "ยกเลิกใบงาน": "Cancel order", "ยกเลิกใบ": "Cancel document", "สรุปการหยิบ": "Pick summary", "แพ็ค": "Pack", "ลงกล่อง": "Put in box", "ปิดกล่อง": "Close box", "เปิดกล่องใหม่": "Open new box", "ไปส่งออก": "Go to dispatch", "กวาดแท็ก": "Sweep tags", "ใส่จำนวน": "Enter quantity", "ใส่ที่เหลือทั้งหมด": "Put all remaining", "ป้ายกล่อง": "Box labels", "ใบแนบกล่อง": "Packing list", "กวาดแท็กลงกล่อง": "Sweep tags into box", "แท็กที่อ่านได้": "Tags read", "เริ่มอ่าน": "Start reading", "ส่งออก": "Dispatch", "ส่งออกไฟล์": "Export file", "ส่งออก Excel": "Export Excel", "ส่งออกแล้ว": "Dispatched", "ตรวจก่อนส่ง": "Check before dispatch", "พร้อมส่ง": "Ready to ship", "แพ็คแล้ว": "Packed", "ส่งแล้ว": "Shipped", "ย้าย": "Move", "ย้ายทั้งพาเลท": "Move whole pallet", "ยืนยันย้าย": "Confirm move", "สรุปการย้าย": "Move summary", "ย้ายของ": "Move goods", "นับสต็อก": "Stock count", "นับช่อง": "Count location", "บันทึกผลนับ": "Post count", "ยกเลิกใบนับ": "Cancel count", "บันทึกจำนวน": "Save quantity", "กำลังนับ": "Counting", "นับครบ": "Counted", "ยังไม่นับ": "Not counted", "ปรับยอด": "Adjust", "ยืนยันปรับ": "Confirm adjust", "สรุปปรับยอด": "Adjust summary", "คำขอปรับยอด": "Adjust request", "อนุมัติ": "Approve", "ไม่อนุมัติ": "Reject", "รออนุมัติ": "Pending approval", "อนุมัติแล้ว": "Approved", "ส่งขออนุมัติ": "Submit for approval", "ยิงสินค้า": "Scan item", "ยิงอะไรก็ได้": "Scan anything", "พิมพ์เอง": "Type it", "กดไก · ยิงอะไรก็ได้": "Trigger · scan anything", "ยิง S/N": "Scan S/N", "ยิง LPN": "Scan LPN", "ยิง Lot": "Scan lot", "ยิงเลข PO": "Scan PO number", "ยิงเลขใบงาน": "Scan order number", "สินค้า": "Product", "หน่วย": "Unit", "จำนวน": "Quantity", "ช่อง": "Location", "คลัง": "Warehouse", "กล่อง": "Box", "พาเลท": "Pallet", "รายการ": "Items", "สถานะ": "Status", "หมายเหตุ": "Note", "เหตุผล": "Reason", "ค้นหาสินค้า": "Search products", "เบิกภายใน": "Internal issue", "เบิก/ขาย": "Issue/Sales", "ใบงาน": "Order", "เลยกำหนด": "Overdue", "ร่าง": "Draft", "ว่าง": "Empty", "ครบแล้ว": "Complete", "ครบ": "Complete", "ขาด": "Short", "จองแล้ว": "Reserved", "รอจอง": "Awaiting reservation", "กำลังหยิบ": "Picking", "วันนี้": "Today", "พรุ่งนี้": "Tomorrow", "เมื่อวาน": "Yesterday", "ม.ค.": "Jan", "ก.พ.": "Feb", "มี.ค.": "Mar", "เม.ย.": "Apr", "พ.ค.": "May", "มิ.ย.": "Jun", "ก.ค.": "Jul", "ส.ค.": "Aug", "ก.ย.": "Sep", "ต.ค.": "Oct", "พ.ย.": "Nov", "ธ.ค.": "Dec", "นัดรถเข้าส่ง": "Dock appointments", "นัดรถ": "Appointment", "รถถึงแล้ว": "Truck arrived", "ไม่มา": "No-show", "ยกเลิกนัด": "Cancel appointment", "บันทึกนัด": "Save appointment", "แก้นัด": "Edit appointment", "ทะเบียนรถ": "Plate no.", "คนขับ": "Driver", "ประตู": "Door", "ขนส่ง": "Carrier", "เลขพัสดุ": "Tracking no.", "ภาพรวม": "Overview", "ภาพรวมทุกคลัง": "All warehouses", "แยกเจ้าของสินค้า": "By owner", "สต็อกคงเหลือ": "Stock on hand", "มูลค่าคงคลัง": "Inventory value", "สรุปรับ-จ่าย": "In/out summary", "ถึงจุดสั่งซื้อ": "Reorder point", "ใกล้หมดอายุ": "Near expiry", "สินค้าค้างสต็อก": "Dead stock", "จัดกลุ่ม ABC / รอบนับ": "ABC / count cycle", "ของอยู่ระหว่างขนส่ง": "In transit", "จุดเติม": "Replenish", "สต็อกการ์ด": "Stock card", "ติดตามสินค้า (สต็อกการ์ด)": "Track product (stock card)", "อายุสต็อก": "Stock aging", "PO ค้างรับ": "Open POs", "ใบงานค้าง": "Open orders", "ประวัติปรับยอด": "Adjust history", "ประวัติบาร์โค้ด": "Barcode history", "รับเข้า / ส่งออก": "Inbound / Outbound", "ตรวจสอบย้อนหลัง": "Audit", "เลือกรายงาน": "Choose a report", "PO ค้าง": "Open POs", "ใบงานเลยกำหนด": "Overdue orders", "ช่องกำลังนับ": "Locations being counted", "ถึงจุดเติม": "At replenish point", "ไม่มีรายการ": "No items", "ทั้งหมด": "All", "7 วัน": "7 days", "30 วัน": "30 days", "60 วัน": "60 days", "90 วัน": "90 days", "180 วัน": "180 days", "ตั้งค่าระบบ": "System settings", "ตั้งค่าระบบ / สิทธิ์": "System settings / permissions", "ฟีเจอร์เสริม": "Optional features", "เชื่อมระบบอื่น (ERP / 3PL)": "Connect other systems (ERP / 3PL)", "ค่าทั้งระบบ (ทุกคลัง)": "System-wide (all warehouses)", "สิทธิ์รายตำแหน่ง": "Permissions by role", "สิทธิ์เฉพาะคนนี้": "Permissions for this user", "ตามตำแหน่ง": "By role", "ให้ทำได้": "Allow", "ห้ามทำ": "Deny", "ต้องเข้าระบบด้วย PIN": "Require PIN sign-in", "ใช้งาน": "Active", "ภาษา": "Language", "ภาษา / Language": "Language", "ข้อมูล": "Data", "ส่งออก JSON": "Export JSON", "นำเข้า JSON": "Import JSON", "รีเซ็ต": "Reset", "รีเซ็ตข้อมูลตัวอย่าง": "Reset sample data", "ป้ายช่อง": "Location label", "ข้อมูลป้าย": "Label data", "ข้อมูลป้าย / LPN": "Label data / LPN", "สร้างเลข LPN": "Generate LPN", "คิวพิมพ์": "Print queue", "เข้าคิว": "Queue", "เข้าคิวแล้ว": "Queued", "ผังแร็ค": "Rack map", "สร้างแร็ค": "Create rack", "เขียนแท็ก": "Write tag", "เรดาร์": "Radar", "แท็กที่ยังไม่รู้จัก": "Unknown tags", "ไฟล์แนบ": "Attachments", "ถ่ายรูป": "Take photo", "เลือกไฟล์": "Choose file", "ลบไฟล์": "Delete file", "ผู้จำหน่าย": "Supplier", "ลูกค้า": "Customer", "โซน": "Zone", "ทุกโซน": "All zones", "ราคาต่อหน่วย": "Unit price", "บาร์โค้ดเพิ่มเติม": "Extra barcodes", "หน่วยแปลง": "Unit conversions", "บันทึกแล้ว": "Saved", "ลบรายการ": "Delete item", "ลบไฟล์แล้ว": "File deleted", "ยกเลิกแล้ว": "Cancelled", "ยังไม่มีข้อมูล": "No data yet", "ไม่พบ": "Not found", "ไม่มีงานค้าง": "No open tasks", "ไม่มีเรื่องรอตัดสินใจ": "Nothing waiting for a decision", "คลังนี้ยังไม่มีช่องเก็บ": "This warehouse has no storage locations yet", "ยังไม่มีช่อง": "No locations yet", "ยังว่าง ยิงของลงกล่องนี้": "Empty — scan items into this box", "แพ็คครบแล้ว กดส่งออกได้": "Packing complete — you can dispatch", "ไม่มีแท็กลงกล่อง": "No tags put in the box", "แท็กเหล่านี้ลงกล่องแล้ว": "These tags are already in a box", "เกิดข้อผิดพลาด ลองอีกครั้ง": "Something went wrong, try again", "ต่อวิทยุไม่ได้": "Can't connect the RFID radio", "หัวอ่านไม่ตอบ": "Reader not responding", "ใช้ซ้ำ": "Reuse", "ไม่มีแท็ก": "No tag", "ยังไม่เจอ": "Not found yet", "เจอ": "Found", "ยังไม่ผูกกล่อง": "Not linked to a box", "รับโอน": "Transfer in", "รับคืน": "Return", "คืน": "Return", "เสียหาย": "Damaged", "พร้อมใช้": "Available", "หมดอายุ": "Expired", "ขาดแคลน": "Shortage", "กลุ่ม": "Group", "มูลค่า": "Value", "ส่วนต่าง": "Difference", "รวม": "Total", "ลำดับ": "No.", "ขนาด": "Size", "ชื่อสินค้า": "Product name", "รูปสินค้า": "Product photo", "ถ่ายรูปสินค้านี้": "Take a photo of this product", "ภาพหลัก": "Main photo", "ตั้งเป็นภาพหลัก": "Set as main photo", "เลือกรูป": "Choose photo", "หมวดสินค้า": "Product category", "แยกหมวดสินค้า": "By category", "รหัสหมวด": "Category code", "ชื่อหมวด": "Category name", "ไม่ระบุหมวด": "No category", "หมวดสินค้า (ว่าง = ไม่ระบุ)": "Product category (blank = none)", "งานที่ต้องให้ผู้จัดการอนุมัติ": "Tasks that need manager approval", "ปรับยอดเกินวงเงิน 100 หน่วยต่อรายการ เช่น ปรับสติ๊กเกอร์ Label จาก 200 เป็น 80 (ต่าง 120)": "Adjustments over 100 units per line, e.g. sticker label 200 to 80 (diff 120)", "ผลนับต่างจากระบบเกินวงเงิน เช่น นับช่อง OPEN-01 ได้ 40 ระบบมี 100 (ต่าง 60) รอผู้จัดการกดบันทึก": "Count differs from system by more than the limit, e.g. OPEN-01 counted 40, system 100 (diff 60), waits for manager to post", "ต่างไม่เกิน 100 หน่วย ทำเอง/บันทึกเองได้ ไม่เข้าคิวนี้": "Differences up to 100 units are done/posted by you and do not enter this queue" };
 const EN2_MARK = 1;
 Object.assign(EN, {"วิธีเก็บ": "How to store", "วิธีเก็บ / คำแนะนำหน้างาน (แสดงตอนรับและหยิบ เช่น ชั้นละ 10 แพ็ก ซ้อน 4 ชั้น)": "Storage instructions (shown when receiving and picking, e.g. 10 packs per layer, stack 4 high)"});
 Object.assign(EN, {"อ่านขั้นตอนการใช้งาน":"Read the steps","เมนูหลัก": "Main menu","เมนูลัด": "Quick actions","ไม่พบสินค้า": "No product found","ของในกล่อง": "Box contents","ช่องเก็บ": "Locations","เจ้าของสินค้า": "Stock owners","ผู้ใช้": "Users","ใบเบิก/ขาย": "Issue / sales orders","ช่องประจำ / จุดเติม": "Fixed slots / replenishment","ป้าย · ตั้งค่า · สำรองข้อมูล": "Labels · Settings · Backup","คงเหลือ": "On hand","เลือกสินค้า": "Choose product","วันเวลา": "Date / time","นำเข้า Excel/CSV": "Import Excel/CSV","แบบฟอร์ม": "Form","หยิบรวมหลายใบ": "Batch pick (several orders)","เลือกใบงาน": "Choose order","สร้างใบงาน เบิก / ขาย / โอน": "Create order: issue / sale / transfer","พื้น / จุดพัก": "Floor / staging","ไม่พบหน้านี้": "Page not found","ส่งให้": "Ship to","เลือก PO": "Choose PO","Appointment · ใบที่ยืนยันแล้ว": "Appointments · confirmed receipts","โซน A": "Zone A","โซน B": "Zone B","โซน C": "Zone C","ไม่พบใบเบิก": "No issue order found","จอง": "Reserved","SKU ที่มีของ": "SKUs in stock","ต่ำกว่าจุดสั่ง": "Below reorder point","เจ้าของ": "Owner","ใบ": "Docs","ครั้ง": "Times","เลือกหมวด": "Choose category","สั่น: เปิด": "Vibrate: on","สั่น: ปิด": "Vibrate: off","การสั่น": "Vibration","อ่านสั้น ๆ ก่อนเริ่มงาน": "A quick read before you start","เริ่มงาน": "Get started","เลือกชื่อ ใส่ PIN แล้วกด ✓": "Pick your name, enter your PIN, then tap ✓","หน้า \"งาน\" คืองานที่รอคุณ เรียงงานด่วนไว้บน (แถบแดง = เลยกำหนด)": "The \"Work\" page lists tasks waiting for you, most urgent on top (red bar = overdue)","ยิงไม่ติดกด \"พิมพ์เอง\"": "If a scan fails, tap \"Type it\"","เมื่อมีปัญหา": "When something goes wrong","เสียงต่ำ + แถบแดง = ยิงผิดหรือทำไม่ได้ อ่านข้อความบนแถบ": "Low tone + red bar = wrong scan or not allowed; read the message on the bar","ไม่ได้ใช้นาน ระบบออกจากระบบเอง เข้าใหม่ด้วย PIN": "After a while with no use you are signed out automatically; sign back in with your PIN","ย้าย/เก็บ": "Move / put away","รอเก็บเข้าแร็ค (0)": "Waiting to put away (0)","ไม่มีของรอเก็บ": "Nothing waiting to be put away","ยิงช่อง หรือเลือกใบนับ": "Scan a location or choose a count","50 ใบล่าสุด": "Latest 50","วันก่อน": "Previous day","วันถัดไป": "Next day","นัด": "Book","ถึงแล้ว": "Arrived","ยังไม่มา": "Not yet","นัดไว้": "Booked","นัดรถ": "Truck appointments","LPN ใหม่": "New LPN","เลือกป้าย": "Choose labels","เลือกโซน": "Choose zone","ป้ายที่จะพิมพ์": "Labels to print","ผู้ดูแลระบบ / Admin ทำได้ทุกอย่างเสมอ": "Admin can always do everything","ใช้เฉพาะคลังนี้ คลังอื่นตั้งแยกได้ (เปลี่ยนคลังที่หัวจอ)": "Applies to this warehouse only; other warehouses have their own (change warehouse at the top)","รับเกิน PO ได้ % (ตั้งรายผู้ขายได้)": "Over-receive PO by % (can be set per supplier)","รูปแบบรหัสช่อง (ใช้วาดผังแร็คและสร้างแร็ค)": "Location code format (used for the rack map and creating racks)","โซน-แร็ค-ชั้น-ช่อง  A-01-03-02": "Zone-Rack-Level-Slot  A-01-03-02","แร็ค-ชั้น-ช่อง  A01-03-02": "Rack-Level-Slot  A01-03-02","โซน-แร็ค-ชั้น  A-01-03": "Zone-Rack-Level  A-01-03","ปรับยอดหรือบันทึกผลนับเกินวงเงินนี้ ต้องให้ผู้จัดการทำ (0 = ไม่จำกัด)": "Adjustments or count results above this limit need a manager (0 = no limit)","ปรับได้ไม่เกิน (หน่วยฐาน)": "Adjust up to (base units)","หรือมูลค่าไม่เกิน (บาท)": "or value up to (THB)","ใบขายต้องแพ็คก่อนส่ง": "Sales orders must be packed before shipping","ยิงของลงกล่องครบและปิดทุกกล่องจึงกดส่งออกได้": "Ship is allowed only after every item is scanned into a box and all boxes are closed","ช่องจำนวนเริ่มว่าง พนักงานต้องนับแล้วใส่ ไม่ใส่ยอดตามใบให้": "The quantity field starts empty; staff must count and type it in (not pre-filled from the order)","ประตู / ลานรับของ สำหรับนัดรถ (บรรทัดละ 1 ประตู ว่าง = ไม่แยกประตู)": "Dock doors / yards for truck appointments (one per line; empty = no doors)","เหตุผลปรับยอดเพิ่มเติมของคลังนี้ (บรรทัดละ 1 ข้อ)": "Extra adjustment reasons for this warehouse (one per line)","แม่แบบป้าย ZPL (เครื่องพิมพ์ Zebra)": "ZPL label template (Zebra printer)","ใช้แม่แบบเริ่มต้น": "Use default template","ป้ายหัวแร็ค/ชั้น": "Rack / level labels","ป้าย LPN / พาเลท": "LPN / pallet labels","ป้ายสินค้า (รหัสภายใน)": "Product labels (internal code)","ป้ายกล่องตอนแพ็ค": "Pack box labels","เปิดเฉพาะที่หน้างานใช้ ที่ปิดอยู่จะไม่โผล่ในเมนู": "Turn on only what the site uses; disabled features disappear from the menus","รายงานจัดกลุ่ม ABC + แผนนับตามรอบ": "ABC report + cycle-count plan","แบ่งสินค้า A/B/C ตามมูลค่าที่เคลื่อนไหว บอกว่าควรนับถี่แค่ไหน": "Splits products into A/B/C by movement value and tells how often to count","ของโอนระหว่างคลัง \"อยู่ระหว่างขนส่ง\"": "Inter-warehouse transfers \"in transit\"","รายงานของที่ส่งแล้วแต่คลังปลายทางยังรับไม่ครบ": "Report of goods shipped but not yet fully received at the destination","ระบบอื่นดึงความเคลื่อนไหวสต็อกได้ที่": "Other systems can pull stock movements at","และส่งข้อมูลหลักเข้า": "and push master data to","รหัส API (ว่าง = ปิดการเชื่อม)": "API token (empty = integration off)","ที่อยู่ webhook (ว่าง = ไม่แจ้ง)": "Webhook URL (empty = no notification)","ออกจากระบบอัตโนมัติเมื่อไม่ได้ใช้ (นาที, 0 = ไม่ออก)": "Auto sign-out when idle (minutes, 0 = never)","แก้ข้อมูลหลัก (คลัง ช่อง สินค้า คู่ค้า)": "Edit master data (warehouses, locations, products, partners)","พนักงาน": "Operator","คุมสต็อก": "Inventory controller","ผู้จัดการ": "Manager","ผู้ดู": "Viewer","จัดการผู้ใช้ สิทธิ์ และค่าตั้งระบบ": "Manage users, permissions and system settings","สร้าง/แก้ PO และใบงาน": "Create / edit POs and orders","รับสินค้าเข้า": "Receive goods","ยกเลิกใบรับที่ยืนยันแล้ว": "Cancel confirmed receipts","ปิดยอด PO": "Close PO","เบิก–จ่าย": "Issue / dispatch","ยกเลิกจอง": "Cancel reservation","แพ็คที่เหลือทั้งหมดโดยไม่ยิง / เปิดกล่องที่ปิดแล้ว": "Pack all remaining without scanning / reopen closed boxes","ยกเลิกใบงานที่จอง / หยิบแล้ว (คืนของเข้าช่อง)": "Cancel reserved / picked orders (return stock to its location)","จัดเก็บและโอนย้ายสต็อก": "Put away and move stock","ตรวจนับและแจ้งยอดไม่ตรง": "Count and report discrepancies","สร้างใบนับ/อนุมัติผลนับ": "Create counts / approve count results","บาร์โค้ดในไฟล์ข้อมูลสินค้า": "Barcodes in the product data file","ป้ายและ LPN ในไฟล์ข้อมูล": "Labels and LPNs in the data file","ดูรายงานและส่งออก Excel": "View reports and export Excel","นำเข้า/ล้าง/รีเซ็ตข้อมูล": "Import / clear / reset data","ตอนขอ → นับได้": "At request → counted","สูญหาย": "Lost","ขอโดย": "Requested by","นับครบ รออนุมัติ": "Counted, awaiting approval","ตรวจยอดในช่อง เทียบกับระบบ": "Check the location against the system","ไม่มีต้นทุน": "No cost","ต้นทุน/หน่วย": "Cost / unit","ผู้สั่ง": "Ordered by","สั่งเมื่อ": "Ordered on","รอ (วัน)": "Waiting (days)","สั่ง": "Ordered","รับแล้ว": "Received","ค้างรับ": "Outstanding","ใบค้าง": "Open orders","ต้องการเมื่อ": "Needed by","กำหนด": "Due","ต้องการ": "Needed","หยิบแล้ว": "Picked","ยังไม่จอง": "Not reserved","ต้องเติม": "To replenish","จำนวนที่ต้องเติม": "Quantity to replenish","ช่องประจำ": "Fixed slot","มีอยู่": "On hand","เติมถึง": "Fill to","มูลค่ารวม": "Total value","งานค้าง": "Open tasks","ช่องใช้ %": "Locations used %","นับค้าง": "Counts pending","ปรับยอด 30 วัน": "Adjustments (30 days)","มูลค่าที่ปรับ": "Value adjusted","ช่องที่ใช้": "Locations used","รหัส": "Code","คงเหลือ (หน่วยฐาน)": "On hand (base unit)","จ่ายออก": "Issued","ยกมา": "Opening","ของบริษัทเอง": "Own stock","0-30 วัน": "0-30 days","31-60 วัน": "31-60 days","61-90 วัน": "61-90 days","เกิน 90 วัน": "Over 90 days","รับเมื่อ": "Received on","อายุ (วัน)": "Age (days)","ช่วง": "Range","กำลังขนส่ง": "In transit","เกิน 3 วัน": "Over 3 days","แพ็ก": "Pack","ช่องแร็ค": "Rack slots","ใช้ไป": "Used","ชั้น 1": "Level 1","ชั้น 2": "Level 2","ชั้น 3": "Level 3","ต้องสั่งเพิ่ม": "Needs reorder","จุดสั่งซื้อ": "Reorder point","สั่งแล้วรอรับ": "On order","ควรสั่งอีก": "Suggested order","หมดอายุแล้ว": "Expired","ภายใน 30 วัน": "Within 30 days","ภายใน 90 วัน": "Within 90 days","ถึงรอบนับ": "Count due","หยิบออก": "Picked out","% ของทั้งหมด": "% of total","นับทุก (วัน)": "Count every (days)","นับล่าสุด": "Last counted","ยังไม่เคย": "Never","นิ่ง 30 วัน": "Idle 30 days","นิ่ง 60 วัน": "Idle 60 days","นิ่ง 90 วัน": "Idle 90 days","นิ่ง 180 วัน": "Idle 180 days","สินค้าค้าง": "Stuck items","มูลค่าที่จม": "Value tied up","เคลื่อนไหวล่าสุด": "Last movement","นิ่งมา (วัน)": "Idle for (days)","ไม่มีเลขพัสดุ": "No tracking no.","กก.": "kg","ผู้ส่ง": "Shipped by","ชิ้น (หน่วยฐาน)": "pcs (base unit)","ผู้แพ็ค": "Packed by","ลด": "Decrease","ผู้ปรับ": "Adjusted by","ผูกตอนรับ": "Linked at receiving","แก้/ลบ": "Edit / delete","บาร์โค้ดใหม่": "New barcode","บาร์โค้ดเดิม": "Old barcode","ผู้ทำ": "By","เพิ่มคลัง": "Add warehouse","พิมพ์ป้าย": "Print labels","2 แร็ค": "2 racks","1 แร็ค": "1 rack","มีของ 1/2 ช่อง": "1 of 2 slots occupied","มีของทุกช่อง": "All slots occupied","แร็ค B-01": "Rack B-01","แร็ค C-01": "Rack C-01","3 ชั้น · 12 ช่อง": "3 levels · 12 slots","4 ช่อง": "4 slots","เพิ่มช่องเก็บ": "Add location","เพิ่มสินค้า": "Add product","จาก ERP": "From ERP","ทดสอบ webhook": "Test webhook","เพิ่มผู้จำหน่าย": "Add supplier","เพิ่มลูกค้า": "Add customer","เพิ่มเจ้าของสินค้า": "Add stock owner","เพิ่มผู้ใช้": "Add user","เพิ่มPO": "Add PO","เพิ่มใบเบิก/ขาย": "Add issue / sales order","เพิ่มช่องประจำ / จุดเติม": "Add fixed slot / replenishment","ส่งข้อมูลให้โปรแกรมพิมพ์": "Send data to the printing program","เปอร์เซ็นต์รับเกิน รูปแบบช่อง สิทธิ์": "Over-receive %, location format, permissions","ตรวจกฎธุรกิจในเครื่องนี้": "Run business-rule checks on this device","สำเนาข้อมูลทั้งคลัง": "Copy of all warehouse data","แทนที่ข้อมูลในเครื่องนี้": "Replace data on this device","ล้างของที่ลอง แล้วกลับเป็นตัวอย่าง": "Clear test data and go back to the sample","เริ่มจากว่าง": "Start empty","ล้างทั้งหมด แล้วตั้งคลังใหม่": "Clear everything and set up a new warehouse","ตารางรถเข้า เช็กอินรถถึง": "Truck schedule and check-in","ดูหรือยกเลิกใบที่รับไปแล้ว": "View or cancel receipts already posted","ต้องมีใบที่จองแล้วอย่างน้อย 2 ใบจึงหยิบรวมได้": "Batch picking needs at least 2 reserved orders","ยังไม่มีไฟล์แนบ": "No attachments yet","หมายเหตุของไฟล์ถัดไป": "Note for the next file","(ไม่บังคับ)": "(optional)","ข้อมูลจริง": "Live data","รันใหม่": "Run again","กดไก · Search": "Pull trigger · Search","กดไก · ยิงหรือค้นหา": "Pull trigger · scan or search","กดไก · Scan order number": "Pull trigger · scan order number","กดไก · Scan PO number": "Pull trigger · scan PO number","กดไก · ยิงช่องที่จะนับ": "Pull trigger · scan the location to count","กดไก · ยิงสินค้าในช่อง": "Pull trigger · scan products in the location","กดไก · Scan item": "Pull trigger · scan item","กดไก · Search products": "Pull trigger · search products","กดไก · ยิงช่อง LPN หรือสินค้า": "Pull trigger · scan location, LPN or product","1/1 รายการ · ช่องถูกล็อกจนกว่าจะบันทึกหรือยกเลิก": "1/1 items · location is locked until saved or cancelled","ยิงอะไรก็ได้จากหน้าแรก เช่น เลขใบงาน PO ป้ายช่อง สินค้า ระบบพาไปหน้าที่ถูก": "Scan anything from the home page (order no., PO, location label, product) and the app opens the right page","เปิดงาน \"รับ PO-…\" แล้วยิงสินค้า (ยิงบาร์โค้ดลังก็ได้)": "Open the \"Receive PO-…\" task and scan products (carton barcodes work too)","นับแล้วใส่จำนวนที่ได้จริง ไม่ต้องตรงกับ PO": "Count and enter what you actually got; it need not match the PO","ยิง Lot ถ้ากล่องไม่มีป้าย Lot กด \"ไม่มีป้าย Lot: ใช้วันที่รับ\"": "Scan the lot; if the box has no lot label tap \"No lot label: use receiving date\"","ยิงป้ายช่องที่จะวาง แล้วยืนยัน": "Scan the location label where you put it, then confirm","รับครบแล้วกด \"สรุปปิดยอด\"": "When everything is received tap \"Summary / close\"","เปิดงาน \"หยิบ SO-…\" ระบบจองของให้เอง": "Open the \"Pick SO-…\" task; the system reserves stock for you","เดินไปช่องที่บอก ยิงป้ายช่อง แล้วยิงสินค้า หรือ S/N ทีละตัว": "Walk to the location shown, scan its label, then scan the product or each S/N","นับแล้วใส่จำนวนที่หยิบได้จริง แล้วยืนยัน": "Count and enter what you really picked, then confirm","ของไม่อยู่ในช่องกด \"ไม่พบของ\" หยิบได้ไม่ครบให้ใส่เท่าที่ได้": "If the goods are not there tap \"Not found\"; if you can pick only part, enter what you got","ออกกลางทางได้ ของที่หยิบแล้วบันทึกไว้แล้ว": "You can leave midway; what you have picked is already saved","หน้าใบงาน → \"แพ็ค\" ระบบเปิดกล่องแรกให้": "Order page → \"Pack\": the first box opens automatically","ยิงของลงกล่อง: สินค้า (ทีละชิ้น) บาร์โค้ดลัง (ทั้งลัง) หรือ S/N": "Scan into the box: product (one by one), carton barcode (whole carton) or S/N","ของหลายชิ้นกด \"ใส่จำนวน\" แล้วพิมพ์จำนวนที่นับได้": "For several pieces tap \"Enter quantity\" and type the count","กล่องเต็มกด \"ปิดกล่อง\" ใส่น้ำหนักถ้าชั่ง กล่องถัดไปเปิดเอง": "When a box is full tap \"Close box\", enter the weight if you weighed it; the next box opens by itself","ใส่ผิดกด × ที่รายการเพื่อเอาออก": "If you added a wrong item tap × on it to remove it","ครบทุกชิ้นและปิดทุกกล่องแล้วกด \"ไปส่งออก\"": "When all items are in and all boxes closed tap \"Go to ship\"","หน้าใบงาน → \"ส่งออก\" กรอกขนส่ง เลขพัสดุ ทะเบียนรถ (ไม่บังคับ)": "Order page → \"Ship\": enter carrier, tracking no., vehicle plate (optional)","ยืนยันแล้วแก้ไม่ได้ ของออกจากคลังทันที": "Once confirmed it cannot be changed; stock leaves the warehouse immediately","ยิงสินค้า LPN หรือป้ายช่องต้นทาง": "Scan the product, LPN or source location label","ใส่จำนวน แล้วยิงป้ายช่องปลายทาง": "Enter the quantity, then scan the destination location label","เปิดงาน \"นับช่อง …\" ยิงป้ายช่อง": "Open the \"Count location …\" task and scan the location label","ยิงของ หรือใส่จำนวนที่นับได้ ไม่ต้องรู้ยอดในระบบ": "Scan the goods or enter what you counted; you don't need to know the system quantity","นับเสร็จกดบันทึก หัวหน้าเป็นคนอนุมัติผลต่าง": "When done tap Save; a manager approves any difference","หน้า \"รออนุมัติ\": อนุมัติปรับยอด ดูใบเลยกำหนด PO ค้าง": "\"For approval\" page: approve adjustments, see overdue orders and outstanding POs","ลูกค้ายกเลิก: หน้าใบงาน → \"ยกเลิกใบงาน\" ระบบคืนยอดเข้าช่องเดิมแล้วบอกว่าต้องเอาของกลับไปวางที่ไหน": "Customer cancelled: order page → \"Cancel order\"; the system restores stock to the original location and tells you where to put the goods back","แพ็ค: \"ใส่ที่เหลือทั้งหมด\" (ไม่ต้องยิง) และ \"เปิดกล่องเพื่อแก้\"": "Pack: \"Add all remaining\" (no scanning) and \"Reopen box to edit\"","ตั้งค่าคลัง: ต้องแพ็คก่อนส่ง / ต้องพิมพ์จำนวนเองตอนรับและหยิบ": "Warehouse settings: must pack before shipping / must type quantities when receiving and picking","ต่อเซิร์ฟเวอร์ไม่ได้: ไม่ต้องปิดแอป ระบบลองใหม่เอง หรือกด \"ลองอีกครั้ง\"": "Server unreachable: no need to close the app; it retries by itself, or tap \"Try again\"","DataWedge บน TC52: สร้างโปรไฟล์ให้แอปนี้ ส่งแบบ Keystroke (ไม่ใช่ Intent), เปิด": "DataWedge on TC52: create a profile for this app using Keystroke output (not Intent), enable","ยอดไม่ตรง 1 รายการ": "1 item differs","อนุมัติผลนับ F-01": "Approve count F-01","ผู้ดูแลระบบ": "Administrator","ใบนับ": "Counts"});
-Object.assign(EN, {"ของที่กรอกไว้ยังอยู่ ไปจุดที่ Wi-Fi แรงกว่าแล้วกด \"ลองอีกครั้ง\" ระบบส่งรายการเดิมซ้ำให้โดยไม่บันทึกซ้ำ": "What you entered is kept. Move to a spot with a stronger Wi-Fi signal and tap \"Try again\"; the same entry is re-sent without being saved twice","หรือกด \"ทำต่อไปก่อน\" ระบบเก็บรายการไว้ในเครื่องนี้แล้วส่งให้เองเมื่อมีเน็ต": "Or tap \"Continue for now\"; the entry is kept on this device and sent automatically when the network is back","ทำต่อไปก่อน": "Continue for now"});
+Object.assign(EN, {"ของที่กรอกไว้ยังอยู่ ไปจุดที่ Wi-Fi แรงกว่าแล้วกด \"ลองอีกครั้ง\" ระบบส่งรายการเดิมซ้ำให้โดยไม่บันทึกซ้ำ": "What you entered is kept. Move to a spot with a stronger Wi-Fi signal and tap \"Try again\"; the same entry is re-sent without being saved twice"});
 Object.assign(EN, {"รับ (รายการ)": "Received (lines)","รับ (จำนวน)": "Received (qty)","จ่าย (รายการ)": "Issued (lines)","จ่าย (จำนวน)": "Issued (qty)","เหลือ (วัน)": "Left (days)","รับ / หยิบ ต้องพิมพ์จำนวนเอง": "Receive / pick: type the quantity yourself","นัดรถ · ใบที่ยืนยันแล้ว": "Truck appointments · confirmed receipts","จุดพักรับ · Empty": "Receiving staging · empty","ยิงอะไรก็ได้จากหน้าแรก เช่น เลขใบงาน PO ป้ายช่อง สินค้า ระบบพาไปหน้าที่ใช่ให้": "Scan anything from the home page (order no., PO, location label, product) and the app opens the right page","ลูกค้ายกเลิก: หน้าใบงาน → \"ยกเลิกใบงาน\" ระบบคืนยอดเข้าช่องเดิมแล้วบอกว่าต้องเอาของไปวางคืนที่ไหน": "Customer cancelled: order page → \"Cancel order\"; the system restores the stock to its location and tells you where to put the goods back","ต่อเซิร์ฟเวอร์ไม่ได้: ไม่ต้องปิดแอป ระบบลองใหม่เอง หรือกด \"ลองอีกครั้ง\" ของที่กรอกไว้ยังอยู่ และไม่บันทึกซ้ำ": "Server unreachable: no need to close the app; it retries by itself, or tap \"Try again\". What you entered is kept and is never saved twice","DataWedge บน TC52: สร้างโปรไฟล์ให้แอปนี้ ส่งแบบ Keystroke (ไม่ใช่ Intent), เปิด Basic data formatting แล้ว Send ENTER ท้ายบาร์โค้ด, ไม่ส่ง TAB, และอย่าให้โปรไฟล์อื่นยิงทับแอปนี้": "DataWedge on TC52: create a profile for this app with Keystroke output (not Intent), enable Basic data formatting and Send ENTER after the barcode, do not send TAB, and make sure no other profile overrides this app","ด้วยรหัส API; ทุกครั้งที่มีการบันทึก ระบบแจ้ง webhook ให้ด้วย (เฉพาะโหมดเซิร์ฟเวอร์)": "using the API token; after every save the system also calls the webhook (server mode only)","เช่น D1\nD2\nลานหลัง": "e.g. D1\nD2\nBack yard","เช่น หมดอายุ\nตัวอย่างให้ลูกค้า": "e.g. Expired\nSample for customer","เช่น กล่องบุบ 2 ใบ": "e.g. 2 dented boxes","ยอดในช่องเปลี่ยนไปแล้วตั้งแต่ขอ (ตอนนี้ 146 ROLL) อนุมัติไม่ได้ ให้ไม่อนุมัติแล้วนับใหม่": "The location quantity changed since the request (now 146 ROLL); it cannot be approved. Reject it and count again","เมนูลัด": "Quick actions","ไทย": "Thai"});
 Object.assign(EN, {"กะงาน": "Shifts", "รหัสกะ": "Shift code", "ชื่อกะ": "Shift name", "เริ่ม (HH:MM)": "Start (HH:MM)", "เลิก (HH:MM ข้ามเที่ยงคืนได้)": "End (HH:MM, may cross midnight)", "ผลงานตามกะ": "Productivity by shift", "ค่าบริการ 3PL": "3PL billing", "มอบหมายงาน": "Assign", "มอบงานนี้ให้ใคร": "Assign this job to", "ใครก็ทำได้": "Anyone", "ขึ้นในรายการงานของทุกคน": "Shows in everyone's job list", "นอกกะ": "Off shift", "ผู้ทำ": "By", "เก็บ/ย้าย": "Put away/Move", "ปรับ/นับ": "Adjust/Count", "รวม": "Total", "เจ้าของ": "Owner", "รายการ": "Item", "อัตรา": "Rate", "เป็นเงิน": "Amount", "รวม (บาท)": "Total (THB)", "ช่วง": "Period", "ค่าเก็บ (หน่วย-วัน)": "Storage (unit-days)", "ค่าเก็บ (ลบ.ม.-วัน)": "Storage (cbm-days)", "รับเข้า (หน่วย)": "Inbound (units)", "รับเข้า (รายการ)": "Inbound (lines)", "จ่ายออก (หน่วย)": "Outbound (units)", "จ่ายออก (ใบส่ง)": "Outbound (orders)", "แพ็ค (กล่อง)": "Packing (boxes)", "ค่าบริการรายเดือน": "Monthly fee", "ค่าเก็บ ต่อหน่วยฐาน ต่อวัน (บาท)": "Storage per base unit per day (THB)", "ค่าเก็บ ต่อ ลบ.ม. ต่อวัน (ใช้ปริมาตรสินค้า)": "Storage per cbm per day (uses product volume)", "ค่ารับเข้า ต่อหน่วยฐาน": "Inbound per base unit", "ค่ารับเข้า ต่อรายการที่รับ": "Inbound per received line", "ค่าจ่ายออก ต่อหน่วยฐาน": "Outbound per base unit", "ค่าจ่ายออก ต่อใบส่ง": "Outbound per shipped order", "ค่าแพ็ค ต่อกล่อง": "Packing per box", "ค่าบริการคงที่ ต่อเดือน": "Fixed fee per month", "เป็นผู้ใช้ของเจ้าของสินค้า (3PL: ดูได้แค่รายงานของตัวเอง)": "Owner user (3PL: sees only their own reports)", "ผู้ใช้ของเจ้าของสินค้าดูได้เฉพาะรายงานของตัวเอง": "Owner users can only view their own reports", "รายงานนี้ไม่เปิดให้ผู้ใช้ของเจ้าของสินค้า": "This report is not available to owner users", "ลำดับหยิบของลูกค้านี้": "Pick order for this customer", "ตามระบบ (รับก่อนจ่ายก่อน)": "System default (first in, first out)", "FIFO รับก่อนจ่ายก่อน": "FIFO first in, first out", "LIFO รับทีหลังจ่ายก่อน": "LIFO last in, first out", "FEFO หมดอายุก่อนจ่ายก่อน": "FEFO first expiry, first out", "รับของที่เหลืออายุอย่างน้อย (วัน)": "Minimum remaining shelf life (days)", "ขอ lot เดียวต่อรายการ (ถ้ามี lot ที่พอ)": "Single lot per line (when one lot is enough)", "ชื่อ (English)": "Name (English)", "จำทั้งกลุ่ม": "Remember the whole group", "กฎแท็ก RFID ของผู้ขาย": "Vendor RFID tag rules", "ไม่ต้องตั้งก็ได้": "Optional", "ตั้งไว้แล้ว": "Set"});
 Object.assign(EN, {"แป้นพิมพ์เป็นภาษาไทย ไม่รับ PIN · สลับเป็น EN ด้วย ~ หรือ Alt+Shift แล้วพิมพ์ใหม่": "Keyboard is in Thai; PIN not accepted · switch to EN with ~ or Alt+Shift and retype", "แป้นพิมพ์เป็นภาษาไทย ไม่รับ PIN กรุณาสลับเป็น EN (กด ~ หรือ Alt+Shift) แล้วพิมพ์ใหม่": "Keyboard is in Thai; PIN not accepted. Switch to EN (~ or Alt+Shift) and retype", "แป้นพิมพ์เป็นภาษาไทย กดตัวเลขแถวบนหรือแป้นตัวเลขด้านขวา หรือสลับเป็น EN ด้วย ~": "Keyboard is in Thai; use the number row or keypad, or switch to EN with ~", "แป้นพิมพ์เป็นภาษาไทย ระบบอ่านบาร์โค้ดเป็นภาษาอังกฤษให้แล้ว (สลับเป็น EN ด้วย ~ หรือ Alt+Shift)": "Keyboard is in Thai; barcode read as English (switch to EN with ~ or Alt+Shift)"});
@@ -4761,7 +4904,7 @@ const Feedback = {
       if (navigator.vibrate) navigator.vibrate(a);
     } catch (e) { /* ไม่รองรับ */ }
   },
-  done(msg) { if (this.noVib()) { this.bar('ok', 'check', msg, 1800); this.flash('ok', 1400); this.tone([[660, .1], [880, .1], [1320, .3]], 'sine', .3); return; } this.ok(msg); this.buzz('done'); },
+  done(msg) { if (this.noVib()) { this.bar('ok', 'check', Q.say(msg), 1800); this.flash('ok', 1400); this.tone([[660, .1], [880, .1], [1320, .3]], 'sine', .3); return; } this.ok(msg); this.buzz('done'); },
   /** กรอบสีทั้งจอ: มองจากหางตาก็รู้ว่าผ่านหรือไม่ผ่าน ไม่ต้องอ่านข้อความ */
   flash(cls, ms) { document.body.dataset.flash = cls; clearTimeout(this.ft); this.ft = setTimeout(() => { delete document.body.dataset.flash; }, ms); },
   tone(list, type, gain = .18) {
@@ -4775,7 +4918,7 @@ const Feedback = {
   keep(m) { const r = this.recent || (this.recent = []); r.push(new Date().toTimeString().slice(0, 8) + ' ' + String(m).slice(0, 120)); if (r.length > 5) r.shift(); },
   bar(cls, icon, msg, ms) { toastEl.className = 'show ' + cls; toastEl.innerHTML = ic(icon) + `<span>${esc(msg)}</span>`; clearTimeout(this.timer); this.timer = setTimeout(() => this.hide(), ms); },
   hide() { toastEl.classList.remove('show'); },
-  ok(msg) { this.bar('ok', 'check', msg, 1800); if (this.noVib()) { this.flash('ok', 1000); this.tone([[880, .1], [1320, .16]], 'sine', .3); return; } this.flash('ok', 600); this.tone([[880, .07], [1320, .11]], 'sine'); this.buzz('ok'); },
+  ok(msg) { this.bar('ok', 'check', Q.say(msg), 1800); if (this.noVib()) { this.flash('ok', 1000); this.tone([[880, .1], [1320, .16]], 'sine', .3); return; } this.flash('ok', 600); this.tone([[880, .07], [1320, .11]], 'sine'); this.buzz('ok'); },
   /** กดปุ่มตัวเลข (PIN/แป้นสั้น): เสียงคลิกสั้นเหมือนแป้นของระบบ + สั่นเบา (เครื่องไม่มีมอเตอร์สั่นได้แค่เสียง) */
   key() { this.tone([[2200, .012], [1700, .01]], 'square', .07); if (!this.noVib()) this.buzz([60]); },
   /** สั่นเบาทุกครั้งที่แตะปุ่มในระบบ (ไม่มีเสียง) เครื่องไม่มีมอเตอร์สั่นก็ไม่ทำอะไร */
@@ -5071,7 +5214,8 @@ document.addEventListener('pointerdown', e => { const b = e.target.closest && e.
 document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-step]')) e.preventDefault(); });
 document.addEventListener('focusin', e => { if (e.target.id === 'qty') e.target.select(); });
 /* v.395: หน้าเข้าระบบ (จอกว้าง) ไม่ให้เบราว์เซอร์เลื่อนกล่องขึ้นเองเมื่อโฟกัสช่องค้นหา ซึ่งทำให้หัวการ์ดหลุดจอ */
-const gateKeepTop = () => { if (!document.body.classList.contains('gate')) return; for (let p = document.activeElement && document.activeElement.parentElement; p; p = p.parentElement) { if (p.scrollTop) p.scrollTop = 0; if (p.scrollLeft) p.scrollLeft = 0; } if (window.scrollY) window.scrollTo(0, 0); };
+/* v.451: เฉพาะช่องค้นหาเท่านั้น เดิมแตะชื่อคนก็เด้งกลับบนสุด นิ้วไปโดนที่อื่น แตะกี่ครั้งก็ไม่ติด (คนที่อยู่ล่างจอเข้าระบบไม่ได้) */
+const gateKeepTop = () => { if (!document.body.classList.contains('gate') || !document.activeElement || document.activeElement.id !== 'lq') return; for (let p = document.activeElement && document.activeElement.parentElement; p; p = p.parentElement) { if (p.scrollTop) p.scrollTop = 0; if (p.scrollLeft) p.scrollLeft = 0; } if (window.scrollY) window.scrollTo(0, 0); };
 document.addEventListener('focusin', () => { gateKeepTop(); requestAnimationFrame(gateKeepTop); setTimeout(gateKeepTop, 60); }, true);
 const dateLot = () => { const d = new Date(); return 'R' + String(d.getFullYear()).slice(2) + pad(d.getMonth() + 1) + pad(d.getDate()); };
 /** ข้อความวงเงินปรับยอดของคลังที่เลือก: ส่วนต่างไม่เกินวงเงินทำเองได้ (เท่ากับวงเงินยังทำเองได้) มากกว่านั้นต้องให้ผู้จัดการอนุมัติ */
@@ -5110,7 +5254,7 @@ const Sheet = {
     sheetEl.innerHTML = `<section role="dialog" aria-modal="true" aria-label="${esc(o.title)}"><div class="shead"><h2>${esc(o.title)}</h2><button type="button" class="ico" data-act="closeSheet" aria-label="ปิด">${ic('x')}</button></div><div class="sbody">${o.body}</div>${o.foot ? `<div class="sfoot">${o.foot}</div>` : ''}</section>`;
     sheetEl.classList.add('show'); $('#app').inert = true; if (this.scan) Scanner.focus(); else sheetEl.querySelector('.shead .ico').focus({ preventScroll: true });
   },
-  close(v) { if (!sheetEl.classList.contains('show')) return; sheetEl.classList.remove('show'); sheetEl.innerHTML = ''; $('#app').inert = false; const d = this.done; this.done = this.scan = null; this.act = {}; if (d) d(v); if (this.from && this.from.isConnected) this.from.focus({ preventScroll: true }); Scanner.focus(); },
+  close(v) { if (!sheetEl.classList.contains('show')) return; sheetEl.classList.remove('show'); sheetEl.innerHTML = ''; $('#app').inert = false; const d = this.done; this.done = this.scan = null; this.act = {}; if (d) d(v); if (App.stale) setTimeout(() => { if (App.stale && !sheetEl.classList.contains('show')) App.again(); }); if (this.from && this.from.isConnected) this.from.focus({ preventScroll: true }); Scanner.focus(); },
   confirm(title, body, label, icon, red) { return new Promise(res => this.open({ title, body, foot: `<button class="btn main ${red ? 'red' : ''}" data-act="yes">${ic(icon)}${label}</button>`, act: { yes: () => this.close(true) }, onClose: v => res(v === true) })); },
   card: (x, i) => `<button class="card ${x.on ? 'on' : ''}${x.tone ? ' t-' + x.tone : ''}" data-act="sel" data-i="${i}"><span class="row">${x.img ? `<img class="pth" data-pimg="${esc(x.img)}" alt="" style="width:40px;height:40px;flex:none">` : ic(x.icon)}<span class="grow"><b>${esc(x.label)}</b><br><span class="mute small">${esc(x.sub || '')}</span></span>${x.on ? ic('check') : ''}</span></button>`,
   /** v.425: ชีตเลือกที่ค้นจากเซิร์ฟเวอร์ทีละหน้า · load(q, off) => { rows: [{label, sub, icon, img, value}], total } · first = หน้าแรกที่โหลดมาแล้ว
@@ -5169,37 +5313,55 @@ const App = {
       DB.load(); if (DB.fresh) { DB.fresh = false; try { DB.save(await demoDb()); } catch (e) { console.error(e); } }   // เปิดครั้งแรก: ข้อมูลตัวอย่างครบทุกรายงาน
     }
     window.addEventListener('hashchange', () => { if (!this._entering) this.route(); }); window.addEventListener('popstate', () => this.pop()); await this.enter();
-    if (!API) DB.check(); if (window.indexedDB) Repo.fileKeys().then(k => Files.prune(k)).catch(() => {}); Update.start();
+    if (!API) DB.check(); if (window.indexedDB) Net.quiet(() => Repo.fileKeys()).then(k => Files.prune(k)).catch(() => {}); Update.start();
   },
   /** อ่านผู้ใช้/คลัง แล้วเข้าหน้าปัจจุบัน ถ้ายังไม่มีให้ไปหน้าตั้งค่าเริ่มต้นก่อน */
   async enter(h) {
     this._entering = true;
     try {
-      const s = await Repo.session(); document.body.classList.toggle('practice', !!s.practice); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; LOC_PAT = this.settings.loc_pattern || 'ZRLS'; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; this.hasExpiry = !!s.has_expiry;
+      const s = await Repo.session(); document.body.classList.toggle('practice', !!s.practice); this.user = s.user; this.wh = s.wh; this.logged = s.logged; keepFor(s.logged && s.user && s.wh ? `${s.user.user_id}@${s.wh.wh_id}` : ''); this.perms = s.perms || {}; this.settings = s.settings || {}; LOC_PAT = this.settings.loc_pattern || 'ZRLS'; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; this.hasExpiry = !!s.has_expiry;
       const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header();
       if (h && location.hash !== h) location.hash = h;
-      await this.route();
+      Q.tidy(!!s.practice); Q.paint(); await this.route();
       await DevLocal.afterEnter();
-    } finally { this._entering = false; }
+    } catch (e) { if (!API || e.code !== 'OFFLINE') throw e; const g = !this.ready || !this.logged; document.body.classList.toggle('gate', g); if (g) $('#nav').style.display = $('header').style.display = 'none'; this.offline(() => this.enter(h)); }   // เปิดแอปตอนไม่มีเน็ต: เดิมจอว่างไปตลอดแม้เน็ตกลับมาแล้ว
+    finally { this._entering = false; }
   },
+  /** เปิดหน้าไม่ได้เพราะไม่มีเน็ต: บอกตรง ๆ พร้อมปุ่มลองใหม่ (เดิมหน้าเก่าค้างอยู่ใต้ที่อยู่ใหม่ กดเมนูซ้ำไม่ติด ปุ่มหลักเทา และชวนให้ทำรายการเดิมซ้ำ) เน็ตกลับมาแล้วเปิดให้เอง */
+  offline(go, counted, saved) {
+    const old = this.screen, n = Q.mine().length, S = this.screen = { off: true, hash: location.hash, stack: ['main'], parent: old && old.hash === location.hash ? old.parent : undefined, act: { again: () => { Q.off = 0; return go(); } },
+      html: () => `<div class="pane">${saved ? `<div class="notice ok">${ic('check')}<span>รายการล่าสุดบันทึกแล้ว ไม่ต้องทำซ้ำ</span></div>` : ''}${Net.kept(n)}<div class="empty">${ic('alert')}<b>ยังเปิดหน้านี้ไม่ได้</b><span>ต่อเซิร์ฟเวอร์ไม่ได้ ไปจุดที่ Wi-Fi แรงกว่า พอมีเน็ตหน้านี้จะเปิดให้เอง</span></div>${act(btn('again', 'reset', 'ลองอีกครั้ง'))}</div>`,
+      after() { if (S.check || !API) return; let t = 0; S.check = async () => { clearTimeout(t); if (App.screen !== S || Tour.saved) return; const x = Net.ask_ || App.routing || document.hidden ? {} : await Net.post(API, 'session', []); if (App.screen !== S) return; if (x.j && !App.routing) { Q.off = 0; if (x.j.result) Alerts.mode(!!x.j.result.practice); return go(); } clearTimeout(t); t = setTimeout(S.check, 4000); }; t = setTimeout(S.check, 2000); } };
+    if (!counted && old && old.stack && old.hash === location.hash && !this.routing) this.spare += old.stack.length - 1;   // ขั้นที่ค้างในประวัติของหน้าเดิม ปุ่มย้อนกลับของเครื่องจะได้ไม่ต้องกดหลายครั้ง
+    this.render();
+  },
+  /** โหลดหน้านี้ใหม่จากงานเบื้องหลัง · มีแผ่นอื่นเปิดกรอกค้างอยู่ = รอให้ปิดก่อน ของที่พิมพ์จะได้ไม่หาย */
+  again(sheet) { if (sheetEl.classList.contains('show') && sheetEl.firstElementChild !== sheet) { this.stale = true; return; } return this.route(true); },
+  /** ช่วงซ้อม: บอกเซิร์ฟเวอร์ว่าเครื่องนี้เปิดหน้าไหน จอ PC จะได้โชว์บาร์โค้ดของขั้นนั้น · ในบทเรียนเป็นข้อมูลจำลอง ไม่ต้องบอก (เดิมเรียกแล้วพัง หน้าไม่เปิดอีกเลย) */
+  tellFocus(h) { if (API && !Tour.saved && document.body.classList.contains('practice') && !h.startsWith('#/practice')) Net.quiet(() => Repo.practice('focus', App.ctx, h)).catch(() => {}); },
   get ready() { return !!(this.user && this.wh); },
   can(k) { return !!this.perms[k]; },
   header() { $('#btnWh').innerHTML = `${ic('warehouse')}<span class="cut">${esc(nm(this.wh, 'wh_name'))}</span>${ic('down')}`; $('#btnUser').innerHTML = `<span>${esc(nm(this.user, 'full_name'))}</span>${ic('user')}`; Bell.paint(); },
   go(h) { if (location.hash === h) this.route(); else location.hash = h; },
-  async route() {
-    const h = location.hash || this.home(), [sec, ...p] = h.slice(2).split('/');
+  async route(again) {
+    this.stale = false; const h = location.hash || this.home(), [sec, ...p] = h.slice(2).split('/');
     if (sec === 'rfid' && (!Rfid.ready || !p[0])) { location.replace((p[1] === 'receive' || p[1] === 'issue') && p[2] ? `#/${p[1]}/${p[2]}` : (JOB_HOME[p[1]] || '#/stock')); return; }
     if (this.ready && this.logged && (!ROUTES[sec] || (DENY[this.user.role] || []).includes(sec) || (this.user.owner_id && !['report', 'me', 'help'].includes(sec)) || (sec === 'report' && !this.can('report')) || (sec === 'settings' && !this.can('users')) || (sec === 'problems' && !this.can('master')) || (sec === 'audit' && !this.can('audit')) || (sec === 'selftest' && !PROG.on))) { location.replace(this.home()); return; }
     const make = !this.ready ? setupScreen : !this.logged ? loginScreen : ROUTES[sec], n = ++this.seq;
     /* สต็อก: แตะการ์ดแล้วเปิดรายละเอียด ต้องคงตำแหน่งลิสต์เดิมไว้ ไม่เลื่อนกลับบนสุด */
     const keepY = sec === 'stock' && this.lastSec === 'stock' ? mainEl.scrollTop : null, keepL = sec === 'stock' && this.lastSec === 'stock' ? (mainEl.querySelector('.split > .list') || { scrollTop: null }).scrollTop : null;
     Rfid.halt(); Bars.show();
-    if (API && document.body.classList.contains('practice') && !location.hash.startsWith('#/practice')) Repo.practice('focus', App.ctx, location.hash).catch(() => {});
-    this.hash = location.hash; this.routing = true; this.spare = 0; Paged.n = {}; if (sec !== 'stock') lastQuery = ''; Sheet.close(); Hold.stop();
+    this.tellFocus(location.hash);
+    const o = this.screen; this.spare = o && o.stack && o.hash === location.hash && this.hash === location.hash ? this.spare + o.stack.length - 1 : 0;   // โหลดหน้าเดิมซ้ำ (ส่งของที่เก็บไว้แล้ว): ขั้นที่ค้างในประวัติของเครื่องยังอยู่ ปุ่มย้อนกลับจะได้ไม่ต้องกดเปล่าหลายครั้ง
+    this.hash = location.hash; this.routing = true; Paged.n = {}; if (sec !== 'stock') lastQuery = ''; Sheet.close(); Hold.stop();
     document.body.dataset.sec = ['selftest', 'labels', 'print', 'settings', 'grlist', 'problems', 'audit'].includes(sec) ? 'master' : sec === 'dock' || (sec === 'files' && p[0] === 'PO') ? 'receive' : sec === 'files' && p[0] === 'ISSUE' ? 'issue' : sec === 'count' || sec === 'adjreq' || sec === 'files' || (sec === 'rfid' && (p[1] === 'count' || p[1] === 'stock' || !p[1])) ? 'stock' : sec === 'rfid' && JOB_HOME[p[1]] ? p[1] : ROUTES[sec] ? sec : 'receive';
     this.navKey = navOf(sec, p); this.mark();
-    try { const s = await make(p); if (n !== this.seq) return; this.screen = s; s.stack = s.stack || ['main']; this.render(keepY === null); if (keepY !== null) mainEl.scrollTop = keepY; const L = keepL !== null && mainEl.querySelector('.split > .list'); if (L) L.scrollTop = keepL; this.lastSec = sec; }
-    catch (e) { if (n !== this.seq) return; Feedback.bad(e.message); if (!(e instanceof RepoError)) console.error(e); if (p.length) location.replace('#/' + sec); }
+    try { const s = await make(p); if (n !== this.seq) return; this.screen = s; s.hash = this.hash; s.stack = s.stack || ['main']; this.render(keepY === null); if (keepY !== null) mainEl.scrollTop = keepY; const L = keepL !== null && mainEl.querySelector('.split > .list'); if (L) L.scrollTop = keepL; this.lastSec = sec; }
+    catch (e) {
+      if (n !== this.seq) return; if (API && e.code === 'OFFLINE') { this.routing = false; return this.offline(() => this.route(again), true); }
+      const up = again === true && e instanceof RepoError && this.screen && this.screen.parent; if (up && up !== location.hash) { location.replace(up); return; }   // โหลดซ้ำหลังส่งของที่เก็บไว้ แล้วงานของหน้านี้จบพอดี (หยิบครบ): กลับหน้าก่อนหน้า ไม่ขึ้นแดงว่าไม่มีรายการ
+      Feedback.bad(e.message); if (!(e instanceof RepoError)) console.error(e); if (p.length) location.replace('#/' + sec);
+    }
     finally { if (n === this.seq) { this.routing = false; if (window.AndroidRfid && AndroidRfid.setTriggerMode) AndroidRfid.setTriggerMode(sec === 'rfid'); } }
   },
   render(top) {
@@ -5218,6 +5380,9 @@ const App = {
   async rewind(to) { const s = this.screen; this.spare += s.stack.length - 1; s.stack = [to || s.stack[0]]; },
   back() { const s = this.screen; if (s.stack.length > 1) { s.stack.pop(); this.spare++; this.render(); } else this.go(s.parent || '#/' + document.body.dataset.sec); },
   async error(e) {
+    if (e.code === 'DONE') return;   // บอกคนและโหลดหน้าใหม่ไปแล้วที่ Doubt.tell
+    if (API && e.code === 'OFFLINE' && !this.routing && this.screen && !this.screen.off && Q.mine().some(x => x.h === location.hash && !Q.held(x))) return this.offline(() => this.route(true));   // เพิ่งเก็บรายการของหน้านี้ไว้ แต่โหลดยอดใหม่ไม่ได้: ไม่ทิ้งจอที่ยังเป็นยอดเดิมไว้ให้ทำซ้ำ
+    if (API && e.code === 'OFFLINE' && !this.routing && this.screen && !this.screen.off && Doubt.saved === location.hash) return this.offline(() => this.route(true), false, true);   // บันทึกสำเร็จแล้ว แต่โหลดยอดใหม่ไม่ได้
     Feedback.bad(e instanceof RepoError ? e.message : 'เกิดข้อผิดพลาด ลองอีกครั้ง'); if (!(e instanceof RepoError)) console.error(e);
     if (e.code === 'VERSION' && this.screen.reload) { await this.screen.reload(); this.render(); }
   },
@@ -5282,7 +5447,7 @@ const Dots = {
   async nav(fetchNow) {
     try {
       if (typeof App === 'undefined' || !App.logged || !App.user || document.body.classList.contains('gate')) return;
-      if (fetchNow !== false && Date.now() - this.last > 8000) { this.last = Date.now(); const w = await Repo.work(App.ctx); const ids = a => (a || []).filter(x => x.k !== 'low' && x.href).map(x => x.href); this.items = { todo: ids(w.boss), work: ids((w.mine || []).filter(x => x.me)) }; Bell.set(bellsVisible(w, App.user.role).length); }
+      if (fetchNow !== false && Date.now() - this.last > 8000) { this.last = Date.now(); const w = await Net.quiet(() => Repo.work(App.ctx)); const ids = a => (a || []).filter(x => x.k !== 'low' && x.href).map(x => x.href); this.items = { todo: ids(w.boss), work: ids((w.mine || []).filter(x => x.me)) }; Bell.set(bellsVisible(w, App.user.role).length); }
       const seen = this.load();
       for (const k of ['todo', 'work']) { const a = document.querySelector('#nav a[href="#/' + k + '"]'); if (a) a.classList.toggle('nw', this.items[k].some(h => !seen.has(h))); }
     } catch (e) { /* เงียบ: ไม่ให้จุดแดงรบกวนการใช้งาน */ }
@@ -5413,12 +5578,14 @@ const Idle = {
 /** ทุกตำแหน่ง: มีงานใหม่เข้ามาขณะเปิดแอปอยู่ ให้สั่นเตือนและขึ้นแถบสั้น ๆ (เช็กทุก 45 วินาที ข้ามตอนแอปอยู่เบื้องหลัง · ไม่นับของต่ำกว่าจุดสั่ง) */
 const Alerts = {
   seen: null, uid: 0,
-  start() { setInterval(() => Alerts.tick().catch(() => {}), 45e3); if (API) setInterval(() => { if (!document.hidden) fetch(API + '/health', { cache: 'no-store' }).then(r => r.json()).then(j => document.body.classList.toggle('practice', !!j.practice)).catch(() => {}); }, 20e3); },
+  start() { setInterval(() => Alerts.tick().catch(() => {}), 45e3); if (API) setInterval(() => { if (!document.hidden) fetch(API + '/health', { cache: 'no-store' }).then(r => r.json()).then(j => Alerts.mode(!!j.practice)).catch(() => {}); }, 20e3); },
+  /** มีคนเริ่มหรือจบซ้อมที่เครื่องอื่น · ระหว่างบทเรียนไม่แตะ (จบบทเรียนแล้ว App.enter อ่านใหม่เอง) */
+  mode(on) { if (Tour.saved) return; const c = document.body.classList, was = c.contains('practice'); c.toggle('practice', on); if (was && !on) { Q.tidy(false); if (App.logged && !App.routing) App.again(); Q.tick(); } },
   async tick() {
     if (document.hidden || !App.logged || !App.user || document.body.classList.contains('gate')) { Alerts.seen = null; return; }
     if (!API || Net.ask_ || (Net.el && !Net.el.hidden)) return;   // โหมดในเครื่อง / กำลังขึ้นกล่อง "ต่อไม่ได้" อยู่ ห้ามแย่งจอ
     try { const h = await fetch(API + '/health', { cache: 'no-store' }); if (!h.ok) return; } catch (e) { return; }   // เช็กเงียบ ๆ ก่อน ไม่ให้การเช็กเบื้องหลังเด้งกล่องออฟไลน์ใส่หน้าคนใช้
-    const w = await Repo.work(App.ctx), list = bellsVisible(w, App.user.role), keys = new Set(list.map(bellKey));
+    const w = await Net.quiet(() => Repo.work(App.ctx)), list = bellsVisible(w, App.user.role), keys = new Set(list.map(bellKey));
     Bell.set(list.length);
     if (Alerts.uid !== App.user.user_id) { Alerts.uid = App.user.user_id; Alerts.seen = null; }
     const fresh = Alerts.seen ? [...keys].filter(k => !Alerts.seen.has(k)) : [];
@@ -5479,9 +5646,8 @@ const locBig = loc => !loc || !loc.location_id ? (loc ? `<b class="mono" style="
 const noPal = '<span class="pill">ไม่อยู่บนพาเลท</span>';
 /** สถานะพาเลทบนการ์ดสต็อก: LPN + วางบนแร็คหรือพื้น + ซ้อนบน LPN ไหน; ไม่มีพาเลท = วางหลวม */
 const palStatus = x => { if (!x.pallet) return noPal; const floor = x.location && x.location.storage_mode !== 'RACK'; return `<span class="pill">${ic('pallet')}<span class="mono">${esc(x.pallet.lpn)}</span></span><span class="pill ${floor ? 'warn' : 'ok'}">${floor ? 'วางพื้น' : 'บนแร็ค'}</span>${x.parent_lpn ? `<span class="pill info">ซ้อนบน ${esc(x.parent_lpn)}</span>` : ''}`; };
-/** อ่านรหัสช่องเป็นคำ: โซน A · แร็ค A-01 · ชั้น 2 · ช่อง 1 (รหัสที่ไม่มีเลขช่องบอก "ไม่แบ่งช่อง") */
-const locWords = l => { const p = lpParts(l); if (p.zone === LP_FLOOR) return isRcv(l) ? 'จุดพักรับ' : { FLOOR: 'วางพื้น', BULK: 'กองรวม' }[l.storage_mode] || l.storage_mode;
-  return [`โซน ${p.zone}`, `แร็ค ${p.rack}`, `ชั้น ${Number(p.level)}`, p.slot ? `ช่อง ${Number(p.slot)}` : 'ไม่แบ่งช่อง'].join(' · '); };
+/** ข้อความสั้นของรายการที่เก็บไว้ส่งทีหลัง: ท่อนที่ว่างไม่ใส่ */
+const words_ = (...v) => v.filter(Boolean).join(' · '), prodTxt = p => `${p.sku} ${p.product_name || nm(p, 'product_name') || ''}`.trim();
 const packTxt = (q, p) => { const t = packs(q, p.uoms, p.base_label); return t ? `<span class="pill">${ic('box')}${esc(t)}</span>` : ''; };
 /** ระดับหน่วยเล็ก→ใหญ่ + คู่แปลง 1 ใหญ่ = N เล็ก (ใช้ทั้งบรรทัดการ์ดและชีตดูหน่วย) */
 const uomLevels = (p, uoms) => [{ q: 1, n: baseName(p), code: p.base_uom }, ...(uoms || []).filter(u => !u.is_base && Number(u.qty_per_base) > 0).map(u => ({ q: Number(u.qty_per_base), n: uomName(u.uom_code), code: u.uom_code }))].sort((a, b) => a.q - b.q);
@@ -5624,6 +5790,9 @@ async function dockScreen() {
 /** ช่องค้นหามาตรฐานของหน้ารายการ: พิมพ์แล้ววาดใหม่เฉพาะกล่อง [data-list] (โฟกัสไม่หลุด) คำค้นและตัวกรองจำไว้จนออกจากแอป */
 const KEEP = {};
 const keepOf = k => KEEP[k] || (KEEP[k] = {});
+/** เครื่องเดียวใช้หลายคน: เปลี่ยนคนหรือคลังแล้วล้างตัวกรองที่จำไว้ คนถัดไปจะได้ไม่เห็นงานไม่ครบ */
+let keepWho = '';
+const keepFor = who => { if (who === keepWho) return; keepWho = who; Doubt.clear(); lastQuery = ''; Object.keys(KEEP).forEach(k => delete KEEP[k]); };
 const Find = {
   box: (q, n, ph = 'ค้นหา') => `<label class="fld fsearch lsearch">${ic('search')}<input type="search" data-find inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="${ph}" aria-label="${ph}" value="${esc(q || '')}"><span class="mute small fcount">${q ? fmt(n) : ''}</span></label>`,
   hit: (q, ...v) => !q || norm(v.filter(Boolean).join(' ')).includes(norm(q)),
@@ -5638,13 +5807,12 @@ const Find = {
 document.addEventListener('input', e => { if (e.target.hasAttribute && e.target.hasAttribute('data-find') && App.screen && App.screen.find) App.screen.find(e.target.value); });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.hasAttribute && e.target.hasAttribute('data-find')) { e.preventDefault(); e.target.blur(); } });
 const DAYS = [['', 'ทุกช่วง'], ['1', 'วันนี้'], ['7', '7 วันล่าสุด'], ['30', '30 วันล่าสุด'], ['365', '1 ปีล่าสุด']];
-const sinceDay = n => { const d = new Date(); d.setDate(d.getDate() - Number(n) + 1); return dt(d).slice(0, 10); };
 /** ตัวกรองหน้ารายการเอกสาร (ใบเบิก/รับเข้า): ประเภท + สถานะ เป็นปุ่มเปิดรายการเลือก
  *  cfg = { typeOf(row), types: [[key, ชื่อ]], statuses: [[key, ชื่อ, row => bool]] }
  *  v.421: ลิสต์ที่เซิร์ฟเวอร์กรองให้ ใส่ cfg.count = { t: key => n, s: key => n } และ cfg.change = async () => โหลดใหม่ · bar รับจำนวนแทนลิสต์ได้ */
 const DocFilter = (S, cfg, rows) => {
   const F = cfg.key ? keepOf(cfg.key).f || (keepOf(cfg.key).f = { t: '', s: '', d: '' }) : { t: '', s: '', d: '' }, on = () => !!(F.t || F.s || F.d), stN = k => (cfg.statuses.find(x => x[0] === k) || [0, 'ทั้งหมด'])[1], tN = k => (cfg.types.find(x => x[0] === k) || [0, 'ทุกประเภท'])[1], stOpts = () => cfg.statuses || [];
-  const pass = r => (!F.t || cfg.typeOf(r) === F.t) && (!F.s || cfg.statuses.find(x => x[0] === F.s)[2](r)) && (!F.d || !cfg.date || String(cfg.date(r) || '').slice(0, 10) >= sinceDay(F.d)), tall = cfg.tall || 'ทุกประเภท', tl = cfg.tl || 'ประเภท';
+  const pass = r => (!F.t || cfg.typeOf(r) === F.t) && (!F.s || cfg.statuses.find(x => x[0] === F.s)[2](r)) && (!F.d || !cfg.date || inDays(cfg.date(r), F.d)), tall = cfg.tall || 'ทุกประเภท', tl = cfg.tl || 'ประเภท';
   const changed = async () => { if (cfg.change) await cfg.change(); App.render(false); };
   const btn_ = (act, label, val, hot) => `<button class="fbtn ${hot ? 'on' : ''}" data-act="${act}"><span class="mute small">${label}</span><b class="cut">${esc(val)}</b>${ic('down')}</button>`;
   return {
@@ -5652,7 +5820,7 @@ const DocFilter = (S, cfg, rows) => {
     bar: list => (!(typeof list === 'number' ? list : list.length) && !on()) || (!cfg.statuses && !cfg.types.length && !cfg.date) ? '' : `<div class="fbar"><div class="frow">${cfg.types.length || F.t ? btn_('dft', tl, F.t ? tN(F.t) : tall, !!F.t) : ''}${cfg.statuses ? btn_('dfs', 'สถานะ', F.s ? stN(F.s) : 'ทั้งหมด', !!F.s) : ''}${cfg.date ? btn_('dfd', 'ช่วงวันที่', DAYS.find(x => x[0] === F.d)[1], !!F.d) : ''}${on() ? `<button class="fclr" data-act="dfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`,
     act: {
       async dft() { const all = rows(), v = await Sheet.choose(cfg.tt || 'ประเภทใบ', [{ label: tall, sub: F.t ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.types.map(([k, n]) => ({ label: n, sub: `${fmt(cfg.count ? cfg.count.t(k) : all.filter(r => cfg.typeOf(r) === k).length)} ${cfg.unit || 'ใบ'}${F.t === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.t = v.k; await changed(); } },
-      async dfs() { const all = rows(), v = await Sheet.choose('สถานะใบ', [{ label: 'ทั้งหมด', sub: F.s ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.statuses.map(([k, n, f]) => ({ label: n, sub: `${fmt(cfg.count ? cfg.count.s(k) : all.filter(f).length)} ${cfg.count ? cfg.unit || 'ใบ' : 'ใบ'}${F.s === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.s = v.k; await changed(); } },
+      async dfs() { const all = rows(), v = await Sheet.choose('สถานะ', [{ label: 'ทั้งหมด', sub: F.s ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.statuses.map(([k, n, f]) => ({ label: n, sub: `${fmt(cfg.count ? cfg.count.s(k) : all.filter(f).length)} ${cfg.unit || 'ใบ'}${F.s === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.s = v.k; await changed(); } },
       async dfd() { const v = await Sheet.choose('ช่วงวันที่', DAYS.map(([k, n]) => ({ label: n, sub: F.d === k ? 'เลือกอยู่' : '', icon: 'clock', value: { k } })), { search: false }); if (v) { F.d = v.k; await changed(); } },
       async dfx() { F.t = ''; F.s = ''; F.d = ''; await changed(); }
     }
@@ -5870,6 +6038,7 @@ async function receiveScreen([id]) {
       const staged = (S.d.draft || []).some(l => l.location && isRcv(l.location) && (l.disposition || 'GOOD') !== 'DAMAGE');
       const drafted = (S.d.draft || []).slice(), o = await Repo.receive({ gr_id: S.d.gr.gr_id, versions: S.d.versions }, App.ctx, S.key);
       Feedback.ok(`รับเข้าแล้ว ${o.gr_no}`);
+      if (o.queued) { await App.rewind('scan'); return App.go(App.up('#/receive')); }   // ยังไม่ได้ส่ง: ไม่บอกว่ารับเข้าแล้ว ไม่ชวนไปเก็บต่อ
       /* v.433: หลังยืนยันรับ โชว์สรุปว่ารับอะไรไปเก็บที่ไหน ให้ตรงกับที่จดมือ แทนการเด้งกลับหน้างานทันที */
       if (drafted.length) await new Promise(res => Sheet.open({ title: `รับเข้าแล้ว ${o.gr_no}`, body: `<div class="cards">${drafted.map(l => `<div class="card"><div class="row"><div class="grow">${prod(l.product)}</div><div style="text-align:right"><div class="mid">${fmt(l.qty)}</div><div class="unit">${esc(l.uom_code === l.product.base_uom ? baseName(l.product) : uomName(l.uom_code))}</div></div></div><div class="pills">${locPill(l.location, { c: 1 })}${lotTxt(l.lot)}${palTxt(l.pallet)}</div></div>`).join('')}</div><p class="mute small"><span class="mono">${esc(S.d.po.po_no)}</span> · <span>${esc(afterRecv(o.po_status, S.d.po.po_type === 'RETURN'))}</span></p>`, foot: btn('okSum', 'check', 'ตกลง'), act: { okSum: () => Sheet.close(true) }, onClose: () => res() }));
       const goRecv = async () => { await App.rewind('scan'); App.go(App.up('#/receive')); };
@@ -5886,6 +6055,9 @@ async function receiveScreen([id]) {
     }
   };
   S.act = { ...DF.act, ...S.act };
+  const unit_ = (pr, u) => u === pr.base_uom ? baseName(pr) : uomName(u);
+  S.what = (m, d) => m === 'receive' ? words_((S.d.draft || []).map(l => `${l.product.sku} ${fmt(l.qty)} ${unit_(l.product, l.uom_code)}`).join(', '), S.d.po.po_no)
+    : words_(prodTxt(S.R.product), `${fmt(d.qty)} ${unit_(S.R.product, d.uom_code)}`, d.disposition === 'DAMAGE' ? 'ของเสีย' : S.R.loc && S.R.loc.loc_code, d.lpn, d.lot_no ? 'Lot ' + d.lot_no : '', (d.serials || []).length ? 'S/N ' + d.serials.join(', ') : '', S.d.po.po_no);
   return S;
 }
 
@@ -6050,6 +6222,7 @@ async function packScreen(oid) {
     }
     Feedback.tick(); if (r.left === 0) Feedback.done(`${r.sku} ลงกล่องครบแล้ว`); await S.reload(); App.render(false);
   };
+  S.what = (m, d) => { const x = S.d.pack_left.find(y => y.product_id === d.product_id) || {}; return words_(prodTxt(x), d.serial_no ? 'S/N ' + d.serial_no : `${fmt(d.qty_base)} ${uomName(x.base_uom)}`, (S.d.packages.find(y => y.pkg_id === d.pkg_id) || {}).pkg_no); };
   /** ลงกล่องด้วยแท็ก: ที่รู้จักลงเลย ที่ไม่รู้จักให้เลือกสินค้า (สอนระบบ) แล้วลงต่อ; แท็กที่สอนแล้วจำไว้ใช้ครั้งหน้า */
   const epcOk = v => { const t = String(v == null ? '' : v).trim().toUpperCase().replace(/^(EPC|RFID|TAG)[:\s]*/, '').replace(/\s+/g, ''); return /^[0-9A-F]{8,64}$/.test(t) && t.length % 4 === 0; };
   const teach = async (epcs) => {
@@ -6127,6 +6300,9 @@ async function pickScreen(ids) {
   await S.reload(); if (!S.a) fail('ISSUE_STATUS', 'ไม่มีรายการให้หยิบ (ของไม่พอหรือหยิบครบแล้ว)');
   const partsTxt = () => wave && S.a.parts.length ? `<div class="pills">${S.a.parts.map(x => `<span class="pill c">${esc(x.issue_no)}: ${fmt(x.remain)}</span>`).join('')}</div>` : '';
   const p = () => S.a.stock.product, uom = () => p().uoms.find(u => u.uom_code === S.uom), extraSum = () => r3(S.extra.reduce((t, x) => t + x.q, 0)), maxQ = () => { const left = r3(S.a.remain - extraSum()); return uom().is_base ? left : Math.floor(left / uom().qty_per_base + 1e-9); };
+  /** หยิบรวมหลายใบ: ของ q ชิ้นแบ่งลงใบไหนเท่าไร (ลำดับเดียวกับเซิร์ฟเวอร์ใน pickMany: เต็มใบแรกก่อน) */
+  S.split = q => { let left = q; return S.a.parts.map(x => { const n = r3(Math.min(x.remain, left)); left = r3(left - n); return [x.issue_no, n]; }); };
+  S.what = (m, d) => words_(prodTxt(p()), `${fmt(d.qty_base)} ${baseName(p())}`, S.a.stock.location.loc_code, (d.serials || []).length ? 'S/N ' + d.serials.join(', ') : '', wave ? S.split(d.qty_base).filter(x => x[1] > 0).map(([n, q]) => `${n}: ${fmt(q)}`).join(', ') : S.d.order.issue_no);
   /** ของบนพาเลท: บอกชัดว่าหยิบเฉพาะจำนวนนี้ ไม่ต้องยกทั้งพาเลท */
   const palNote = () => { const st = S.a.stock; return st.pallet && st.on_hand_qty > S.a.remain ? `<div class="notice">${ic('pallet')}<span>หยิบจากพาเลท <b class="mono">${esc(st.pallet.lpn)}</b> แค่ ${fmt(S.a.remain)} ${esc(baseName(p()))} ไม่ต้องยกทั้งพาเลท (บนพาเลทมี ${fmt(st.on_hand_qty)})</span></div>` : ''; };
   /** ใบงานต้องการมากกว่าที่จองได้: บอกตั้งแต่ตอนเดินไปหยิบ ไม่ใช่ตอนกลับมาดูใบงาน */
@@ -6140,13 +6316,14 @@ async function pickScreen(ids) {
     sum: () => {
       const st = S.a.stock, sn = p().is_serial_tracked;
       const us = p().uoms.slice().sort((a, b) => a.qty_per_base - b.qty_per_base);
-      return `${headr()}<div class="ask">${sn ? 'สรุปการหยิบ' : `หยิบกี่${esc(uom().is_base ? baseName(p()) : uomName(S.uom))}?`}</div>${!sn && us.length > 1 ? `<div class="seg">${us.map(u => `<button data-act="uom" data-u="${esc(u.uom_code)}" aria-pressed="${u.uom_code === S.uom}" ${u.qty_per_base > r3(S.a.remain - extraSum()) ? 'disabled' : ''}>${esc(uomName(u.uom_code))}</button>`).join('')}</div>` : ''}${shortNote()}${palNote()}${!sn && S.extra.length ? `<div class="pills">${S.extra.map((x, i) => `<span class="pill c">${fmt(x.n)} ${esc(x.u)} = ${fmt(x.q)} ${esc(baseName(p()))} <button data-act="unextra" data-i="${i}" aria-label="ลบ">×</button></span>`).join('')}</div>` : ''}${sn ? '' : stepper(S.qty, { max: maxQ() }) + '<div id="base" class="mute"></div>'}${!sn && r3(S.a.remain - qty()) > 0 && us.length > 1 && S.qty > 0 ? `<button class="card" data-act="more">+ เพิ่มหน่วยอื่น (เหลือ ${fmt(r3(S.a.remain - qty()))} ${esc(baseName(p()))})</button>` : ''}<div id="rest"></div><div class="card">${prod(p())}<div style="height:10px"></div>${kv([['ช่อง', locPill(st.location)], st.lot.lot_no !== 'NO-LOT' && ['Lot', `<span class="mono">${esc(st.lot.lot_no)}</span>`], st.pallet && ['LPN', `<span class="mono">${esc(st.pallet.lpn)}</span>`], ['จองไว้', `${fmt(S.a.remain)} ${esc(baseName(p()))}`], sn && ['หยิบจริง', `<span class="mid">${S.serials.length}</span> ${esc(baseName(p()))}`]])}</div>${sn ? (S.serials.length ? `<div class="mono small wrap">${S.serials.map(esc).join(', ')}</div>` : '') : ''}${act(btn('ok', 'check', 'ยืนยัน', { id: 'ok' }))}`;
+      return `${headr()}<div class="ask">${sn ? 'สรุปการหยิบ' : `หยิบกี่${esc(uom().is_base ? baseName(p()) : uomName(S.uom))}?`}</div>${!sn && us.length > 1 ? `<div class="seg">${us.map(u => `<button data-act="uom" data-u="${esc(u.uom_code)}" aria-pressed="${u.uom_code === S.uom}" ${u.qty_per_base > r3(S.a.remain - extraSum()) ? 'disabled' : ''}>${esc(uomName(u.uom_code))}</button>`).join('')}</div>` : ''}${shortNote()}${palNote()}${!sn && S.extra.length ? `<div class="pills">${S.extra.map((x, i) => `<span class="pill c">${fmt(x.n)} ${esc(x.u)} = ${fmt(x.q)} ${esc(baseName(p()))} <button data-act="unextra" data-i="${i}" aria-label="ลบ">×</button></span>`).join('')}</div>` : ''}${sn ? '' : stepper(S.qty, { max: maxQ() }) + '<div id="base" class="mute"></div>'}${!sn && r3(S.a.remain - qty()) > 0 && us.length > 1 && S.qty > 0 ? `<button class="card" data-act="more">+ เพิ่มหน่วยอื่น (เหลือ ${fmt(r3(S.a.remain - qty()))} ${esc(baseName(p()))})</button>` : ''}${wave && S.a.parts.length > 1 ? '<div class="row"><b>แยกใส่</b><div class="pills grow" id="split" style="margin:0"></div></div>' : ''}<div id="rest"></div><div class="card">${prod(p())}<div style="height:10px"></div>${kv([['ช่อง', locPill(st.location)], st.lot.lot_no !== 'NO-LOT' && ['Lot', `<span class="mono">${esc(st.lot.lot_no)}</span>`], st.pallet && ['LPN', `<span class="mono">${esc(st.pallet.lpn)}</span>`], ['จองไว้', `${fmt(S.a.remain)} ${esc(baseName(p()))}`], sn && ['หยิบจริง', `<span class="mid">${S.serials.length}</span> ${esc(baseName(p()))}`]])}</div>${sn ? (S.serials.length ? `<div class="mono small wrap">${S.serials.map(esc).join(', ')}</div>` : '') : ''}${act(btn('ok', 'check', 'ยืนยัน', { id: 'ok' }))}`;
     }
   };
   const qty = () => p().is_serial_tracked ? S.serials.length : r3(extraSum() + S.qty * uom().qty_per_base);
   S.html = () => `<div class="pane">${view[App.cur]()}</div>`;
   S.live = () => {
     if (App.cur !== 'sum') return; let bad = false; let over = false, fb = ''; if (!p().is_serial_tracked) { const q = readQty(), b = r3(extraSum() + q * uom().qty_per_base); over = b > S.a.remain; if (!over && !Number.isNaN(q) && fracBad(p(), b)) fb = fracShort(uom().is_base && !extraSum() ? null : `${fmt(b)} ${baseName(p())}`); bad = Number.isNaN(q) || over || !!fb; if (!bad) S.qty = q; $('#base').textContent = bad || uom().is_base ? '' : `= ${fmt(qty())} ${p().base_uom}`; }
+    if ($('#split')) $('#split').innerHTML = bad ? '' : S.split(qty()).map(([n, q]) => `<span class="pill ${q > 0 ? 'c' : ''}">${esc(n)}: ${fmt(q)}</span>`).join('');
     const rest = r3(S.a.remain - qty()); $('#ok').disabled = bad || qty() <= 0; $('#ok').innerHTML = rest > 0 && !bad ? ic('hand') + '<span>หยิบได้แค่นี้</span>' : ic('check') + '<span>ยืนยัน</span>';
     $('#rest').innerHTML = over ? `<div class="notice bad">${ic('alert')}เกินที่จอง ${fmt(S.a.remain)}</div>` : fb ? `<div class="notice bad">${ic('alert')}<span>${esc(fb)}</span></div>` : rest > 0 && !bad ? `<div class="notice bad">${ic('alert')}ขาด ${fmt(rest)} ${esc(baseName(p()))} จะปลดจองส่วนนี้</div>` : '';
   };
@@ -6190,7 +6367,7 @@ async function pickScreen(ids) {
     unextra: d => { S.extra.splice(+d.i, 1); S.qty = maxQ(); App.render(false); }, uom: d => { S.uom = d.u; S.qty = blind() ? '' : maxQ(); App.render(false); }, few: () => { if (blind()) S.qty = ''; App.step('sum'); }, snDel: d => { S.serials = S.serials.filter(s => s !== d.s); snSave(); App.render(false); },
     async ok() {
       const r = await Repo.pickMany({ alloc_ids: S.a.parts.map(x => x.alloc_id), qty_base: qty(), serials: S.serials, release_rest: qty() < S.a.remain, versions: S.d.versions }, App.ctx, S.key); SnKeep.put(snId(), []);
-      const split_ = r.parts.filter(x => x.picked > 0).map(x => `${x.issue_no}: ${fmt(x.picked)}`).join(', ');
+      const split_ = (r.queued ? [] : r.parts).filter(x => x.picked > 0).map(x => `${x.issue_no}: ${fmt(x.picked)}`).join(', ');
       S.done++; S.typing = false; Feedback.ok(wave ? `แยกใส่: ${split_ || 'ไม่ได้หยิบ'}` : `หยิบแล้ว ${fmt(qty())}`); await S.reload(); if (S.a) App.render(); else App.go(wave ? '#/issue' : '#/issue/' + oid);
     }
   };
@@ -6329,7 +6506,7 @@ async function auditScreen() {
     grp(d) { S.grp = d.v; App.render(false); },
     open(d) { const r = S.d.rows.find(x => x.log_id === +d.id), det = r.detail ? JSON.parse(r.detail) : [];
       Sheet.open({ title: AUDIT_ACTIONS[r.action] || r.action, body: `<p class="wrap">${esc(r.summary)}</p><div class="mute small">${esc(r.at.slice(0, 16))} · ${esc(r.actor || '-')}${r.entity ? ' · ' + esc(r.entity) + ' ' + esc(r.entity_id || '') : ''}</div>
-        ${det.length ? `<div class="repwrap"><table class="rep"><tr><th>ฟิลด์</th><th>เดิม</th><th>ใหม่</th></tr>${det.map(x => `<tr><td>${esc(x.f)}</td><td>${esc(x.o == null ? '-' : x.o)}</td><td>${esc(x.n == null ? '-' : x.n)}</td></tr>`).join('')}</table></div>${tableMore()}` : ''}` }); },
+        ${det.length ? `<div class="repwrap"><table class="rep"><tr><th>ฟิลด์</th><th>เดิม</th><th>ใหม่</th></tr>${det.map(x => `<tr><td>${esc(x.f)}</td><td>${esc(x.o == null ? '-' : x.o)}</td><td>${esc(x.n == null ? '-' : x.n)}</td></tr>`).join('')}</table></div>` : ''}` }); },
     csv() { const cols = [['at', 'เวลา'], ['actor', 'ผู้ใช้'], ['action', 'เหตุการณ์'], ['entity', 'ข้อมูล'], ['entity_id', 'รหัส'], ['summary', 'สรุป'], ['detail', 'รายละเอียด'], ['result', 'ผล']].map(([k, l]) => ({ k, l }));
       saveXlsx(`audit_${App.wh.wh_code}_${stamp()}`, cols, rows(), 'Audit'); Feedback.ok('ส่งออกแล้ว'); }
   };
@@ -6685,7 +6862,7 @@ const Tour = {
   /** เข้าโหมดฝึกและเริ่มบทเรียน: ข้อมูลฝึกสร้างใหม่ทุกครั้ง บทเรียนเริ่มจากจุดเดิมเสมอ */
   async begin(id) {
     const L = LESSONS.find(x => x.id === id); if (!L) return;
-    if (!this.saved) this.saved = { repo: Repo, hash: location.hash };
+    if (!this.saved) this.saved = { repo: Repo, hash: location.hash, user: App.user, logged: App.logged };
     if (L.rfid && !this.fakeRfid && !Rfid.hw() && !Rfid.ready) { this.fakeRfid = true; Rfid.ready = true; Rfid.connected = true; if (App.nav) App.nav(); }
     Repo = createRepo(memStore(seed()));
     if (!L.login) await Repo.login(L.who || TRAIN_USER, '1234', 1);
@@ -6698,7 +6875,7 @@ const Tour = {
   async quit() {
     this.unmount(); const s = this.saved; this.saved = null; document.body.classList.remove('tour-on');
     if (this.fakeRfid) { this.fakeRfid = false; Rfid.ready = false; Rfid.connected = false; Rfid.halt(true); Rfid.tags.clear(); if (App.nav) App.nav(); }
-    if (s) { Repo = s.repo; await App.enter('#/help'); }
+    if (s) { App.user = s.user; App.logged = s.logged; Repo = s.repo; await App.enter('#/help'); }   // คืนชื่อคนจริงก่อน ไม่งั้นช่วงรอคำตอบ งานค้างของคนที่เลขตรงกับคนในบทเรียนจะถูกส่ง
   },
   unmount() { cancelAnimationFrame(this.raf); this.L = null; if (this.root) { this.root.remove(); this.root = null; } },
   mount() {
@@ -6972,6 +7149,7 @@ async function moveScreen([k, id]) {
   S.html = () => `<div class="pane">${view[App.cur]()}</div>`;
   S.live = () => { if (App.cur !== 'qty' || S.sn || !$('#qty')) return; const q = readQty(), b = r3(q * uom().qty_per_base), over = b > S.r.available_qty, fb = fracBad(S.r.product, b) && !Number.isNaN(q); if (q > 0 && !over && !fb) S.qty = q; $('#ok').disabled = !(q > 0) || over || fb; $('#base').classList.toggle('fr', fb && !over); $('#base').innerHTML = over ? '<b style="color:var(--bad)">เกินพร้อมใช้</b>' : fb ? fracLine(uom().is_base ? null : `${fmt(b)} ${esc(baseName(S.r.product))}`) : Number.isNaN(q) || uom().is_base ? esc(Number.isNaN(q) ? '' : packs(b, S.r.product.uoms)) : `= ${fmt(b)} ${esc(baseName(S.r.product))}`; };
   S.after = S.live;
+  S.what = (m, d) => { const go = `${here().loc_code} → ${S.to.loc_code}`; return m === 'movePallet' ? words_(S.v.pallet.lpn, go, S.onPal ? 'ซ้อนบน ' + S.onPal.lpn : '') : words_(prodTxt(S.r.product), `${fmt(d.qty)} ${baseName(S.r.product)}`, go, d.to_lpn, (d.serials || []).length ? 'S/N ' + d.serials.join(', ') : ''); };
   const toggle = x => { if (S.serials.includes(x)) S.serials = S.serials.filter(y => y !== x); else { if (S.serials.length >= S.r.available_qty) fail('OVER_AVAILABLE', `ย้ายได้ไม่เกิน ${fmt(S.r.available_qty)}`); S.serials.push(x); } const y = mainEl.scrollTop; App.render(false); mainEl.scrollTop = y; };
   const needLoc = code => { if (!isAscii(code) || code.length > 30) fail('ASCII', 'LPN ไม่ถูกต้อง'); S.lpn = code; S.lpnNew = true; Feedback.tick(); App.render(); };
   async function setLpn(code, x) {
@@ -8782,6 +8960,197 @@ async function runSelfTest() {
   await T('Receive', 'v446 สรุปหลังรับ: ใบที่ปิดแล้วไม่บอกให้กลับไปรับต่อ', async t => {
     const o = await t.R.startAdhoc({ po_type: 'RETURN', customer_id: 1 }, SUP, 'A'); await t.R.addReceiptLine({ po_id: o.po_id, ...BOX, qty: 1, location_id: 102 }, OP, 'B'); const d = await t.R.getPO(o.po_id, OP), x = await t.R.receive({ gr_id: d.gr.gr_id, versions: d.versions }, OP, 'C');
     is([x.po_status, afterRecv(x.po_status, true), afterRecv('CLOSED', false), afterRecv('PARTIAL', false)], ['CLOSED', 'ใบนี้ปิดแล้ว ถ้าคืนเพิ่ม ให้เปิดใบรับคืนใหม่', 'รับครบแล้ว', 'ถ้ายังรับไม่ครบ กลับไปรับต่อได้ที่หน้ารับของ'], 'ข้อความ'); });
+  await T('Core', 'v451 กฎฝั่งเซิร์ฟเวอร์ไม่พึ่งโค้ดหน้าจอ: ค้นหา กรอง รายงาน ทุกหมวด', async () => {
+    /* เซิร์ฟเวอร์รันเฉพาะช่วง core: บังทุกชื่อที่ประกาศนอกช่วงนี้ให้เป็น undefined แล้วเรียกจริง */
+    const src = [...document.scripts].map(x => x.textContent).find(x => x.includes('/* ==core-start==')), a = src.indexOf('/* ==core-start=='), b = src.indexOf('/* ==core-end== */'), core = src.slice(a, b);
+    const names = x => new Set([...x.matchAll(/^(?:const|let|class|function|async function)\s+([A-Za-z_]\w*)/gm)].map(m => m[1])), inn = names(core), out = [...names(src.slice(b))].filter(n => !inn.has(n));
+    const C = new Function(...out, core + ';return { createRepo, demoDb, ENT, memStore };')(), R = C.createRepo(C.memStore(await C.demoDb())), bad = [];
+    const go_ = async (n, f) => { try { await f(); } catch (e) { if (!e.code) bad.push(`${n}: ${e.message}`); } };
+    for (const ent of Object.keys(C.ENT)) for (const o of [{ q: 'a' }, { d: '7' }, { s: 'on' }]) await go_(`${ent} ${JSON.stringify(o)}`, () => R.pageMaster(ent, { q: '', t: '', s: '', d: '', off: 0, lim: 20, ...o }, ADM));
+    for (const n of Object.keys(REPORTS)) await go_('รายงาน ' + n, () => R.report(n, { lim: 20, q: 'a', product_id: 1003 }, ADM));
+    await go_('ค้นสต็อก', () => R.search('a', ADM, { off: 0, lim: 20 })); await go_('งาน', () => R.work(ADM)); await go_('ประวัติ', () => R.listAudit({}, ADM));
+    for (const [k, id] of [['p', 1003], ['l', 401]]) await go_('ดูสต็อก ' + k, () => R.stockView(k, id, ADM)); is(bad, [], 'ใช้ของนอก core'); });
+  await T('Filter', 'v451 เปลี่ยนคนหรือเปลี่ยนคลัง คำค้นและตัวกรองที่จำไว้ต้องหายไป', async () => {
+    const was = keepWho; keepFor('a@1'); keepOf('t450').q = 'SO'; keepFor('a@1'); const same = keepOf('t450').q; keepFor('b@1'); const user = keepOf('t450').q; keepOf('t450').q = 'X'; keepFor('b@2'); const wh = keepOf('t450').q; delete KEEP.t450; keepWho = was;
+    is([same, user, wh], ['SO', undefined, undefined], 'ความจำตัวกรอง'); });
+  await T('Filter', 'v451 กรอง "วันนี้" ได้เฉพาะวันนี้ ไม่เอาใบที่กำหนดส่งวันหลัง', async t => {
+    const day = n => { const d = new Date(); d.setDate(d.getDate() + n); return dt(d); };
+    is([['1', 0], ['1', 1], ['1', -1], ['7', 1], ['7', -6], ['7', -7]].map(([d, n]) => inDays(day(n), d)), [true, false, false, true, true, false], 'inDays');
+    const S = {}, F = DocFilter(S, { types: [], date: r => r.a }, () => []); F.F.d = '1'; is(F.apply([{ a: day(0) }, { a: day(1) }]).length, 1, 'หน้าใบ');
+    const d0 = t.db(); d0.issue_order.forEach((o, i) => { o.required_at = day(i ? 1 : 0); }); t.store.save(d0); is((await t.R.pageMaster('issue_order', { q: '', t: '', s: '', d: '1', off: 0, lim: 50 }, ADM)).total, 1, 'ข้อมูลหลัก'); });
+  await T('Users', 'v451 ปิดบัญชีคนที่เข้าระบบค้างอยู่: เครื่องนั้นต้องหลุดออก ไม่กลายเป็นผู้ดูแลระบบ', async t => {
+    await t.R.login(12, '1234', 1); const a = await t.R.session(), d = t.db(); d.app_user.find(u => u.user_id === 12).is_active = 0; t.store.save(d); const b = await t.R.session(); is([a.logged, a.user.user_id, b.logged], [true, 12, false], 'สถานะเข้าระบบ'); });
+  await T('Filter', 'v451 เปลี่ยนคนหรือเปลี่ยนคลัง: คำค้นหน้าสต็อกต้องไม่ค้าง', async () => {
+    const was = [keepWho, lastQuery]; try { keepFor('a@1'); lastQuery = 'GLUE'; keepFor('a@1'); const same = lastQuery; keepFor('b@1'); is([same, lastQuery], ['GLUE', ''], 'คำค้น'); } finally { [keepWho, lastQuery] = was; } });
+  await T('Master', 'v451 เปิดฟอร์มแก้สินค้าที่มีหลายหน่วย เห็นแถวหน่วย และกด "เพิ่มหน่วย" ได้', async t => {
+    const real = Repo, rows = () => sheetEl.querySelectorAll('#sub .ln.u').length; Repo = t.R;
+    try { await openForm('product', 1003, async () => {}); const n = rows(); Sheet.act.addUom(); is([n > 0, rows() - n], [true, 1], 'แถวหน่วย'); } finally { Repo = real; Sheet.close(); } });
+  await T('Audit', 'v451 แตะรายการในประวัติการใช้งานแล้วเห็นว่าแก้อะไรจากอะไร', async t => {
+    const c = t.db().supplier[0]; await t.R.saveMaster('supplier', { ...c, supplier_name: 'ชื่อใหม่ v451' }, ADM, newKey('MST')); const real = Repo; Repo = t.R;
+    try { const A = await auditScreen(), r = A.d.rows.find(x => x.detail && x.detail.includes('ชื่อใหม่ v451')); A.act.open({ id: r.log_id }); is(/ชื่อใหม่ v451/.test(sheetEl.innerText) && !!sheetEl.querySelector('table'), true, 'แผ่นรายละเอียด'); } finally { Repo = real; Sheet.close(); } });
+  await T('Net', 'v451 ยกเลิกรายการที่ไม่รู้ผล: ยังไม่ถึง = กันไว้ มาถึงทีหลังก็ไม่บันทึก · บันทึกไปแล้ว = บอกตรง', async t => {
+    const line = k => t.R.addReceiptLine({ po_id: 4, product_id: 1003, uom_code: 'EA', qty: 5, location_id: 101 }, OP, k), n = () => t.db().goods_receipt_line.length, k1 = newKey('RCVL'), k2 = newKey('RCVL'), n0 = n();
+    is(await t.R.cancelKey(k1, OP), { done: false }, 'ยังไม่ถึงเซิร์ฟเวอร์'); await t.no('CANCELLED', () => line(k1)); is([n() - n0, await t.R.cancelKey(k1, OP)], [0, { done: false }], 'มาถึงทีหลัง');
+    await line(k2); is([await t.R.cancelKey(k2, OP), (await line(k2)).replayed, n() - n0], [{ done: true }, true, 1], 'บันทึกไปแล้ว'); });
+  await T('Net', 'v451 ส่งซ้ำหลังคนอื่นทำไปแล้วหลายร้อยรายการ ต้องไม่บันทึกซ้ำและไม่บอกว่าไม่ผ่าน', async t => {
+    const n = () => t.db().goods_receipt_line.length, busy = async () => { const d = t.db(); for (let i = 0; i < 400; i++) d._idem['ZZ' + i] = '{}'; t.store.save(d); await t.R.saveMaster('supplier', { ...t.db().supplier[0] }, ADM, newKey('MST')); };
+    const add = () => t.R.addReceiptLine({ po_id: 4, product_id: 1003, uom_code: 'EA', qty: 5, location_id: 101 }, OP, 'RCVL-old'), mv = t.db().inventory.find(i => i.stock_id === 3), v = { [mv.stock_id]: mv.version }, move = () => t.R.move({ stock_id: 3, qty: 1, to_location_id: 101, versions: v }, OP, 'MOVE-old');
+    await add(); await move(); const a = n(), b = t.db().inventory_transaction.length; await busy(); const r = [await add(), await move()]; is([n(), t.db().inventory_transaction.length, r.map(x => x.replayed)], [a, b, [true, true]], 'หลัง 400 รายการ');
+    const d = t.db(); d._idem = {}; t.store.save(d); is([(await move()).replayed, t.db().inventory_transaction.length], [true, b], 'คีย์หมดอายุแล้วยังรู้จากประวัติสต็อก'); });
+  await T('Users', 'v451 เลขผู้ใช้ถูกใช้ซ้ำ: เครื่องที่ค้างอยู่ในชื่อคนเดิมต้องไม่กลายเป็นคนใหม่โดยไม่ใส่ PIN', async t => {
+    await t.R.login(12, '1234', 1); is((await t.R.session()).logged, true, 'เข้าระบบ'); const d = t.db(); Object.assign(d.app_user.find(u => u.user_id === 12), { username: 'newboss', full_name: 'หัวหน้าใหม่', role: 'MANAGER' }); t.store.save(d); is((await t.R.session()).logged, false, 'คนใหม่ได้เลขเดิม'); });
+  await T('Filter', 'v451 แผ่นเลือกสถานะ: หัวข้อ "สถานะ" และหน่วยตามหน้านั้น', async () => {
+    const S = {}, F = DocFilter(S, { types: [], unit: 'นัด', statuses: [['a', 'นัดไว้', () => true]] }, () => [1, 2]), was = Sheet.choose; let got; Sheet.choose = async (h, o) => { got = [h, o[1].sub]; }; try { await F.act.dfs(); } finally { Sheet.choose = was; } is(got, ['สถานะ', '2 นัด'], 'แผ่นสถานะ'); });
+  /* v.451 เน็ตหลุด: จำลองคำตอบของเซิร์ฟเวอร์ตามชื่อคำสั่งผ่าน window.fetch (คำขออื่นของแอปไปทางเดิม) ย่อเวลารอ แล้วคืนค่าเดิมเสมอ */
+  const wait_ = ms => new Promise(r => setTimeout(r, ms)), okR = result => ({ ok: true, status: 200, json: async () => ({ result }) }), dead = async () => { throw new TypeError('เน็ตหลุด'); };
+  const ME = { user_id: App.user ? App.user.user_id : 1, wh_id: 1 };
+  const TN = (name, fn) => T('Net', 'v451 ' + name, async () => {
+    const F = window.fetch, cfg = [Net.SLOW, Net.CUT, Net.WAIT], keep = [QKEY, QXKEY].map(k => localStorage.getItem(k)), on = {}, log = []; [QKEY, QXKEY].forEach(k => localStorage.removeItem(k)); Q.off = 0;
+    window.fetch = (u, o) => { let b = {}; try { b = JSON.parse(o.body); } catch (e) { /* ไม่ใช่คำสั่ง */ } const h = on[b.m]; if (!h) return F(u, o); log.push(b); return h(b, o); };
+    Object.assign(Net, { SLOW: 60, CUT: 300, WAIT: 5 });
+    const x = { on, log, R: remoteRepo('/t451'), seen: () => Net.el && !Net.el.hidden ? Net.el.innerText : '', press: k => { const b = document.querySelector(`#net [data-net="${k}"]`); if (b) b.click(); return !!b; }, until: async f => { for (let i = 0; i < 160 && !f(); i++) await wait_(50); }, race: (p, ms = 1500) => Promise.race([p, wait_(ms).then(() => 'ค้าง')]) };
+    try { await fn(x); } finally { for (const k in on) on[k] = async () => okR(null); if (Net.ask_) x.press(0); await wait_(30); Net.ask_ = Net.go_ = null; Net.hide(); Q.off = 0; window.fetch = F; [Net.SLOW, Net.CUT, Net.WAIT] = cfg; [QKEY, QXKEY].forEach((k, i) => keep[i] === null ? localStorage.removeItem(k) : localStorage.setItem(k, keep[i])); Q.paint(); }
+  });
+  await TN('เข้าคิวแล้วบอกว่าเก็บไว้แล้ว ไม่ขึ้น NaN และเตือนว่าไม่ต้องทำซ้ำ', async () => {
+    const st = Q.stub(); Q.at = Date.now(); const m = Q.say(`ย้าย ${fmt(st.qty)} ไป ${st.to}`), next = Q.say('หยิบแล้ว 2');
+    is([/NaN|\(รอส่ง\)/.test(m), /เก็บไว้ในเครื่อง/.test(m), next], [false, true, 'หยิบแล้ว 2'], 'ข้อความ');
+    is([/ไม่ต้องทำซ้ำ/.test(Net.kept(2)), Net.kept(0)], [true, ''], 'แผ่นเน็ตหลุด'); is(QUEUEABLE.filter(k => !Q.NAME[k]), [], 'ชื่องานในคิวเป็นภาษาไทย'); });
+  await TN('หยิบของบนหน้าจอเข้าคิวได้ (pickMany) และเก็บข้อความว่าทำอะไรไว้ด้วย', async ({ on, R, until, press, race }) => {
+    on.pickMany = dead; const p = R.pickMany({ alloc_ids: [1], qty_base: 2 }, ME, newKey('PICK')).catch(e => e.code); await until(() => Net.ask_); const can = press(2), r = await race(p);
+    is([can, !!(r && r.queued), Q.items().length, typeof (Q.items()[0] || {}).w], [true, true, 1, 'string'], 'เข้าคิว'); });
+  await TN('เซิร์ฟเวอร์ค้างไม่ตอบ: บอกว่ากำลังรอ แล้วถามว่าจะลองใหม่ไหม', async ({ on, R, seen, press, race }) => {
+    on.ping = (b, o) => new Promise((_, no) => { if (o.signal) o.signal.addEventListener('abort', () => no(new Error('abort'))); }); const p = R.ping().catch(e => e.code);
+    await wait_(180); const a = seen(); await wait_(500); const b = press(0); is([/กำลังรอเซิร์ฟเวอร์/.test(a), b, await race(p)], [true, true, 'OFFLINE'], `ค้างไม่ตอบ (${a.slice(0, 40) || 'จอเงียบ'})`); });
+  await TN('คำตอบมาไม่ครบ (หลุดกลางทาง): ส่งใหม่เอง ไม่ขึ้นข้อผิดพลาด', async ({ on, R, race }) => {
+    let n = 0; on.ping = async () => ++n === 1 ? { ok: true, status: 200, json: async () => { throw new SyntaxError('ขาด'); } } : okR('ดี'); is([await race(R.ping().catch(e => e.message)), n], ['ดี', 2], 'ผล'); });
+  await TN('ถามค้างอยู่แล้วคำขออื่นสำเร็จ: ส่งรายการที่ค้างต่อเอง ไม่หายเงียบ', async ({ on, R, until, seen, race }) => {
+    if (!API) return; let up = false; on.save1 = async () => up ? okR('บันทึกแล้ว') : dead(); on.other = async () => okR(1);
+    const p = R.save1(); await until(() => Net.ask_); up = true; await R.other(); is([await race(p), seen()], ['บันทึกแล้ว', ''], 'หลังเน็ตกลับ'); });
+  await TN('ป้าย "รอส่ง" ไม่ทับหัวจอ ปุ่มหลัก เมนูล่าง หรือแผ่นที่เปิดอยู่', async () => {
+    Q.add('move', [{}, ME, newKey('MOVE')]); const p = document.getElementById('qpill'), box = e => e.getBoundingClientRect(), a = document.createElement('div'); a.className = 'actions'; a.innerHTML = '<button class="btn main">ถัดไป</button>'; mainEl.appendChild(a);
+    const hit = (x, y) => y.width > 0 && x.left < y.right && x.right > y.left && x.top < y.bottom && x.bottom > y.top;
+    const c = document.body.classList, was = c.contains('role-lite');
+    try { for (const lite of [false, true]) { c.toggle('role-lite', lite); Q.paint(); const r = box(p); is([r.width > 0, [...document.querySelectorAll('header>*,#nav,#gfab,main .actions .btn')].filter(e => e !== p && getComputedStyle(e).visibility !== 'hidden' && hit(r, box(e))).map(e => e.id || e.innerText.trim()), p.closest('header') ? r.left >= 0 && r.right <= innerWidth : box(mainEl).top >= r.bottom, p.closest('header') || +getComputedStyle(p).zIndex < +getComputedStyle(sheetEl).zIndex ? 1 : 0], [true, [], true, 1], 'ตำแหน่งป้าย' + (lite ? ' (พนักงาน)' : '')); } } finally { a.remove(); c.toggle('role-lite', was); } });
+  await TN('งานเบื้องหลัง (จุดแดงบนเมนู) เน็ตหลุดแล้วเงียบ ไม่เด้งแผ่นทับจอ', async ({ on, R, seen, race }) => {
+    on.work = dead; const real = Repo, last = Dots.last; Repo = R; Dots.last = 0; try { const p = Dots.nav(true); await wait_(80); const a = seen(); await race(p, 300); is(a, '', 'แผ่นที่ขึ้น'); } finally { Repo = real; Dots.last = last; } });
+  await TN('มีรายการรอส่ง: ส่งก่อนโหลดหน้า จอจึงเห็นครบ ไม่ชวนให้ทำซ้ำ', async ({ on, log, R }) => {
+    if (!API) return; on.move = async () => okR({ qty: 1 }); on.ping = async () => okR(1); Q.add('move', [{ stock_id: 1 }, ME, newKey('MOVE')]); await R.ping(); is([log.map(x => x.m), Q.items().length], [['move', 'ping'], 0], 'ลำดับ'); });
+  await TN('รายการของคนก่อนไม่ถูกส่งในชื่อคนที่เข้าระบบอยู่', async ({ on, log }) => {
+    if (!API) return; on.move = async () => okR({ qty: 1 }); Q.add('move', [{ stock_id: 1 }, { ...ME, user_id: 987654 }, newKey('MOVE')]); await Q.flush(); is([log.length, Q.items().length], [0, 1], 'ส่งแทนกัน'); });
+  await TN('ส่งคิวตอนเซิร์ฟเวอร์ค้าง: ไม่ค้างตลอดไป รอบหน้าส่งใหม่ได้', async ({ on, race }) => {
+    if (!API) return; on.move = (b, o) => new Promise((_, no) => { if (o.signal) o.signal.addEventListener('abort', () => no(new Error('abort'))); }); Q.add('move', [{ stock_id: 1 }, ME, newKey('MOVE')]);
+    is([await race(Promise.resolve(Q.flush()).then(() => 'จบ')), !!Q.busy, Q.items().length], ['จบ', false, 1], 'ส่งคิว'); });
+  /* กดยกเลิกหลังส่งไปแล้วแต่ไม่ได้คำตอบ: คืน { คีย์ที่ส่งครั้งแรก } */
+  const lost = async (x, m, body, k) => { x.on[m] = dead; x.on.cancelKey = dead; const p = x.R[m](body, ME, k).catch(e => e.code); await x.until(() => Net.ask_); x.press(0); is(await x.race(p), 'OFFLINE', 'ยกเลิก'); };
+  const noRoute = async fn => { const r0 = App.route, g = App.again; let n = 0; App.route = App.again = async () => { n++; }; try { await fn(() => n); } finally { App.route = r0; App.again = g; } };
+  await TN('ยกเลิกตอนไม่รู้ผล แล้วกดยืนยันเดิมซ้ำ: ส่งคีย์เดิม ได้ผลเดิม ไม่ต้องถามอะไร', async x => {
+    const k = newKey('ADJ'); await lost(x, 'adj', { qty: 206 }, k); x.log.length = 0; x.on.adj = async () => okR('ผลเดิม'); is([await x.R.adj({ qty: 206 }, ME, k), x.log.map(l => [l.m, l.a[2] === k])], ['ผลเดิม', [['adj', true]]], 'คำสั่งที่ส่ง'); });
+  await TN('ยกเลิกตอนไม่รู้ผล แล้วทำใหม่ (ยังไม่ถึงเซิร์ฟเวอร์): ยกเลิกของเดิมให้จริงก่อน แล้วค่าใหม่ถูกบันทึก', async x => {
+    if (!API) return; const k = newKey('ADJ'); await lost(x, 'adj', { qty: 206 }, k); x.log.length = 0; x.on.adj = async () => okR(1); x.on.cancelKey = async () => okR({ done: false });
+    await x.R.adj({ qty: 210 }, ME, k); await x.R.adj({ qty: 210 }, ME, k); const g = x.log; is([g.map(l => l.m), g[0].a[0] === k, g[1].a[2] !== k, g[1].a[2] === g[2].a[2]], [['cancelKey', 'adj', 'adj'], true, true, true], 'ลำดับและคีย์'); });
+  await TN('ยกเลิกตอนไม่รู้ผล แต่ของเดิมบันทึกไปแล้ว: รายการใหม่ (คีย์ใหม่) ต้องไม่ถูกส่งซ้อน บอกคนแล้วโหลดหน้าใหม่', async x => noRoute(async n => {
+    if (!API) return; await lost(x, 'packItem', { qty_base: 4 }, newKey('PKI')); x.log.length = 0; x.on.packItem = async () => okR(1); x.on.cancelKey = async () => okR({ done: true });
+    const r = await x.R.packItem({ qty_base: 4 }, ME, newKey('PKI')).catch(e => e.code); await wait_(20); is([r, x.log.map(l => l.m), n(), /บันทึกไปแล้ว/.test(toastEl.textContent)], ['DONE', ['cancelKey'], 1, true], 'ผล');
+    is([await x.R.packItem({ qty_base: 1 }, ME, newKey('PKI')), x.log.map(l => l.m)], [1, ['cancelKey', 'packItem']], 'รายการถัดไปทำได้ปกติ'); }));
+  await TN('แก้จำนวนแล้วเก็บเข้าคิวทั้งที่ของเดิมยังไม่รู้ผล: ตอนส่งต้องถามก่อน ของเดิมบันทึกแล้ว = ไม่ส่งซ้อน', async x => {
+    if (!API) return; await lost(x, 'move', { qty: 6 }, newKey('MOVE')); const p = x.R.move({ qty: 4 }, ME, newKey('MOVE')).catch(e => e.code); await x.until(() => Net.ask_); x.press(2); await x.race(p); x.log.length = 0;
+    x.on.move = async () => okR(1); x.on.cancelKey = async () => okR({ done: true }); await noRoute(async () => { await Q.flush(); }); is([x.log.filter(l => l.m === 'move').length, Q.items().length, Q.bad().length, /บันทึกไปแล้ว/.test((Q.bad()[0] || {}).err)], [0, 0, 1, true], 'คิว'); });
+  await TN('ส่งของในคิวไม่ผ่านเพราะเน็ตหลุด: คำสั่งถัดไปต้องไม่แซงไปก่อน', async x => {
+    if (!API) return; let up = false; x.on.move = async () => up ? okR({ qty: 1 }) : dead(); x.on.ping = async () => okR(1); Q.add('move', [{}, ME, newKey('MOVE')]); const p = x.R.ping().catch(e => e.code); await x.until(() => Net.ask_); const a = x.log.map(l => l.m); up = true; x.press(1);
+    is([a.includes('ping'), await x.race(p), x.log.slice(-2).map(l => l.m), Q.items().length], [false, 1, ['move', 'ping'], 0], 'ลำดับ'); });
+  await TN('กำลังเปิดบทเรียน: ไม่ส่งงานจริงของใครในชื่อคนที่เข้าระบบอยู่', async x => {
+    if (!API) return; x.on.move = async () => okR({ qty: 1 }); Q.add('move', [{}, ME, newKey('MOVE')]); const was = Tour.saved; Tour.saved = {}; try { await Q.flush(); is([x.log.length, Q.items().length], [0, 1], 'ระหว่างบทเรียน'); } finally { Tour.saved = was; } });
+  await TN('ออกจากบทเรียน: คืนชื่อคนจริงก่อนคุยกับเซิร์ฟเวอร์ งานค้างของคนอื่นจะได้ไม่ถูกนับเป็นของคนนี้', async () => {
+    const w = [App.enter, Tour.mount, Tour.show, Tour.loop, Repo, App.user, App.logged, App.wh]; let at = null; Tour.mount = Tour.show = Tour.loop = () => {}; App.enter = async () => { at = [App.user && App.user.user_id, App.logged]; App.user = { user_id: 12 }; App.logged = true; };
+    try { App.user = { user_id: 77 }; App.logged = true; await Tour.begin('receive'); await Tour.quit(); is(at, [77, true], 'คนที่ใช้ตอนกลับ'); } finally { Tour.saved = null; Tour.L = null; [App.enter, Tour.mount, Tour.show, Tour.loop, Repo, App.user, App.logged, App.wh] = w; document.body.classList.remove('tour-on'); } });
+  await TN('แผ่น "ลองอีกครั้ง" เปิดอยู่แล้ว รายการที่เก็บได้มาสมทบ: ปุ่มเก็บไว้ส่งทีหลังต้องขึ้น', async x => {
+    if (!API) return; x.on.ping = dead; x.on.pickMany = dead; const a = x.R.ping().catch(e => e.code); await x.until(() => Net.ask_); const b = x.R.pickMany({ q: 1 }, ME, newKey('PICK')).catch(e => e.code); await x.until(() => document.querySelector('#net [data-net="2"]')); const can = x.press(2); is([can, await x.race(a), !!(await x.race(b)).queued], [true, 'OFFLINE', true], 'ผล'); });
+  await TN('รายการที่ส่งไม่ผ่าน: บอกว่าของใคร ไม่ซ้ำ ที่เก็บเต็มก็ไม่หาย และถามก่อนลบ', async x => {
+    if (!API) return; const no = async () => ({ ok: true, status: 200, json: async () => ({ error: { code: 'NOT_FOUND', message: 'ไม่พบ LPN' } }) }), S0 = Storage.prototype.setItem; x.on.movePallet = no;
+    const k = newKey('MOVE'); Q.add('movePallet', [{}, ME, k]); await Q.flush(); Q.add('movePallet', [{}, ME, k]); await Q.flush(); is(Q.bad().length, 1, 'ไม่ซ้ำ');
+    Q.add('movePallet', [{}, ME, newKey('MOVE')]); Storage.prototype.setItem = function (q, v) { if (q === QXKEY) throw new Error('เต็ม'); return S0.call(this, q, v); }; try { await Q.flush(); is(Q.items().length + Q.bad().length, 2, 'ที่เก็บเต็ม'); } finally { Storage.prototype.setItem = S0; }
+    Q.set(QKEY, []); Q.set(QXKEY, [{ m: 'move', a: [{}, { ...ME, user_id: 987654 }, 'MOVE-1'], by: 'สมหญิง', err: 'ไม่ผ่าน', t: 1 }, { m: 'move', a: [{}, ME, 'MOVE-2'], by: 'ฉันเอง', err: 'ไม่ผ่าน', t: 1, p: true }]); Q.info(); const h = sheetEl.innerText;
+    const c0 = Sheet.confirm; let asked = 0; Sheet.confirm = async () => { asked++; return false; }; try { await Sheet.act.qclear(); } finally { Sheet.confirm = c0; Sheet.close(); } is([/สมหญิง/.test(h), /ซ้อม/.test(h), asked, Q.bad().length], [true, true, 1, 2], 'แผ่นรายการ'); });
+  await TN('งานจริงที่กดค้างไว้ตอนมีคนเริ่มซ้อม: ไม่เข้าข้อมูลซ้อม เก็บไว้ส่งหลังจบซ้อม', async x => {
+    const pr = async () => ({ ok: true, status: 200, json: async () => ({ error: { code: 'PRACTICE', message: 'คนละโหมด' } }) }), e0 = App.enter; let n = 0; App.enter = async () => { n++; }; x.on.pickMany = pr; x.on.adj = pr;
+    const b = document.body.classList, was = b.contains('practice'); b.remove('practice'); try { const r = await x.R.pickMany({ q: 1 }, ME, newKey('PICK')), m = Q.say('หยิบแล้ว'), c = await x.R.adj({ q: 1 }, ME, newKey('ADJ')).catch(e => e.message); await wait_(20);
+      is([x.log.map(l => l.q).filter(q => q !== 'r'), !!r.queued, Q.items().length, /หลังจบซ้อม/.test(m), /ยังไม่ถูกบันทึก/.test(c), n > 0], [[], true, 1, true, true, true], 'ผล'); } finally { App.enter = e0; b.toggle('practice', was); } });
+  await TN('เครื่องนี้เปลี่ยนคนเข้าระบบแล้ว (อีกแท็บ): งานในคิวรอเจ้าของ ไม่ลงชื่อผิดคน', async x => {
+    if (!API) return; x.on.move = async () => ({ ok: true, status: 200, json: async () => ({ error: { code: 'OTHER_USER', message: 'เปลี่ยนคน' } }) }); const e0 = App.enter; let n = 0; App.enter = async () => { n++; }; try { Q.add('move', [{}, ME, newKey('MOVE')]); await Q.flush(); await wait_(20); is([Q.items().length, Q.bad().length, n], [1, 0, 1], 'คิว'); } finally { App.enter = e0; } });
+  await TN('เปิดหน้าไม่ได้เพราะไม่มีเน็ต: ขึ้นหน้าบอกพร้อมปุ่มลองใหม่ ไม่ทิ้งหน้าเก่าหรือจอว่าง', async () => {
+    const w = [App.screen, App.render]; let html = '', n = 0; App.render = function () { html = this.screen.html(); }; try { App.offline(() => { n++; }); const S = App.screen; S.act.again(); is([S.off, /ยังเปิดหน้านี้ไม่ได้/.test(html), /data-act="again"/.test(html), n], [true, true, true, 1], 'หน้า'); } finally { [App.screen, App.render] = w; } });
+  await TN('บันทึกสำเร็จแล้วแต่โหลดยอดใหม่ไม่ได้: ขึ้นหน้าบอกว่าบันทึกแล้ว ไม่ทิ้งยอดเดิมกับข้อความ "ลองอีกครั้ง" ให้ทำซ้ำ', async ({ on, R, until, press, race }) => {
+    if (!API) return; on.packItem = async () => okR({ n: 1 }); on.getIssue = dead; const old = App.screen, w = [App.render, Feedback.bad]; let html = '', bad = 0; App.render = function () { html = this.screen.html(); }; Feedback.bad = () => { bad++; };
+    const read = async () => { const p = R.getIssue(1, ME).catch(e => e); await until(() => Net.ask_); press(0); return race(p); };
+    try { await R.packItem({ q: 1 }, ME, newKey('PKI')); await App.error(await read()); const a = [App.screen !== old && !!App.screen.off, /บันทึกแล้ว ไม่ต้องทำซ้ำ/.test(html), bad]; App.screen = old; on.getIssue = async () => okR(1); await R.getIssue(1, ME); on.getIssue = dead; await App.error(await read()); is([a, App.screen === old, bad], [[true, true, 0], true, 1], 'หลังบันทึก / หลังโหลดยอดใหม่ได้แล้วค่อยหลุด'); } finally { App.screen = old; [App.render, Feedback.bad] = w; } });
+  await TN('หน้าที่ขึ้นตอนไม่มีเน็ตจำหน้าก่อนหน้าของงานเดิมไว้ (หยิบครบพอดี เน็ตกลับแล้วกลับไปที่ใบงาน ไม่ใช่หน้ารายการพร้อมข้อความแดง)', async () => {
+    const old = App.screen, w = [old.parent, App.render, App.spare, old.stack]; App.render = () => {};
+    try { old.parent = '#/issue/15'; old.stack = ['loc', 'prod', 'sum']; App.spare = 0; App.offline(() => {}); is([App.screen.off, App.screen.parent, App.spare], [true, '#/issue/15', 2], 'หน้าก่อนหน้าและขั้นที่ค้างในประวัติ'); } finally { App.screen = old; [old.parent, App.render, App.spare, old.stack] = w; } });
+  await TN('หน้าบอกว่าไม่มีเน็ต: ส่งของที่เก็บไว้สำเร็จหรือเครื่องต่อเน็ตได้อีกครั้ง หน้าต้องเปิดเลย ไม่รอรอบตรวจ', async ({ on }) => {
+    if (!API) return; on.move = async () => okR({ qty: 1 }); on.session = async () => okR({}); const old = App.screen, w = [App.render, App.route, App.spare]; let n = 0; App.render = function () { this.screen.after(); }; App.route = async () => { n++; };
+    try { App.offline(() => App.route(true)); Q.add('move', [{}, ME, newKey('MOVE')]); Q.set(QKEY, Q.items().map(e => ({ ...e, h: '#/move/t/1' }))); await Q.flush(); const a = n; n = 0; App.offline(() => App.route(true)); window.dispatchEvent(new Event('online')); await wait_(120); is([a, n > 0], [1, true], 'เปิดหน้าใหม่'); } finally { App.screen = old; [App.render, App.route, App.spare] = w; } });
+  await TN('ที่เก็บในเครื่องเต็ม: ไม่บอกว่าเก็บไว้แล้ว', async ({ on, R, until, press, race }) => {
+    const S0 = Storage.prototype.setItem; on.move = dead; const p = R.move({ stock_id: 1 }, ME, newKey('MOVE')).then(r => r && r.queued ? 'บอกว่าเก็บแล้ว' : 'ผ่าน', e => e.code); await until(() => Net.ask_);
+    Storage.prototype.setItem = function (k, v) { if (k === QKEY) throw new Error('เต็ม'); return S0.call(this, k, v); }; try { press(2); is(await race(p), 'OFFLINE', 'ผล'); } finally { Storage.prototype.setItem = S0; } });
+  await TN('ส่งคิวก่อนคำสั่งที่กด: ไม่โหลดหน้าซ้อนกัน แต่ส่งเองเบื้องหลังแล้วโหลดหน้าใหม่ให้', async ({ on, R }) => {
+    if (!API) return; on.move = async () => okR({ qty: 1 }); on.ping = async () => okR(1); const r0 = App.route; let n = 0; App.route = async () => { n++; };
+    try { Q.add('move', [{}, ME, newKey('MOVE')]); await R.ping(); const a = n; Q.add('move', [{}, ME, newKey('MOVE')]); await Q.flush(); is([a, n], [0, 1], 'จำนวนครั้งที่โหลดหน้า'); } finally { App.route = r0; } });
+  await TN('งานที่เก็บไว้คนละโหมดกับเซิร์ฟเวอร์: งานจริงรอจบซ้อม งานซ้อมทิ้ง ไม่ปนกัน', async ({ on, log }) => {
+    if (!API) return; on.move = async () => ({ ok: true, status: 200, json: async () => ({ error: { code: 'PRACTICE', message: 'คนละโหมด' } }) }); const b = document.body.classList, was = b.contains('practice');
+    try { b.remove('practice'); Q.add('move', [{}, ME, newKey('MOVE')]); b.add('practice'); Q.add('move', [{}, ME, newKey('MOVE')]); } finally { b.toggle('practice', was); }
+    await Q.flush(); is([log.map(x => x.q), Q.items().length, Q.bad().length], [['r', 'p'], 1, 0], 'คิว'); });
+  await TN('กดส่งตอนนี้ระหว่างที่มีคนซ้อม (เครื่องนี้ยังไม่รู้): ขึ้นแถบซ้อมและบอกว่าจะส่งหลังจบซ้อม ไม่ใช่บอกว่าต่อเซิร์ฟเวอร์ไม่ได้', async ({ on, race }) => {
+    if (!API) return; on.move = async () => ({ ok: true, status: 200, json: async () => ({ error: { code: 'PRACTICE', message: 'คนละโหมด' } }) }); const b = document.body.classList, was = b.contains('practice'), bad = Feedback.bad, so = Sheet.open; let msg = '', act = null; Feedback.bad = m => { msg = m; }; Sheet.open = o => { act = o.act; };
+    try { b.remove('practice'); Q.add('move', [{}, ME, newKey('MOVE')]); Q.info(); await race(act.qsend()); is([b.contains('practice'), /หลังจบซ้อม/.test(msg), Q.items().length], [true, true, 1], `ข้อความ (${msg})`); } finally { Feedback.bad = bad; Sheet.open = so; b.toggle('practice', was); toastEl.className = ''; } });
+  await TN('กดส่งตอนนี้แต่ส่งไปหมดแล้ว (แท็บอื่นหรืองานเบื้องหลังส่งให้): แถบ "กำลังส่ง" ต้องหายไป ไม่ค้าง 30 วินาที', async ({ race }) => {
+    const so = Sheet.open, fl = Q.flush; let act = null; Sheet.open = o => { act = o.act; };
+    try { Q.add('move', [{}, ME, newKey('MOVE')]); Q.info(); Q.flush = async () => { Q.set(QKEY, []); return null; }; await race(act.qsend()); is(toastEl.classList.contains('show'), false, 'แถบ'); } finally { Sheet.open = so; Q.flush = fl; toastEl.className = ''; } });
+  await TN('จบซ้อมตอนเครื่องนี้ไม่มีเน็ต: พอเน็ตกลับ ทิ้งงานซ้อม เอาแถบซ้อมลง แล้วส่งงานจริงที่รออยู่เลย', async ({ on, log }) => {
+    if (!API) return; on.move = async x => x.q === 'p' ? { ok: true, status: 200, json: async () => ({ error: { code: 'PRACTICE', message: 'คนละโหมด' } }) } : okR({ qty: 1 }); const b = document.body.classList, was = b.contains('practice'), r0 = App.route; App.route = async () => {};
+    try { b.remove('practice'); Q.add('move', [{}, ME, newKey('MOVE')]); b.add('practice'); Q.add('move', [{}, ME, newKey('MOVE')]); await Q.flush(); is([log.map(x => x.q), Q.items().length, Q.bad().length, b.contains('practice')], [['p', 'r'], 0, 0, false], 'คิว'); } finally { App.route = r0; b.toggle('practice', was); } });
+  await TN('ยืนยันรับเข้าแล้วเก็บเข้าคิว: ไม่บอกว่ารับเข้าแล้ว ไม่ชวนไปเก็บขึ้นแร็คต่อ', async () => {
+    const real = Repo, w = [Sheet.open, Sheet.choose, App.go, App.rewind], seen = [], prod1 = { product_id: 1, sku: 'T', product_name: 'ท', base_uom: 'EA' }, fake = { receive: async () => Q.stub(), getPO: async () => ({ po: { po_id: 4, po_no: 'PO-T', po_type: 'PO', po_status: 'OPEN' }, gr: { gr_id: 1, gr_no: 'GR-T' }, lines: [], uoms: [], others: [], versions: {}, draft: [{ product: prod1, qty: 2, uom_code: 'EA', location: { loc_code: 'RCV-01', zone: 'RCV' }, lot: null }] }) };
+    Repo = new Proxy({}, { get: (_, k) => fake[k] || (async () => []) }); Sheet.open = o => { seen.push(o.title); if (o.onClose) o.onClose(); }; Sheet.choose = async h => { seen.push(h); return null; }; App.go = h => { seen.push('ไป ' + h); }; App.rewind = async () => {};
+    try { const S = await receiveScreen(['4']); await S.act.post(); is(seen, ['ไป #/receive'], 'สิ่งที่ขึ้นบนจอ'); } finally { Repo = real; [Sheet.open, Sheet.choose, App.go, App.rewind] = w; } });
+  await TN('ปุ่มเก็บเข้าคิวบอกตรงว่าส่งทีหลัง ไม่ใช่ "ทำต่อ" (ทำต่อไม่ได้จนกว่าเน็ตจะกลับ)', async ({ on, R, until, press }) => {
+    on.move = dead; const p = R.move({ stock_id: 1 }, ME, newKey('MOVE')).catch(e => e.code); await until(() => Net.ask_); const t = document.querySelector('#net [data-net="2"]').innerText.trim(), h = Net.el.innerText.includes(`"${t}"`); press(0); await p; is([t, h, !!EN[t]], ['เก็บไว้ส่งทีหลัง', true, true], 'ชื่อปุ่ม'); });
+  await TN('เพิ่งกดเก็บไว้ส่งทีหลัง: โหลดยอดใหม่ไม่ได้ก็ไม่ลองวนและไม่ถามซ้ำ (หน้าบอกว่าเก็บไว้แล้วขึ้นทันที)', async x => {
+    x.on.move = dead; x.on.ping = dead; const p = x.R.move({ stock_id: 1 }, ME, newKey('MOVE')).catch(e => e.code); await x.until(() => Net.ask_); x.press(2); const q = await x.race(p); x.log.length = 0;
+    is([!!(q && q.queued), await x.race(x.R.ping().catch(e => e.code), 200), x.log.length, x.seen()], [true, 'OFFLINE', 0, ''], 'โหลดยอดใหม่'); Q.off = 0; const z = x.R.ping().catch(e => e.code); await x.until(() => Net.ask_); is(!!Net.ask_, true, 'ครั้งหลังจากนั้นถามตามปกติ'); x.press(0); await z; });
+  await TN('แผ่นรายการที่รอส่ง: ลบของคนอื่นได้เฉพาะหัวหน้าที่เข้าระบบแล้ว ไม่ใช่ใครก็ได้หน้าเข้าระบบ', async () => {
+    Q.set(QKEY, [{ m: 'move', a: [{}, { ...ME, user_id: 987654 }, 'MOVE-1'], by: 'สมหญิง', t: 1 }]); const w = [App.logged, App.user], can = () => { Q.info(); const r = !!sheetEl.querySelector('[data-act="qother"]'); Sheet.close(); return r; };
+    try { App.logged = true; App.user = { ...w[1], role: 'SUPERVISOR' }; const boss = can(); App.user = { ...w[1], role: 'OPERATOR' }; const op = can(); App.logged = false; is([boss, op, can()], [true, false, false], 'ปุ่มลบของคนอื่น'); } finally { [App.logged, App.user] = w; } });
+  await T('Net', 'v451 รายการที่เก็บไว้บอกครบว่าอะไร เท่าไร จากไหนไปไหน ใบไหน (ส่งไม่ผ่านแล้วต้องทำใหม่ได้จากการ์ดนี้)', async t => {
+    const real = Repo, w = App.screen; Repo = t.R; try {
+      const M = await moveScreen(['r', '3']), st = t.db().inventory.find(i => i.stock_id === 3), sku = t.db().product.find(p => p.product_id === st.product_id).sku, from = t.db().location.find(l => l.location_id === st.location_id).loc_code; M.to = t.db().location.find(l => l.loc_code === 'RCV-01');
+      const m = M.what('move', { qty: 2, serials: [] }); is([sku, /(^|\D)2 /.test(m), `${from} → RCV-01`].map(x => typeof x === 'string' ? m.includes(x) : x), [true, true, true], 'ย้าย: ' + m);
+      const R = await receiveScreen(['4']); R.R = { product: R.d.lines[0].product, loc: { loc_code: 'RCV-01' }, lpn: '' }; const r = R.what('addReceiptLine', { uom_code: R.d.lines[0].product.base_uom, qty: 7, serials: [] }); is([R.d.lines[0].product.sku, '7 ', 'RCV-01', R.d.po.po_no].map(x => r.includes(x)), [true, true, true, true], 'รับ: ' + r);
+    } finally { Repo = real; App.screen = w; } });
+  await T('Issue', 'v451 หยิบรวมหลายใบได้ไม่ครบ: หน้าสรุปบอกว่าแยกใส่ใบไหนเท่าไร ก่อนกดยืนยัน', async t => {
+    const real = Repo, w = App.screen; Repo = t.R; try {
+      const mk = async (n, q) => { const id = (await t.R.saveMaster('issue_order', { order_type: 'SALES', issue_no: n, customer_id: 1, required_at: dt(new Date()), lines: [{ product_id: 1003, uom_code: 'EA', required_qty: q }] }, ADM, newKey('T'))).id, g = await t.R.getIssue(id, ADM); await t.R.allocate({ issue_order_id: id, versions: g.versions }, ADM, newKey('T')); return id; };
+      const ids = [await mk('W-A', 3), await mk('W-B', 4)], S = await pickScreen(ids); is([S.a.remain, S.split(5), S.split(7), S.split(2)], [7, [['W-A', 3], ['W-B', 2]], [['W-A', 3], ['W-B', 4]], [['W-A', 2], ['W-B', 0]]], 'แยกตามใบ');
+      const r = S.what('pickMany', { qty_base: 5, serials: [] }); is(['SKU', '5 ', 'W-A: 3', 'W-B: 2', S.a.stock.location.loc_code].map(x => r.includes(x)), [true, true, true, true, true], 'การ์ด: ' + r);
+    } finally { Repo = real; App.screen = w; } });
+  await TN('หยิบรวมที่เก็บไว้ ส่งสำเร็จทีหลัง: ต้องบอกว่าแยกใส่ใบไหนเท่าไร เหมือนตอนมีเน็ต', async x => {
+    if (!API) return; x.on.pickMany = async () => okR({ parts: [{ issue_no: 'W-A', picked: 3 }, { issue_no: 'W-B', picked: 2 }] }); Q.add('pickMany', [{}, ME, newKey('PICK')]); await noRoute(async () => { await Q.flush(); }); is(toastEl.textContent.includes('แยกใส่: W-A: 3, W-B: 2'), true, 'ข้อความ: ' + toastEl.textContent); });
+  await TN('แผ่นถามตอนเน็ตหลุดไม่ล้นจอเตี้ย (แนวนอน หรือแป้นพิมพ์เปิดอยู่)', async () => {
+    const st = document.documentElement.style, v = st.getPropertyValue('--vvh'); Q.add('move', [{}, ME, newKey('MOVE')]); try { st.setProperty('--vvh', '260px'); Net.draw(true); const r = Net.el.firstElementChild.getBoundingClientRect(); is([r.top >= 0, r.bottom <= 261], [true, true], `บน ${Math.round(r.top)} ล่าง ${Math.round(r.bottom)}`); } finally { v ? st.setProperty('--vvh', v) : st.removeProperty('--vvh'); Net.hide(); } });
+  await T('Login', 'v451 หน้าเข้าระบบ: เลื่อนรายชื่อแล้วแตะชื่อ จอต้องไม่เด้งกลับบนสุด (แตะไม่ติด)', async () => {
+    const b = document.createElement('div'), c = document.body.classList, was = c.contains('gate'), id = document.getElementById('lq'); b.style.cssText = 'position:fixed;left:0;top:0;height:100px;width:100px;overflow:auto;z-index:99'; b.innerHTML = '<div style="height:900px"></div><button>ชื่อ</button><input>'; document.body.appendChild(b);
+    try { c.add('gate'); const go = async el => { b.scrollTop = 700; el.focus({ preventScroll: true }); await wait_(90); return b.scrollTop > 0; }; const name = await go(b.querySelector('button')); if (id) id.id = ''; b.querySelector('input').id = 'lq'; const find = await go(b.querySelector('input')); is([name, find], [true, false], 'ตำแหน่งเลื่อนหลังแตะ [ชื่อ, ช่องค้นหา]'); } finally { b.remove(); if (id) id.id = 'lq'; c.toggle('gate', was); } });
+  await T('Master', 'v451 คลังที่ใช้รหัสแบบ แร็ค-ชั้น-ช่อง: ค้น "ชั้น 3" เจอ และหัวกลุ่มนับถูก แม้เซิร์ฟเวอร์ตั้งต้นเป็นอีกแบบ', async t => {
+    const d = t.db(); d.app_setting = d.app_setting.filter(x => !/^loc_pattern/.test(x.key)); d.app_setting.push({ key: 'loc_pattern@1', value: 'RLS' }); ['K01-03-01', 'K01-03-02', 'K01-01-02'].forEach((c, i) => d.location.push({ location_id: 9100 + i, wh_id: 1, loc_code: c, zone: 'K', storage_mode: 'RACK', is_active: 1, max_pallet: 1 })); t.store.save(d);
+    const was = LOC_PAT; try { LOC_PAT = 'ZRLS'; const q = async x => { const r = await t.R.pageMaster('location', { q: x, t: '', s: '', d: '', off: 0, lim: 50 }, ADM); return [r.rows.filter(y => y.zone === 'K').map(y => y.loc_code).sort(), r.groups['K|K01|03'] || 0]; }; is([await q('ชั้น 3'), (await q('K01')) [1]], [[['K01-03-01', 'K01-03-02'], 2], 2], 'ผลค้นหา'); } finally { LOC_PAT = was; } });
+  await T('Tour', 'v451 เปิดบทเรียนระหว่างซ้อม: เปิดหน้าต่อได้ ไม่ค้าง และแถบซ้อมไม่เด้งเข้ามาในบทเรียน', async t => {
+    const real = Repo, was = Tour.saved, c = document.body.classList, p = c.contains('practice'); try { Repo = t.R; Tour.saved = {}; c.add('practice'); App.tellFocus('#/issue/8'); c.remove('practice'); Alerts.mode(true); is(c.contains('practice'), false, 'แถบซ้อมในบทเรียน'); Tour.saved = null; } finally { Repo = real; Tour.saved = was; c.toggle('practice', p); } });
+  await T('Users', 'v451 คลังเดียวที่ทำงานอยู่ถูกปิด: ออกจากระบบ ไม่ไปโผล่ในคลังอื่นที่ไม่มีสิทธิ์พร้อมจอว่าง', async t => {
+    await t.R.login(12, '1234', 1); const d = t.db(); d.user_warehouse = d.user_warehouse.filter(x => x.user_id !== 12); Object.assign(d.app_user.find(u => u.user_id === 12), { all_wh: 0, default_wh_id: 1 }); t.store.save(d); const a = (await t.R.session()).logged; const e = t.db(); e.warehouse.find(x => x.wh_id === 1).is_active = 0; t.store.save(e); is([a, (await t.R.session()).logged], [true, false], 'สถานะเข้าระบบ'); });
+  await T('EN', 'v451 แผ่นตัวกรองทุกหน้าแปลครบ', async () => { is(['ประเภทใบ', 'สถานะ', 'ไม่มี PO', 'ยังไม่รับ', 'มีร่างค้าง', 'โอน (TRANSFER)', 'ถูกยืม', 'มีของ', 'ปิดอยู่', 'โซน / แร็ค', 'นับครบ รอบันทึก', 'ชนิดพาเลท', 'ชนิดทรัพย์สิน', 'ชนิดของที่รอเก็บ', 'ทุกชนิด', 'ชนิด', 'กำลังรอเซิร์ฟเวอร์', 'รายการที่รอส่ง', 'ส่งตอนนี้', 'ลบที่ไม่ผ่าน', 'ลบของคนอื่น', 'ลบรายการของคนอื่น?', 'กำลังซ้อมอยู่ จะส่งให้หลังจบซ้อม', 'จบซ้อมแล้ว ลบรายการที่ทำตอนซ้อมให้แล้ว', 'หรือกด "เก็บไว้ส่งทีหลัง" รายการจะอยู่ในเครื่องนี้ แล้วส่งให้เองเมื่อมีเน็ต', ...Object.values(Q.NAME)].filter(x => !EN[x]), [], 'ยังไม่แปล');
+    is(['นานกว่าปกติ Wi-Fi ตรงนี้อาจอ่อน ไม่ต้องกดซ้ำ ของที่กรอกไว้ยังอยู่', 'เก็บไว้ในเครื่องแล้ว จะส่งให้เองเมื่อมีเน็ต', 'จะทำงานต่อ ให้ไปจุดที่ Wi-Fi แรงกว่าแล้วกด "ลองอีกครั้ง"', 'เก็บไว้ในเครื่องแล้ว 2 รายการ จะส่งให้เองเมื่อมีเน็ต ไม่ต้องทำซ้ำ', 'ส่งรายการที่เก็บไว้แล้ว 2 รายการ', 'รอส่ง 2 รายการ ส่งให้เองเมื่อมีเน็ต', 'รอส่ง 2 รายการ', 'ส่งไม่ผ่าน 2',
+      'ส่งไม่ผ่าน ยังไม่ถูกบันทึก', 'ดูเหตุผล แล้วทำรายการนี้ใหม่ เสร็จแล้วกด "ลบที่ไม่ผ่าน"', 'ยังต่อเซิร์ฟเวอร์ไม่ได้ รายการยังอยู่ในเครื่อง', 'มีรายการที่ส่งไม่ผ่าน แตะปุ่มแดง "ส่งไม่ผ่าน" เพื่อดูเหตุผล', 'ที่เก็บในเครื่องเต็ม รายการนี้ยังไม่ถูกบันทึก รอเน็ตแล้วลองอีกครั้ง', 'ของ Somchai: ให้คนนี้เข้าระบบในเครื่องนี้ ระบบจะส่งให้เอง (ไม่ส่งแทนกัน ประวัติจะได้ไม่ผิดคน)', '2 รายการของ Somchai ยังไม่ถูกบันทึก ลบแล้วต้องทำรายการใหม่เอง'].filter(x => /[\u0E00-\u0E7F]/.test(I18N.tr(x))), [], 'ข้อความเน็ตหลุดยังเป็นไทย'); });
+  await T('EN', 'v451 ข้อความเน็ตหลุด รอส่ง และซ้อม แปลครบ', async () => { is(['ต่อเซิร์ฟเวอร์ไม่ได้ ตรวจเน็ตแล้วลองอีกครั้ง', 'รายการก่อนหน้านี้บันทึกไปแล้วตั้งแต่ก่อนเน็ตหลุด ดูยอดบนจอก่อนทำต่อ', 'ยังเปิดหน้านี้ไม่ได้', 'ต่อเซิร์ฟเวอร์ไม่ได้ ไปจุดที่ Wi-Fi แรงกว่า พอมีเน็ตหน้านี้จะเปิดให้เอง', 'กำลังส่งรายการที่เก็บไว้', 'ลบรายการที่ส่งไม่ผ่าน?', '2 รายการนี้ยังไม่ถูกบันทึก ลบแล้วดูย้อนหลังไม่ได้ ทำรายการใหม่ครบแล้วค่อยลบ', 'ของคนอื่น ส่งไม่ผ่าน', 'บอกเจ้าของรายการให้เข้าเครื่องนี้มาดูเหตุผล แล้วทำใหม่เอง', 'ซ้อม', 'มีคนเริ่มซ้อมอยู่ งานจริงนี้เก็บไว้ในเครื่องแล้ว จะส่งให้หลังจบซ้อม', 'มีคนเริ่มซ้อมอยู่ รายการนี้ยังไม่ถูกบันทึก ทำใหม่หลังจบซ้อม', 'จบซ้อมแล้ว รายการนี้ยังไม่ถูกบันทึก ถ้าเป็นงานจริงให้ทำใหม่', 'รายการนี้ถูกยกเลิกไปแล้ว', 'เครื่องนี้เปลี่ยนคนเข้าระบบแล้ว รายการนี้ยังไม่ถูกบันทึก', 'รายการนี้ทำไว้คนละโหมดกับตอนนี้ (ซ้อม / งานจริง)', 'ยอดถูกแก้จากที่อื่น โหลดข้อมูลใหม่แล้วลองอีกครั้ง', 'ย้ายของ ส่งไม่ผ่าน: ไม่พบ LPN', 'ส่งรายการที่เก็บไว้แล้ว 1 รายการ · แยกใส่: SO-1: 3, SO-2: 2', 'แยกใส่', 'แยกใส่: ไม่ได้หยิบ', 'SKU-1 Box · 7 pcs · ของเสีย · PO-1', 'LPN1 · A-01 → RCV-01 · ซ้อนบน LPN2', '3 นัด'].filter(x => /[\u0E00-\u0E7F]/.test(I18N.tr(x))), [], 'ยังไม่แปล'); });
+  await T('EN', 'v451 ข้อความ "ไม่พบ…" แปลครบทุกแบบ', async () => { is(['ไม่พบ LPN', 'ไม่พบ PO', 'ไม่พบ S/N', 'ไม่พบ location', 'ไม่พบชนิดพาเลท', 'ไม่พบทรัพย์สิน', 'ไม่พบสต็อก', 'ไม่พบLot', 'ไม่พบlot', 'ไม่พบกล่อง', 'ไม่พบการจอง', 'ไม่พบของในกล่อง', 'ไม่พบคลัง', 'ไม่พบคำขอปรับยอด', 'ไม่พบงานพิมพ์', 'ไม่พบช่อง', 'ไม่พบนัด', 'ไม่พบผู้จำหน่าย', 'ไม่พบผู้ใช้', 'ไม่พบพาเลท', 'ไม่พบรูป', 'ไม่พบลูกค้า', 'ไม่พบสินค้า', 'ไม่พบเรื่องที่แจ้ง', 'ไม่พบใบนับ', 'ไม่พบใบรับ', 'ไม่พบใบเบิก', 'ไม่พบไฟล์แนบ', 'ไม่พบ ABC-1', 'ไม่พบ LPN ของกล่อง', 'ไม่พบกล่อง/LPN นี้', 'ไม่พบรายการ', 'ไม่พบรายงาน', 'ไม่พบหน้านี้', 'ไม่พบหมวดข้อมูล', 'ไม่พบเจ้าของ', 'ไม่พบช่อง A-01', 'ไม่พบแร็ค A-01', 'ไม่พบใบงาน SO-1', 'ไม่พบ PO X-1 ที่รอรับ', 'ไม่พบสินค้า "X"', 'ไม่พบลูกค้า "X"', 'ไม่พบชนิดพาเลท "X"'].filter(x => /[\u0E00-\u0E7F]/.test(I18N.tr(x))), [], 'ยังไม่แปล'); });
   await T('EN', 'v446 ฟอร์มข้อมูลหลัก: หัวข้อ ช่อง และตัวเลือกแปลเป็นอังกฤษครบทุกหมวด', async () => {
     const bad = new Set(), ck = x => { if (x && /[\u0E00-\u0E7F]/.test(I18N.tr(String(x)))) bad.add(String(x)); };
     Object.values(ENT).forEach(E => { [E.title, 'แก้ ' + E.title, 'เพิ่ม ' + E.title].forEach(ck); E.fields.forEach(f => { [f.l, f.grp].forEach(ck); (Array.isArray(f.opts) ? f.opts : []).filter(o => !/ \/ [A-Z]/.test(o[1])).forEach(o => ck(o[1])); }); });
@@ -8818,7 +9187,7 @@ async function runSelfTest() {
   await T('Dock', 'นัดรถ: ประตูเดียวกันห้ามซ้อนเวลา เช็กอินคิดนาทีที่ช้า ยืนยันใบรับแล้วเป็นรับเสร็จ ขึ้นในรายการงาน', async t => {
     await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, docks: 'D1\nD2\nd1' }, ADM, 'A0').catch(e => is(e.code, 'BAD_VALUE', 'ประตูซ้ำ'));
     await t.R.saveSettings({ over_receive_pct: 0, loc_pattern: 'ZRLS', require_login: 1, docks: 'D1\nD2' }, ADM, 'A');
-    const h = new Date(); h.setMinutes(0, 0, 0); h.setHours(h.getHours() + 1); const at = m => dt(new Date(h.getTime() + m * 6e4)), po = t.db().purchase_order.find(p => p.po_id === 4);
+    const h = new Date(); h.setMinutes(0, 0, 0); h.setHours(h.getHours() + 1); if (h.getHours() === 23) h.setHours(24); /* นัด 3 รายการต้องอยู่วันเดียวกัน */ const at = m => dt(new Date(h.getTime() + m * 6e4)), po = t.db().purchase_order.find(p => p.po_id === 4);
     await t.no('FORBIDDEN', () => t.R.saveDock({ po_id: po.po_id, slot_at: at(0), dock: 'D1' }, OP, 'B'));
     await t.no('REQUIRED', () => t.R.saveDock({ slot_at: at(0), dock: 'D1' }, SUP, 'C')); await t.no('BAD_VALUE', () => t.R.saveDock({ po_id: po.po_id, slot_at: at(0), dock: 'D9' }, SUP, 'D'));
     await t.no('BAD_DATE', () => t.R.saveDock({ po_id: po.po_id, slot_at: '2020-01-01 09:00', dock: 'D1' }, SUP, 'E'));
@@ -9713,6 +10082,7 @@ async function issueRfid(issueId) {
         : `<div class="card off"><div class="row"><b class="grow">ยังไม่ผูกกล่อง</b>${readMark(t.epc, tags)}</div><div class="epc">${esc(t.epc)}</div><div class="mute small">แท็กนี้ยังไม่ใช่กล่องที่จองไว้</div></div>`).join('') || empty('radio', Rfid.phase === 'inv' ? 'ยังไม่เห็นแท็ก จ่อหัวอ่านที่กล่องที่จองไว้' : 'เหนี่ยวไกที่กล่องที่จองไว้'); })()}</div>`}</div>`;
   };
   S.after = () => { Rfid.onPaint = () => { if (App.screen === S && !App.routing) pull().then(() => { if (App.screen === S && !App.routing) App.render(false); }); }; Rfid.boot(); };
+  S.what = (m, d) => { const t = (S.read.tags || []).find(x => x.alloc_id === d.alloc_id) || {}; return words_(t.sku, `${fmt(d.qty_base)} ${uomName(t.uom)}`, t.loc, t.lpn, S.read.issue_no); };
   S.act = {
     sn() { Rfid.halt(true); App.go('#/issue/' + issueId + '/pick'); },
     async take(d) {
@@ -9862,7 +10232,9 @@ async function practiceScreen() {
   const S = { parent: '#/work', tab: 'receive', sig: '' };
   const TABS = [['receive', 'inbox', 'รับเข้า'], ['put', 'move', 'จัดเก็บ / ย้าย'], ['pick', 'hand', 'หยิบ'], ['pack', 'box', 'แพ็ค'], ['ship', 'truck', 'ส่งออก'], ['count', 'clipboard', 'นับ']];
   const bar = (code, name) => code ? `<div class="card pbar"><div class="mute small wrap">${esc(name)}</div>${barSvg(code, 'class="pbar-svg"')}<div class="mono">${esc(code)}</div></div>` : '';
-  const load = async () => {
+  const load = async quiet => {
+    const R = quiet ? new Proxy({}, { get: (_, m) => (...a) => Net.quiet(() => Repo[m](...a)) }) : Repo; return load_(R); };
+  const load_ = async Repo => {
     if (!API) return { off: true };
     const st = await Repo.practice('status', App.ctx), list = await Repo.listIssue(App.ctx), leftover = list.filter(o => /^DRILL-SO-/.test(o.issue_no) && ['OPEN', 'ALLOCATED'].includes(o.issue_status));
     if (!st.active) return { st, leftover };
@@ -9935,8 +10307,8 @@ async function practiceScreen() {
     if (S.timer || D().off) return;
     S.timer = setInterval(async () => {
       if (!location.hash.startsWith('#/practice')) { clearInterval(S.timer); S.timer = null; return; }
-      if (document.hidden || sheetEl.classList.contains('show')) return;
-      try { const d = await load(), sig = JSON.stringify(d); if (sig !== S.sig) { S.sig = sig; S.d = d; if (location.hash.startsWith('#/practice')) App.render(false); } } catch (e) { /* เงียบ: รอบหน้าลองใหม่ */ }
+      if (S.wait || document.hidden || sheetEl.classList.contains('show') || Net.ask_) return; S.wait = true;
+      try { const d = await load(true), sig = JSON.stringify(d); if (sig !== S.sig) { S.sig = sig; S.d = d; if (location.hash.startsWith('#/practice')) App.render(false); } } catch (e) { /* เงียบ: รอบหน้าลองใหม่ */ } finally { S.wait = false; }
     }, 3000);
   };
   S.sig = JSON.stringify(S.d);
@@ -10101,6 +10473,24 @@ Object.assign(EN, {'ปิดการเข้าระบบด้วย PIN?'
   'รับคืนเพิ่ม': 'Return more', 'เปิดใบใหม่ของลูกค้าเดิม': 'Open a new return for the same customer', 'เสร็จแล้ว': 'Done', 'กลับหน้ารับเข้า': 'Back to Receive', 'ปิด PIN': 'Turn off PIN',
   'ใบนี้ปิดแล้ว ถ้าคืนเพิ่ม ให้เปิดใบรับคืนใหม่': 'This document is closed. If more comes back, open a new return', 'รับครบแล้ว': 'Fully received', 'ประวัติสต็อก': 'Stock history', 'รายการในระบบ': 'other records'});
 EN_PAT.unshift([/^ลบไม่ได้ มีข้อมูลอื่นใช้อยู่แล้ว \((.+?)\)( ใช้ "ปิดใช้งาน" แทน)?$/, (m, a, b) => 'Cannot delete. Already used in: ' + a.split(', ').map(x => I18N.tr(x)).join(', ') + (b ? '. Turn it off instead' : '')]);
+/* v.451: แผ่นตัวกรอง + เน็ตหลุด */
+Object.assign(EN, {"ประเภทใบ": "Document type", "สถานะ": "Status", "ไม่มี PO": "No PO", "ยังไม่รับ": "Not received", "มีร่างค้าง": "Has draft", "โอน (TRANSFER)": "Transfer", "ถูกยืม": "On loan", "มีของ": "In use", "ปิดอยู่": "Inactive", "โซน / แร็ค": "Zone / rack", "นับครบ รอบันทึก": "Counted, not posted", "ชนิดพาเลท": "Pallet type", "ชนิดทรัพย์สิน": "Asset type", "ชนิดของที่รอเก็บ": "Put-away type", "ทุกชนิด": "All types", "ชนิด": "Type",
+  "เก็บไว้ส่งทีหลัง": "Save, send later", "หรือกด \"เก็บไว้ส่งทีหลัง\" รายการจะอยู่ในเครื่องนี้ แล้วส่งให้เองเมื่อมีเน็ต": "Or press \"Save, send later\". It stays on this device and is sent when the network is back", "กำลังซ้อมอยู่ จะส่งให้หลังจบซ้อม": "Practice is on. They will be sent after practice ends", "จบซ้อมแล้ว ลบรายการที่ทำตอนซ้อมให้แล้ว": "Practice has ended. Items done during practice were removed",
+  "กำลังรอเซิร์ฟเวอร์": "Waiting for the server", "นานกว่าปกติ Wi-Fi ตรงนี้อาจอ่อน ไม่ต้องกดซ้ำ ของที่กรอกไว้ยังอยู่": "Taking longer than usual. Wi-Fi may be weak here. Don't press again. What you entered is kept", "เก็บไว้ในเครื่องแล้ว จะส่งให้เองเมื่อมีเน็ต": "Saved on this device. It will be sent when the network is back", "จะทำงานต่อ ให้ไปจุดที่ Wi-Fi แรงกว่าแล้วกด \"ลองอีกครั้ง\"": "To continue, move to stronger Wi-Fi and press \"Try again\"",
+  "ที่เก็บในเครื่องเต็ม รายการนี้ยังไม่ถูกบันทึก รอเน็ตแล้วลองอีกครั้ง": "This device's storage is full. This item is NOT saved. Wait for the network and try again", "ยังต่อเซิร์ฟเวอร์ไม่ได้ รายการยังอยู่ในเครื่อง": "Still can't reach the server. The items are kept on this device", "มีรายการที่ส่งไม่ผ่าน แตะปุ่มแดง \"ส่งไม่ผ่าน\" เพื่อดูเหตุผล": "Some items were rejected. Tap the red \"Rejected\" button to see why", "ส่งไม่ผ่าน ยังไม่ถูกบันทึก": "Rejected, not saved", "ดูเหตุผล แล้วทำรายการนี้ใหม่ เสร็จแล้วกด \"ลบที่ไม่ผ่าน\"": "Read the reason and do it again, then press \"Delete rejected\"",
+  "รายการที่รอส่ง": "Waiting to send", "ส่งตอนนี้": "Send now", "ลบที่ไม่ผ่าน": "Delete rejected", "ลบของคนอื่น": "Delete other people's", "ลบรายการของคนอื่น?": "Delete other people's items?", "เพิ่มของที่รับ": "Add received item", "ยืนยันรับเข้า": "Confirm receipt", "หยิบของ": "Pick", "ลงกล่อง": "Pack", "ย้ายของ": "Move", "ย้ายพาเลท": "Move pallet"});
+EN_PAT.unshift([/^เก็บไว้ในเครื่องแล้ว (\d+) รายการ จะส่งให้เองเมื่อมีเน็ต ไม่ต้องทำซ้ำ$/, "$1 saved on this device. They will be sent when the network is back. Don't enter them again"], [/^ส่งรายการที่เก็บไว้แล้ว (\d+) รายการ$/, '$1 saved items sent'], [/^รอส่ง (\d+) รายการ ส่งให้เองเมื่อมีเน็ต$/, '$1 waiting. They are sent when the network is back'],
+  [/^ของ (.+): ให้คนนี้เข้าระบบในเครื่องนี้ ระบบจะส่งให้เอง \(ไม่ส่งแทนกัน ประวัติจะได้ไม่ผิดคน\)$/, "$1's items: this person must sign in on this device, then they are sent (they are not sent under another name)"], [/^(\d+) รายการของ (.+) ยังไม่ถูกบันทึก ลบแล้วต้องทำรายการใหม่เอง$/, '$1 items of $2 are not saved. If deleted, they must be done again']);
+Object.assign(EN, { 'ต่อเซิร์ฟเวอร์ไม่ได้ ตรวจเน็ตแล้วลองอีกครั้ง': "Can't reach the server. Check the network and try again", 'รายการก่อนหน้านี้บันทึกไปแล้วตั้งแต่ก่อนเน็ตหลุด ดูยอดบนจอก่อนทำต่อ': 'Your last entry was already saved before the connection dropped. Check the numbers on screen first',
+  'รายการล่าสุดบันทึกแล้ว ไม่ต้องทำซ้ำ': 'Your last entry is saved. No need to repeat it', 'ยังเปิดหน้านี้ไม่ได้': "Can't open this page yet", 'ต่อเซิร์ฟเวอร์ไม่ได้ ไปจุดที่ Wi-Fi แรงกว่า พอมีเน็ตหน้านี้จะเปิดให้เอง': 'No connection to the server. Move to a spot with better Wi-Fi. This page opens by itself when the network is back',
+  'กำลังส่งรายการที่เก็บไว้': 'Sending saved items', 'ลบรายการที่ส่งไม่ผ่าน?': 'Delete rejected items?', 'ของคนอื่น ส่งไม่ผ่าน': "Other people's rejected items", 'บอกเจ้าของรายการให้เข้าเครื่องนี้มาดูเหตุผล แล้วทำใหม่เอง': 'Ask the owner to sign in on this device, read the reason and redo it', 'ซ้อม': 'Practice',
+  'มีคนเริ่มซ้อมอยู่ งานจริงนี้เก็บไว้ในเครื่องแล้ว จะส่งให้หลังจบซ้อม': 'Practice mode was started. This real entry is saved on this device and will be sent when practice ends', 'มีคนเริ่มซ้อมอยู่ รายการนี้ยังไม่ถูกบันทึก ทำใหม่หลังจบซ้อม': 'Practice mode was started. This entry was NOT saved. Redo it when practice ends',
+  'จบซ้อมแล้ว รายการนี้ยังไม่ถูกบันทึก ถ้าเป็นงานจริงให้ทำใหม่': 'Practice has ended. This entry was NOT saved. If it is real work, redo it', 'รายการนี้ถูกยกเลิกไปแล้ว': 'This entry was cancelled', 'เครื่องนี้เปลี่ยนคนเข้าระบบแล้ว รายการนี้ยังไม่ถูกบันทึก': 'Someone else signed in on this device. This entry was NOT saved',
+  'รายการนี้ทำไว้คนละโหมดกับตอนนี้ (ซ้อม / งานจริง)': 'This entry was made in a different mode (practice / real work)', 'ยอดถูกแก้จากที่อื่น โหลดข้อมูลใหม่แล้วลองอีกครั้ง': 'The stock was changed elsewhere. Numbers reloaded, try again', 'แยกใส่': 'Split', 'ไม่ได้หยิบ': 'nothing picked', 'ของเสีย': 'Damaged' });
+EN_PAT.unshift([/^([\d,]+) รายการนี้ยังไม่ถูกบันทึก ลบแล้วดูย้อนหลังไม่ได้ ทำรายการใหม่ครบแล้วค่อยลบ$/, 'These $1 items are NOT saved. Once deleted they cannot be viewed. Redo them first, then delete'], [/^(.+) ส่งไม่ผ่าน: (.+)$/, (m, a, b) => `${I18N.tr(a)} rejected: ${I18N.tr(b)}`], [/^แยกใส่: (.+)$/, (m, a) => 'Split: ' + I18N.tr(a)], [/^([\d,]+) นัด$/, '$1 bookings']);
+/* v.451: ข้อความ "ไม่พบ…" จากเซิร์ฟเวอร์ (ชื่อสิ่งที่หา + รหัสถ้ามี) */
+{ const N = {"location": "location", "ชนิดพาเลท": "pallet type", "ทรัพย์สิน": "asset", "สต็อก": "stock", "Lot": "lot", "lot": "lot", "กล่อง": "box", "การจอง": "reservation", "ของในกล่อง": "box item", "คลัง": "warehouse", "คำขอปรับยอด": "adjustment request", "งานพิมพ์": "print job", "ช่อง": "location", "นัด": "booking", "ผู้จำหน่าย": "supplier", "ผู้ใช้": "user", "พาเลท": "pallet", "รูป": "picture", "ลูกค้า": "customer", "เรื่องที่แจ้ง": "problem report", "ใบนับ": "count sheet", "ใบรับ": "receipt", "ใบเบิก": "issue order", "ไฟล์แนบ": "attachment", "LPN ของกล่อง": "LPN of this box", "กล่อง/LPN นี้": "box/LPN", "รายการ": "item", "รายงาน": "report", "หมวดข้อมูล": "data type", "เจ้าของ": "owner", "แร็ค": "rack", "ใบงาน": "document", "สินค้า": "product"}, nf = x => (x = String(x).trim(), x[0].toUpperCase() + x.slice(1) + ' not found');
+  EN_PAT.unshift([/^ไม่พบ PO (\S+) ที่รอรับ$/, 'No open PO $1']); EN_PAT.push([new RegExp('^ไม่พบ ?(' + Object.keys(N).sort((a, b) => b.length - a.length).join('|') + ')( .+)?$'), (m, a, b) => nf(N[a] + (b || ''))], [/^ไม่พบ ([\x20-\x7E]+)$/, (m, a) => nf(a)]); }
 /* v.449: จุดกดบนการ์ดสต็อก */
 Object.assign(EN, {'จุดสั่งซื้อ': 'Reorder point', 'แก้จุดสั่งซื้อ': 'Edit reorder point', 'บันทึกจุดสั่งซื้อแล้ว': 'Reorder point saved', 'ปรับยอดช่องไหน?': 'Adjust which location?', 'ใส่จำนวนตั้งแต่ 0 ขึ้นไป': 'Enter 0 or more', 'ยังไม่ตั้งจุดสั่งซื้อ': 'No reorder point set'});
 EN_PAT.unshift([/^เตือน "ใกล้หมด" เมื่อพร้อมใช้ต่ำกว่า \((.+)\)$/, (m, a) => `Warn "Low" when available is below (${I18N.tr(a)})`], [/^ใช้เฉพาะ(.+) · ใส่ 0 = ไม่เตือน$/, 'Only for $1 · 0 = no warning'], [/^สั่งแล้วรอรับ ([\d,.]+)$/, 'On order $1'], [/^จุดสั่ง ([\d,.]+)$/, 'Reorder at $1'], [/^ควรสั่งอีก ([\d,.]+) (.+)$/, (m, a, b) => `Order ${a} more ${I18N.tr(b)}`],
