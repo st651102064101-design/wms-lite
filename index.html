@@ -636,6 +636,9 @@ header button:hover svg.i{transform:scale(1.1)}
 /* กล่องแจ้งเตือนและตัวกรองให้มุมโค้งมนเหมือนช่องค้นหา (v.314) */
 .notice{border-radius:24px;padding:12px 18px}
 .fbtn{border-radius:999px;padding:6px 18px}
+/* v.431: แจ้งเตือน — แตะแถวเข้างาน · X ปิดไม่ให้ขึ้นกระดิ่งอีก (งานยังอยู่หน้าติดตาม) */
+.card.bellx{padding:0;gap:0;align-items:stretch}.card.bellx .bell-hit{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:14px 12px 14px 16px;border:0;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}.card.bellx .bell-hit .grow{min-width:0}.card.bellx .bell-x{flex:none;margin:6px 8px 6px 0;align-self:center}
+@media (hover:hover){.card.bellx .bell-hit:hover{background:rgba(0,0,0,.03)}.card.bellx .bell-x:hover{color:var(--bad)}}
 /* หัวหน้าเมนูหลักที่ไม่มีปุ่มกลับ: ชิดขอบเดียวกับการ์ด (v.315) */
 .top.noback{margin-left:0}
 /* ปุ่มตกลงของช่องยิง (ติ๊กถูก) ให้เห็นชัด (v.316) */
@@ -1020,7 +1023,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.430';
+const APP_VER = '2026.12.10.431';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5030,7 +5033,7 @@ const Dots = {
   async nav(fetchNow) {
     try {
       if (typeof App === 'undefined' || !App.logged || !App.user || document.body.classList.contains('gate')) return;
-      if (fetchNow !== false && Date.now() - this.last > 8000) { this.last = Date.now(); const w = await Repo.work(App.ctx); const ids = a => (a || []).filter(x => x.k !== 'low' && x.href).map(x => x.href); this.items = { todo: ids(w.boss), work: ids((w.mine || []).filter(x => x.me)) }; Bell.set(bellList(w, App.user.role).length); }
+      if (fetchNow !== false && Date.now() - this.last > 8000) { this.last = Date.now(); const w = await Repo.work(App.ctx); const ids = a => (a || []).filter(x => x.k !== 'low' && x.href).map(x => x.href); this.items = { todo: ids(w.boss), work: ids((w.mine || []).filter(x => x.me)) }; Bell.set(bellsVisible(w, App.user.role).length); }
       const seen = this.load();
       for (const k of ['todo', 'work']) { const a = document.querySelector('#nav a[href="#/' + k + '"]'); if (a) a.classList.toggle('nw', this.items[k].some(h => !seen.has(h))); }
     } catch (e) { /* เงียบ: ไม่ให้จุดแดงรบกวนการใช้งาน */ }
@@ -5038,6 +5041,17 @@ const Dots = {
 };
 /** รายการกระดิ่ง: พนักงาน = mine · หัวหน้า = mine+boss · ข้ามของต่ำกว่าจุดสั่ง */
 const bellList = (w, role) => [...(w.mine || []), ...(BOSS_ROLES.includes(role) ? (w.boss || []) : [])].filter(x => x.k !== 'low' && x.href);
+const bellKey = x => x.href + '|' + x.title;
+/** v.431: ปิดแต่ละแถวในแจ้งเตือน — ซ่อนจากกระดิ่ง (งานยังอยู่ในรายการหน้าติดตาม/งาน) */
+const BellOff = {
+  max: 2000,
+  key() { return 'wms.bellOff.' + ((typeof App !== 'undefined' && App.user && App.user.user_id) || 0); },
+  load() { try { return new Set(JSON.parse(localStorage.getItem(this.key()) || '[]')); } catch (e) { return new Set(); } },
+  save(set) { try { localStorage.setItem(this.key(), JSON.stringify([...set].slice(-this.max))); } catch (e) { /* */ } },
+  has(x) { return this.load().has(bellKey(x)); },
+  add(x) { const s = this.load(); s.add(bellKey(x)); this.save(s); }
+};
+const bellsVisible = (w, role) => bellList(w, role).filter(x => !BellOff.has(x));
 const Bell = {
   n: 0,
   set(n) { this.n = Math.max(0, n | 0); this.paint(); },
@@ -5096,13 +5110,37 @@ const GLOBAL = {
   },
   async pickUser() { const v = await Sheet.choose(nm(App.user, 'full_name'), [{ value: 'me', icon: 'user', label: 'ข้อมูลของฉัน', sub: 'ดู / แก้ชื่อและ PIN' }, { value: 'help', icon: 'clipboard', label: 'วิธีใช้', sub: 'อ่านขั้นตอนการใช้งาน' }, { value: 'report', icon: 'alert', label: 'แจ้งปัญหา', sub: 'ส่งเรื่องให้หัวหน้า ระบบแนบข้อมูลเครื่องให้' }, { value: 'out', icon: 'logout', label: 'ออกจากระบบ', sub: `${App.user.username} · ${roleName(App.user.role)}` }]); if (v === 'me') return App.go('#/me'); if (v === 'help') return App.go('#/help'); if (v === 'report') return reportForm(); if (v !== 'out') return; await Repo.logout(); await App.enter(); },
   async bells() {
-    const w = await Repo.work(App.ctx), list = bellList(w, App.user.role);
+    const w = await Repo.work(App.ctx);
+    let list = bellsVisible(w, App.user.role);
     Bell.set(list.length);
     if (!list.length) return Feedback.bar('ok', 'bell', 'ไม่มีงานค้าง', 2500);
-    const v = await Sheet.choose('แจ้งเตือน', list.map(x => ({ label: x.title, sub: x.sub || '', icon: x.icon || 'bell', tone: workTone(x), value: x.href })));
-    if (!v) return;
-    const seen = Dots.load(); seen.add(v); Dots.save(seen); Dots.nav(false);
-    App.go(v);
+    let q = '';
+    const row = x => { const tn = workTone(x), k = esc(bellKey(x)); return `<div class="card row bellx${tn ? ' t-' + tn : ''}" data-nodot><button type="button" class="bell-hit" data-act="bellGo" data-k="${k}"><span class="wk">${ic(x.icon || 'bell')}</span><span class="grow"><b class="wrap">${esc(x.title)}</b><br><span class="mute small cut">${esc(x.sub || '')}</span></span></button><button type="button" class="ico bell-x" data-act="bellOff" data-k="${k}" aria-label="ปิดรายการนี้">${ic('x')}</button></div>`; };
+    const paint = () => {
+      const c = sheetEl.querySelector('.bellx-list'); if (!c) return;
+      const hit = list.filter(x => !q || norm(x.title + ' ' + (x.sub || '')).includes(q));
+      c.innerHTML = hit.length ? hit.map(row).join('') : '<p class="mute">ไม่พบรายการ</p>';
+    };
+    Sheet.open({
+      title: 'แจ้งเตือน',
+      body: `${list.length > 4 ? '<input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา">' : ''}<div class="cards bellx-list">${list.map(row).join('')}</div>`,
+      act: {
+        bellGo: d => {
+          const x = list.find(x => bellKey(x) === d.k); if (!x) return;
+          const seen = Dots.load(); seen.add(x.href); Dots.save(seen); Sheet.close(); Dots.nav(false); App.go(x.href);
+        },
+        bellOff: d => {
+          const x = list.find(x => bellKey(x) === d.k);
+          if (x) { BellOff.add(x); const seen = Dots.load(); seen.add(x.href); Dots.save(seen); list = list.filter(y => bellKey(y) !== d.k); }
+          Bell.set(list.length);
+          if (!list.length) { Sheet.close(); Bell.set(0); Dots.nav(false); return Feedback.bar('ok', 'bell', 'ไม่มีงานค้าง', 2500); }
+          paint();
+          Dots.nav(false);
+        }
+      }
+    });
+    const i = sheetEl.querySelector('.sxq');
+    if (i) i.addEventListener('input', () => { q = norm(i.value); paint(); });
   }
 };
 /** ออกจากระบบเองเมื่อไม่ได้แตะจอหรือยิงนานเกิน idle_min นาที เครื่องที่วางทิ้งไว้จะไม่ค้างชื่อคนเดิม */
@@ -5123,7 +5161,7 @@ const Alerts = {
     if (document.hidden || !App.logged || !App.user || document.body.classList.contains('gate')) { Alerts.seen = null; return; }
     if (!API || Net.ask_ || (Net.el && !Net.el.hidden)) return;   // โหมดในเครื่อง / กำลังขึ้นกล่อง "ต่อไม่ได้" อยู่ ห้ามแย่งจอ
     try { const h = await fetch(API + '/health', { cache: 'no-store' }); if (!h.ok) return; } catch (e) { return; }   // เช็กเงียบ ๆ ก่อน ไม่ให้การเช็กเบื้องหลังเด้งกล่องออฟไลน์ใส่หน้าคนใช้
-    const w = await Repo.work(App.ctx), list = bellList(w, App.user.role), keys = new Set(list.map(x => x.href + '|' + x.title));
+    const w = await Repo.work(App.ctx), list = bellsVisible(w, App.user.role), keys = new Set(list.map(bellKey));
     Bell.set(list.length);
     if (Alerts.uid !== App.user.user_id) { Alerts.uid = App.user.user_id; Alerts.seen = null; }
     const fresh = Alerts.seen ? [...keys].filter(k => !Alerts.seen.has(k)) : [];
