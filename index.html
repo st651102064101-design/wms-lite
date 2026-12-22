@@ -30,6 +30,9 @@ h1.cut,h2.cut{padding-top:.3em;margin-top:-.3em}.wrap{overflow-wrap:anywhere}
 .stk-uom{cursor:pointer;display:inline-block;max-width:100%;border-radius:6px;padding:2px 4px;margin:0 -4px;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--mute)}
 @media (hover:hover){.stk-uom:hover,.stk-uom:focus-visible{background:var(--soft);text-decoration-color:var(--ink)}a.card:not(.on):has(.stk-uom:hover),a.card:not(.on):has(.stk-uom:focus-visible){border-color:var(--line);box-shadow:none}a.card.on:hover,button.card.on:hover{background:var(--c-bg);border-color:var(--c)}}
 .stk-uom:focus-visible{outline:2px solid var(--c);outline-offset:1px}
+/* นำเข้า Excel */
+.ximp{display:flex;flex-direction:column;gap:12px}.ximp p{margin:0}.ximp .xmap{margin-top:8px;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:10px;align-items:center}.ximp .xmap>span{overflow-wrap:anywhere}.ximp .xmap select{width:100%;min-width:0;text-overflow:ellipsis}.ximp .xmap .req{color:var(--bad)}.ximp .xmap.miss select,.ximp .xmap.miss .sxb{border-color:var(--bad)}.ximp details details{margin-top:10px}.ximp details details>summary{min-height:44px;display:flex;align-items:center;cursor:pointer}
+.xerr ul{margin:8px 0 0;padding-left:20px}.xerr li{margin-top:6px;overflow-wrap:anywhere}.xerr>b{color:var(--bad)}
 /* v.449: จุดกดบนการ์ดสต็อก: ใกล้หมด/หมด = สั่งเพิ่ม, ตัวเลข = ปรับยอด */
 .stk-tap{cursor:pointer;display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-height:44px;max-width:100%;border-radius:10px}
 .stk-tap .pill{background:#fff;border:1px solid currentColor}.stk-tap .pill .go,.stk-tap .pill .go svg.i{display:inline-flex;width:16px;height:16px;color:inherit}
@@ -1059,7 +1062,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.449';
+const APP_VER = '2026.12.10.450';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1103,7 +1106,7 @@ const M = 'MANAGER', SV = 'SUPERVISOR', OPR = 'OPERATOR';
 /** แจ้งปัญหาจากผู้ใช้ (problem_report): หมวดที่เลือกได้ */
 const PROBLEM_CATS = [['SCAN', 'ยิงบาร์โค้ด / RFID ไม่ติด'], ['STOCK', 'ยอดสต็อกไม่ตรง'], ['SLOW', 'แอปช้า ค้าง หรือต่อเซิร์ฟเวอร์ไม่ได้'], ['OTHER', 'เรื่องอื่น ๆ']];
 /** audit_log: บันทึกการใช้งาน เพิ่มต่อท้ายอย่างเดียว (ไม่มีคำสั่งแก้/ลบ) ไม่เก็บ PIN/ค่าลับ */
-const AUDIT_ACTIONS = { MASTER_DEL: 'ลบข้อมูล', LOGIN_OK: 'เข้าระบบ', LOGIN_FAIL: 'เข้าระบบไม่สำเร็จ (PIN ผิด)', LOGIN_LOCK: 'ถูกล็อก PIN', LOGOUT: 'ออกจากระบบ', MASTER_ADD: 'เพิ่มข้อมูล', MASTER_EDIT: 'แก้ข้อมูล', MASTER_OFF: 'ปิดใช้งาน', SETTINGS: 'เปลี่ยนตั้งค่าระบบ', DENIED: 'ถูกปฏิเสธ (ไม่มีสิทธิ์)', AUDIT_VIEW: 'เปิดดูประวัติการใช้งาน' };
+const AUDIT_ACTIONS = { MASTER_IMPORT: 'นำเข้าจาก Excel', MASTER_DEL: 'ลบข้อมูล', LOGIN_OK: 'เข้าระบบ', LOGIN_FAIL: 'เข้าระบบไม่สำเร็จ (PIN ผิด)', LOGIN_LOCK: 'ถูกล็อก PIN', LOGOUT: 'ออกจากระบบ', MASTER_ADD: 'เพิ่มข้อมูล', MASTER_EDIT: 'แก้ข้อมูล', MASTER_OFF: 'ปิดใช้งาน', SETTINGS: 'เปลี่ยนตั้งค่าระบบ', DENIED: 'ถูกปฏิเสธ (ไม่มีสิทธิ์)', AUDIT_VIEW: 'เปิดดูประวัติการใช้งาน' };
 const AUDIT_SECRET = new Set(['pin_hash', 'pin_fail', 'pin_lock_until', 'pin_locks', 'pin_len', 'version', 'updated_at']);
 const PROBLEM_ST = { NEW: 'ใหม่', DOING: 'กำลังดู', CLOSED: 'ปิดแล้ว' };
 /** ทรัพย์สินของคลัง (ไม่ใช่สินค้าขาย): ประเภทที่เลือกได้ในทะเบียนทรัพย์สิน; พาเลท (LPN) อยู่ในทะเบียนเดียวกันแต่เก็บที่ตาราง pallet
@@ -1132,7 +1135,44 @@ const NEW_ROLES = ['MANAGER', 'VIEWER'];
 /** หมวดที่นำเข้าจาก Excel/CSV ได้ และคอลัมน์ที่ใช้จับคู่แถวเดิม */
 /** รายงานที่ผู้ใช้ฝั่งเจ้าของสินค้า (app_user.owner_id) เปิดได้ เห็นเฉพาะสินค้าของตัวเอง */
 const OWNER_REPORTS = ['dash', 'stock', 'value', 'move', 'aging', 'expiry', 'shipped', 'packed'];
-const IMPORT_KEY = { category: 'category_code', product: 'sku', supplier: 'supplier_code', customer: 'customer_code', location: 'loc_code' };
+const IMPORT_KEY = { warehouse: ['wh_code'], location: ['loc_code'], product: ['sku'], supplier: ['supplier_code'], customer: ['customer_code'], category: ['category_code'], owner: ['owner_code'], shift: ['shift_code'], app_user: ['username'],
+  product_location: ['product_id', 'location_id'], reorder_wh: ['product_id'], purchase_order: ['po_no'], issue_order: ['issue_no'], pallet: ['lpn'], asset: ['code'] };
+const IMPORT_PERM = { app_user: 'users', purchase_order: 'doc', issue_order: 'doc', pallet: 'label', asset: 'label' };
+/** ช่องที่นำเข้าได้ของพาเลท/ทรัพย์สิน (ไม่ได้อยู่ใน ENT) และบรรทัดสินค้าของเอกสาร */
+const IMPORT_XT = {
+  pallet: { title: 'พาเลท (LPN)', fields: [{ n: 'lpn', l: 'เลข LPN' }, { n: 'ptype', l: 'ชนิดพาเลท' }, { n: 'supplier_code', l: 'เลขซัพพลายเออร์' }] },
+  asset: { title: 'ทรัพย์สิน', fields: [{ n: 'code', l: 'รหัส' }, { n: 'name', l: 'ชื่อ / รุ่น' }, { n: 'asset_type', l: 'ประเภท', opts: ASSET_TYPES.map(t => [t, t]) }, { n: 'note', l: 'หมายเหตุ' }] }
+};
+const importTitle = ent => (ENT[ent] || IMPORT_XT[ent]).title;
+const importFields = ent => { const E = ENT[ent]; if (!E) return IMPORT_XT[ent].fields;
+  return [...E.fields.filter(f => !f.pin && !f.whs), ...(E.lines ? [{ n: 'product_id', l: 'สินค้า (SKU)', ref: 'product', line: 1, req: 1 }, { n: E.qty, l: 'จำนวน', num: 1, line: 1, req: 1 }, { n: 'uom_code', l: 'หน่วย', line: 1 }, ...(ent === 'purchase_order' ? [{ n: 'unit_cost', l: 'ราคาต่อหน่วย', num: 1, line: 1 }] : [])] : [])]; };
+/** ชื่อช่องแบบสั้น: ตัดคำอธิบายยาวในวงเล็บและ "ว่าง = ..." ออก */
+const shortLabel = l => String(l).replace(/ \([^)]{13,}.*$/, '').replace(/ ว่าง.*$/, '');
+/** รหัสที่คนใช้อ้างตารางอื่นในไฟล์ (ใส่ชื่อก็ได้) */
+const REF_CODE = { category: 'category_code', owner: 'owner_code', warehouse: 'wh_code', supplier: 'supplier_code', customer: 'customer_code', app_user: 'username', product: 'sku', location: 'loc_code' };
+/** ตารางที่การเขียน 1 แถวแตะ ใช้ย้อนเฉพาะแถวที่ผิด */
+const IMPORT_TOUCH = { product: ['product', 'product_uom', 'product_barcode', 'barcode_log'], app_user: ['app_user', 'user_warehouse'], purchase_order: ['purchase_order', 'po_line'], issue_order: ['issue_order', 'issue_line', 'issue_allocation'] };
+const XL_MONTH = [['ม.ค', 'มกรา', 'jan'], ['ก.พ', 'กุมภา', 'feb'], ['มี.ค', 'มีนา', 'mar'], ['เม.ย', 'เมษา', 'apr'], ['พ.ค', 'พฤษภา', 'may'], ['มิ.ย', 'มิถุนา', 'jun'], ['ก.ค', 'กรกฎา', 'jul'], ['ส.ค', 'สิงหา', 'aug'], ['ก.ย', 'กันยา', 'sep'], ['ต.ค', 'ตุลา', 'oct'], ['พ.ย', 'พฤศจิกา', 'nov'], ['ธ.ค', 'ธันวา', 'dec']];
+/** วันที่จาก Excel (เลขลำดับวัน) หรือข้อความ วัน/เดือน/ปี · ปี-เดือน-วัน · 5 ธ.ค. 2569 รองรับ พ.ศ. อ่านไม่ได้ = null */
+function xlDate(v) {
+  const x = String(v).trim(); let Y, M, D, h = 0, i = 0, m;
+  if (/^\d{5,6}(\.\d+)?$/.test(x)) { const n = Number(x); if (n < 20000 || n > 300000) return null; const d = new Date(Math.round((n - 25569) * 1440) * 6e4); Y = d.getUTCFullYear(); M = d.getUTCMonth() + 1; D = d.getUTCDate(); h = d.getUTCHours(); i = d.getUTCMinutes(); }
+  else {
+    if ((m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?!\d)/.exec(x)) || (m = /^(\d{4})(\d{2})(\d{2})$/.exec(x))) [Y, M, D] = [+m[1], +m[2], +m[3]];
+    else if ((m = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(?!\d)/.exec(x))) [D, M, Y] = [+m[1], +m[2], +m[3]];
+    else if ((m = /^(\d{1,2})[-/ ]*([^\d\s/-]+)[-/ ]*(\d{4}|\d{2})(?!\d)/.exec(x))) { const w = m[2].toLowerCase(); D = +m[1]; M = XL_MONTH.findIndex(a => a.some(k => w.startsWith(k))) + 1; Y = +m[3]; }
+    else return null;
+    const t = /[T ](\d{1,2})[:.](\d{2})/.exec(x.slice(m[0].length)); if (t) { h = +t[1]; i = +t[2]; }
+    if (Y < 100) Y += Y >= 60 ? 2500 : 2000;
+  }
+  if (Y >= 2400) Y -= 543;
+  const d = new Date(Y, M - 1, D, h, i); return d.getFullYear() === Y && d.getMonth() === M - 1 && d.getDate() === D && h < 24 && i < 60 ? { at: dt(d), day: !h && !i } : null;
+}
+/** เวลา HH:MM จาก Excel (เศษของวัน) หรือ 8:00 / 8.30 */
+function xlTime(v) {
+  const x = String(v).trim(); if (/^0?\.\d+$|^0$/.test(x)) { const n = Math.round(Number(x) * 1440); return `${pad(Math.floor(n / 60) % 24)}:${pad(n % 60)}`; }
+  const m = /^(\d{1,2})(?:[:.](\d{1,2}))?(?::\d{2})?$/.exec(x); return m ? `${pad(m[1])}:${(m[2] || '00').padEnd(2, '0')}` : x;
+}
 /** ชนิดป้าย: แม่แบบ ZPL ตั้งแยกคลังได้ (zpl_<ชนิด>) ว่าง = ใช้ ZPL_DEFAULT */
 const LABEL_TYPES = [['LOCATION', 'ป้ายช่อง'], ['SIGN', 'ป้ายหัวแร็ค/ชั้น'], ['LPN', 'ป้าย LPN / พาเลท'], ['PRODUCT', 'ป้ายสินค้า (รหัสภายใน)'], ['PACKAGE', 'ป้ายกล่องตอนแพ็ค']];
 const ZPL_KEYS = LABEL_TYPES.map(([t]) => 'zpl_' + t);
@@ -3443,12 +3483,12 @@ function createRepo(store) {
       });
     },
     /** ภายใน: เขียนข้อมูลหลัก 1 แถวใน tx ที่เปิดอยู่ ใช้ร่วมกับนำเข้าหลายแถวในครั้งเดียว */
-    _writeMaster(db, ent, d, ctx) {
+    _writeMaster(db, ent, d, ctx, noPin) {
       {
         let enIn; begin(db, ctx, ent === 'app_user' ? 'users' : ['purchase_order', 'issue_order'].includes(ent) ? 'doc' : 'master'); const E = ENT[ent], id = d[E.pk] || null, old = id ? need(db, ent, E.pk, id, E.title) : null, v = {};
         for (const f of E.fields) {
           let x = d[f.n]; if (typeof x === 'string') x = x.trim(); if (x === '' || x === undefined) x = null;
-          if (f.pin) { if (x !== null) { if (!/^\d{4,6}$/.test(x)) fail('BAD_VALUE', 'PIN ต้องเป็นตัวเลข 4-6 หลัก'); v.pin_hash = pinHash(x); v.pin_fail = 0; v.pin_lock_until = null; v.pin_locks = 0; v.pin_len = x.length; } else if (!old) fail('REQUIRED', 'ต้องตั้ง PIN'); continue; }
+          if (f.pin) { if (x !== null) { if (!/^\d{4,6}$/.test(x)) fail('BAD_VALUE', 'PIN ต้องเป็นตัวเลข 4-6 หลัก'); v.pin_hash = pinHash(x); v.pin_fail = 0; v.pin_lock_until = null; v.pin_locks = 0; v.pin_len = x.length; } else if (!old) { if (!noPin) fail('REQUIRED', 'ต้องตั้ง PIN'); v.pin_hash = null; } continue; }
           if (f.whs) continue;
           if (f.en) { if (x !== null && x.length > f.max) fail('TOO_LONG', `${f.l} ยาวเกิน ${f.max} ตัว`); if (d.name_en !== undefined) enIn = x; continue; }
           if (f.num && x !== null) { x = Number(x); if (!Number.isFinite(x) || x < 0) fail('BAD_VALUE', `${f.l} ต้องเป็นตัวเลขไม่ติดลบ`); x = r3(x); }
@@ -3467,6 +3507,7 @@ function createRepo(store) {
         const row = old || { [E.pk]: nextId(db, ent, E.pk) };
         if (!old && E.wh) row.wh_id = ctx.wh_id;
         if (E.active) { const on = d.is_active === undefined ? 1 : d.is_active ? 1 : 0; if (old && old.is_active && !on) guardClose(db, ent, old, ctx); v.is_active = on; }
+        if (ent === 'app_user' && v.is_active && !(v.pin_hash || old && old.pin_hash)) fail('REQUIRED', 'ตั้ง PIN ก่อนเปิดใช้งานผู้ใช้นี้');
         if (ent === 'location' && old && old.is_active && isRcv(old) && !(v.is_active && isRcv(v))) keepRcv(db, old);
         const label = n => (E.fields.find(f => f.n === n) || { l: n }).l;
         (UNIQUE[ent] || []).filter(c => c[0] !== E.pk && c.every(k => k in v || k === 'wh_id')).forEach(c => dup(c, label(c[c.length - 1])));
@@ -3540,27 +3581,27 @@ function createRepo(store) {
         return { id: row[E.pk], name: E.name(row) || [(get(db, 'location', 'location_id', row.location_id) || {}).loc_code, (get(db, 'product', 'product_id', row.product_id) || {}).sku].filter(Boolean).join(' · ') };
       }
     },
-    /** นำเข้าข้อมูลหลักจาก Excel/CSV: แถวที่รหัสมีอยู่แล้ว = แก้ ที่เหลือ = เพิ่ม ผิดแถวเดียวไม่บันทึกทั้งไฟล์ */
-    async importMaster(ent, rows, ctx, key) {
+    /** นำเข้าจาก Excel/CSV: แถวที่รหัสมีอยู่แล้ว = แก้ ที่เหลือ = เพิ่ม · ผิดแถวเดียวไม่บันทึกทั้งไฟล์ ยกเว้น skip = นำเข้าเฉพาะแถวที่ถูก */
+    async importMaster(ent, rows, ctx, key, skip) {
       return tx(key, db => {
-        const k = IMPORT_KEY[ent] || fail('BAD_VALUE', 'หมวดนี้นำเข้าไม่ได้'), E = ENT[ent];
-        if (!rows.length) fail('REQUIRED', 'ไฟล์ไม่มีข้อมูล'); if (rows.length > 5000) fail('BAD_VALUE', 'นำเข้าได้ครั้งละไม่เกิน 5,000 แถว');
-        const seen = new Set(); let added = 0, updated = 0;
-        rows.forEach((r, i) => {
-          try {
-            const code = String(r[k] == null ? '' : r[k]).trim(); if (!code) fail('REQUIRED', `ต้องใส่ ${E.fields.find(f => f.n === k).l}`);
-            if (seen.has(code.toUpperCase())) fail('DUPLICATE', `${code} ซ้ำในไฟล์`); seen.add(code.toUpperCase());
-            const old = db[ent].find(x => eq(x[k], code) && (!E.wh || x.wh_id === ctx.wh_id)), d = { ...(old || {}) };
-            E.fields.forEach(f => { if (f.pin || f.whs || !(f.n in r)) return; const x = String(r[f.n] == null ? '' : r[f.n]).trim(); if (x === '' && (old || f.frac)) return; d[f.n] = f.bit ? (/^(1|y|yes|true|ใช่|มี|x|✓)$/i.test(x) ? 1 : 0) : x;
-              if (f.ref === 'category' && x) { const c = db.category.find(w => eq(w.category_code, x)) || fail('NOT_FOUND', `ไม่พบหมวดสินค้ารหัส ${x}`); d[f.n] = c.category_id; }
-              if (f.ref === 'owner' && x) { const o = db.owner.find(w => eq(w.owner_code, x)) || fail('NOT_FOUND', `ไม่พบเจ้าของสินค้ารหัส ${x}`); d[f.n] = o.owner_id; } });   // ไฟล์ใส่รหัสเจ้าของ ไม่ใช่เลข id
-            if (!old) E.fields.forEach(f => { if (f.def !== undefined && (d[f.n] == null || d[f.n] === '')) d[f.n] = f.def; });
-            if (ent === 'product' && old) d.uoms = db.product_uom.filter(u => u.product_id === old.product_id && !u.is_base).map(u => ({ product_uom_id: u.product_uom_id, uom_code: u.uom_code, qty_per_base: u.qty_per_base, barcode: u.barcode }));
-            api._writeMaster(db, ent, d, ctx); old ? updated++ : added++;
-          } catch (e) { e.message = `แถว ${i + 2}: ${e.message}`; throw e; }
-        });
-        return { added, updated };
+        const o = importRun(db, ent, rows, ctx), b = o.bad[0];
+        if (b && !skip) fail(b.code, `แถว ${b.row}: ${b.msg}`);
+        if (!o.added && !o.updated) fail('BAD_VALUE', 'ไม่มีแถวที่นำเข้าได้');
+        audit(db, { user_id: ctx.user_id, wh_id: ctx.wh_id, action: 'MASTER_IMPORT', entity: ent, summary: `${AUDIT_ACTIONS.MASTER_IMPORT} ${importTitle(ent)}: เพิ่ม ${o.added} แก้ ${o.updated}${o.left ? ` ข้าม ${o.left} แถว` : ''}` });
+        return { added: o.added, updated: o.updated, ...(o.left ? { skipped: o.left } : {}) };
       });
+    },
+    /** ลองนำเข้าโดยไม่บันทึก: บอกจำนวนที่จะเพิ่ม/แก้ และแถวที่ผิดทั้งหมด (รวมเหตุเดียวกันเป็นข้อเดียว) */
+    async importCheck(ent, rows, ctx) {
+      const db = read(), o = importRun(db, ent, rows, ctx), g = new Map(); if (!o.bad.length) { const x = integrity(db); if (x.length) fail('INTEGRITY', x[0]); }
+      o.bad.forEach(b => { const e = g.get(b.msg) || { msg: b.msg, n: 0, rows: [] }; e.n++; if (e.rows.length < 8) e.rows.push(b.row); g.set(b.msg, e); });
+      return { added: o.added, updated: o.updated, left: o.left, good: rows.length - o.left, notes: o.notes, errs: [...g.values()].sort((a, b) => b.n - a.n).slice(0, 50) };
+    },
+    /** แถวข้อมูลเดิมในรูปแบบเดียวกับไฟล์นำเข้า (อ้างตารางอื่นด้วยรหัส) ใช้ทำแบบฟอร์ม */
+    async importSample(ent, ctx, n = 3) {
+      const F = importFields(ent), E = ENT[ent], db = read(), rows = ent === 'pallet' ? await api.palletList(ctx) : ent === 'asset' ? (await api.assetList(ctx)).rows.map(r => ({ ...r, asset_type: r.type })) : await api.listMaster(ent, ctx);
+      const out = r => Object.fromEntries(F.map(f => { let v = r[f.n]; if (f.en) v = nameLang(r, 'en'); if (f.ref && v) v = (get(db, f.ref, ENT[f.ref].pk, v) || {})[REF_CODE[f.ref]]; return [f.n, v == null ? '' : v]; }));
+      return rows.slice(0, n).flatMap(r => E && E.lines ? db[E.lines].filter(l => l[E.pk] === r[E.pk]).map(l => out({ ...r, ...l })) : [out(r)]);
     },
     /** สร้างช่องทั้งแร็คทีเดียว โซน-แร็ค-ชั้น-ช่อง ข้ามรหัสที่มีอยู่แล้ว */
     /** เปิด/ปิดใช้งานทั้งแร็ค (ทุกช่องในแร็คพร้อมกัน ใน transaction เดียว): ปิดไม่ได้ถ้ามีของในแร็คใดช่องหนึ่ง */
@@ -3939,14 +3980,7 @@ function createRepo(store) {
     },
     async assetSave(d, ctx, key) {
       return tx(key, db => {
-        const { user, wh } = begin(db, ctx, 'label'), type = String(d.asset_type || ''), name = String(d.name || '').trim().slice(0, 100), note = String(d.note || '').trim().slice(0, 200);
-        if (!ASSET_TYPES.includes(type)) fail('BAD_TYPE', 'เลือกประเภททรัพย์สิน'); if (!name) fail('NO_NAME', 'ใส่ชื่อทรัพย์สิน');
-        let a = d.asset_id ? need(db, 'asset', 'asset_id', d.asset_id, ' ทรัพย์สิน') : null; if (a && a.wh_id !== ctx.wh_id) fail('WRONG_WH', 'ทรัพย์สินนี้ไม่ใช่ของคลังนี้');
-        let code = String(d.code || '').trim().toUpperCase().slice(0, 40);
-        if (!code && a) code = a.code;
-        if (!code) { const head = `AST-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`; let seq = db.asset.reduce((m, x) => x.wh_id === ctx.wh_id && norm(x.code).startsWith(head) ? Math.max(m, parseInt(x.code.slice(head.length), 10) || 0) : m, 0); do { code = head + pad(++seq, 4); } while (db.asset.some(x => x.wh_id === ctx.wh_id && eq(x.code, code))); }
-        if (db.asset.some(x => x.wh_id === ctx.wh_id && eq(x.code, code) && (!a || x.asset_id !== a.asset_id))) fail('DUP', `รหัส ${code} ซ้ำ`);
-        if (a) Object.assign(a, { code, asset_type: type, name, note }); else { a = { asset_id: nextId(db, 'asset', 'asset_id'), wh_id: ctx.wh_id, code, asset_type: type, name, note, is_active: 1, created_at: now() }; db.asset.push(a); }
+        const { user } = begin(db, ctx, 'label'), a = assetWrite(db, d, ctx);
         audit(db, { user_id: user.user_id, wh_id: ctx.wh_id, action: 'ASSET_SAVE', summary: `ทรัพย์สิน ${a.code} ${a.name}` });
         return { asset_id: a.asset_id, code: a.code };
       });
@@ -4199,6 +4233,94 @@ function createRepo(store) {
   function loanView(db, kind, id) { const l = openLoan(db, kind, id); return l ? { borrower: l.borrower, out_at: l.out_at, due_date: l.due_date || '', note: l.note || '' } : null; }
   /** พาเลทของคลังนี้: ผูกคลังผ่านช่องที่วาง หรือ prefix ของเลขถ้ายังไม่ได้วาง */
   function palletsOf(db, ctx, wh) { const head = `LPN-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`; return db.pallet.filter(p => { const loc = p.location_id ? get(db, 'location', 'location_id', p.location_id) : null; return loc ? loc.wh_id === ctx.wh_id : norm(p.lpn).startsWith(head); }); }
+  function assetWrite(db, d, ctx) {
+    const wh = need(db, 'warehouse', 'wh_id', ctx.wh_id, 'คลัง'), type = String(d.asset_type || ''), name = String(d.name || '').trim().slice(0, 100), note = String(d.note || '').trim().slice(0, 200);
+    if (!ASSET_TYPES.includes(type)) fail('BAD_TYPE', 'เลือกประเภททรัพย์สิน'); if (!name) fail('NO_NAME', 'ใส่ชื่อทรัพย์สิน');
+    let a = d.asset_id ? need(db, 'asset', 'asset_id', d.asset_id, ' ทรัพย์สิน') : null; if (a && a.wh_id !== ctx.wh_id) fail('WRONG_WH', 'ทรัพย์สินนี้ไม่ใช่ของคลังนี้');
+    let code = String(d.code || '').trim().toUpperCase().slice(0, 40);
+    if (!code && a) code = a.code;
+    if (!code) { const head = `AST-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`; let seq = db.asset.reduce((m, x) => x.wh_id === ctx.wh_id && norm(x.code).startsWith(head) ? Math.max(m, parseInt(x.code.slice(head.length), 10) || 0) : m, 0); do { code = head + pad(++seq, 4); } while (db.asset.some(x => x.wh_id === ctx.wh_id && eq(x.code, code))); }
+    if (db.asset.some(x => x.wh_id === ctx.wh_id && eq(x.code, code) && (!a || x.asset_id !== a.asset_id))) fail('DUP', `รหัส ${code} ซ้ำ`);
+    if (a) Object.assign(a, { code, asset_type: type, name, note }); else { a = { asset_id: nextId(db, 'asset', 'asset_id'), wh_id: ctx.wh_id, code, asset_type: type, name, note, is_active: 1, created_at: now() }; db.asset.push(a); }
+    return a;
+  }
+  /** เขียนพาเลทจากไฟล์: เลขที่ไม่ใช่รูปแบบของคลังได้เลขใหม่ เลขเดิมเก็บไว้ให้ป้ายเก่ายังยิงเจอ (กติกาเดียวกับ "แปลงเลข LPN เก่า") */
+  function palletWrite(db, d, old, ctx, out) {
+    const wh = need(db, 'warehouse', 'wh_id', ctx.wh_id, 'คลัง'), head = `LPN-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`, code = d.lpn ? codeText(d.lpn, 'เลข LPN', 40).toUpperCase() : '';
+    let type; if (d.ptype) type = db.pallet_type.find(t => t.wh_id === ctx.wh_id && t.is_active !== 0 && (eq(t.code, d.ptype) || eq(t.name, d.ptype))) || fail('NOT_FOUND', `ไม่พบชนิดพาเลท "${d.ptype}"`);
+    const sup = d.supplier_code ? codeText(d.supplier_code, 'เลขซัพพลายเออร์', 60) : '', all = palletsOf(db, ctx, wh);
+    if (sup && (db.pallet.some(x => x !== old && eq(x.lpn, sup)) || all.some(x => x !== old && eq(x.supplier_code, sup)))) fail('DUP_CODE', `เลขซัพพลายเออร์ ${sup} ซ้ำกับพาเลทอื่น`);
+    let p = old;
+    if (!p) {
+      if (code && db.pallet.some(x => eq(x.lpn, code) || eq(x.old_lpn, code))) fail('DUPLICATE', `LPN ${code} มีอยู่แล้วในคลังอื่น`);
+      if (code && (db.product.some(x => eq(x.sku, code) || eq(x.barcode, code)) || db.product_uom.some(x => eq(x.barcode, code)) || db.location.some(x => eq(x.loc_code, code)))) fail('DUPLICATE', `LPN ${code} ซ้ำกับรหัสสินค้าหรือช่อง ยิงแล้วจะสับสน`);
+      let lpn = code; if (!norm(code).startsWith(head)) { let seq = db.pallet.reduce((m, x) => norm(x.lpn).startsWith(head) ? Math.max(m, parseInt(x.lpn.slice(head.length), 10) || 0) : m, 0); do { lpn = head + pad(++seq, 6); } while (db.pallet.some(x => eq(x.lpn, lpn))); if (code) out.relpn++; }
+      p = { pallet_id: nextId(db, 'pallet', 'pallet_id'), lpn, location_id: null, parent_pallet_id: null, status: 'EMPTY', is_active: 1, pallet_type_id: null, ...(code && lpn !== code ? { old_lpn: code } : {}) }; db.pallet.push(p);
+    }
+    if (type) p.pallet_type_id = type.pallet_type_id; if (sup) p.supplier_code = sup;
+  }
+  /** นำเข้าแถวจาก Excel ลง db ที่ส่งมา: แถวที่ผิดถูกย้อนกลับเฉพาะแถวนั้นและเก็บเหตุไว้ใน bad (เอกสาร = ทั้งใบ)
+   *  rows = [{ ชื่อฟิลด์: ข้อความในไฟล์, _row: เลขแถวในไฟล์ }] · ช่องว่างของแถวเดิม = ไม่แก้ */
+  function importRun(db, ent, rows, ctx) {
+    const keys = IMPORT_KEY[ent] || fail('BAD_VALUE', 'หมวดนี้นำเข้าไม่ได้'), E = ENT[ent], F = importFields(ent), lbl = n => shortLabel(F.find(f => f.n === n).l);
+    begin(db, ctx, IMPORT_PERM[ent] || 'master');
+    if (!Array.isArray(rows) || !rows.length) fail('REQUIRED', 'ไฟล์ไม่มีข้อมูล'); if (rows.length > 5000) fail('BAD_VALUE', 'นำเข้าได้ครั้งละไม่เกิน 5,000 แถว');
+    const out = { added: 0, updated: 0, bad: [], left: 0, notes: [], relpn: 0 }, rowNo = i => Number(rows[i]._row) || i + 2, txt = (r, n) => String(r[n] == null ? '' : r[n]).trim();
+    const refs = {}, ref = (t, x, label) => {
+      const M = refs[t] || (refs[t] = (() => { const m = { code: new Map(), name: new Map() }, put = (k, c, r) => { const n = norm(c); if (n) m[k].set(n, [...new Set([...(m[k].get(n) || []), r])]); };
+        db[t].forEach(r => { if (ENT[t].wh && r.wh_id !== ctx.wh_id) return; put('code', r[REF_CODE[t]], r); if (t === 'product') put('code', r.barcode, r); if (t !== 'location') namesOf(r).map(n => n.text).concat(nm(r, ENT[t].fields.find(f => f.en).of)).forEach(n => put('name', n, r)); }); return m; })());
+      const hit = M.code.get(norm(x)) || M.name.get(norm(x)); if (!hit) fail('NOT_FOUND', `ไม่พบ${label} "${x}"`); if (hit.length > 1) fail('DUPLICATE', `${label} "${x}" มีหลายรายการ ให้ใส่รหัสแทนชื่อ`); return hit[0];
+    };
+    const val = (f, x) => { const l = shortLabel(f.l);
+      if (x === '') return x; if (!f.num && !f.int && !f.dt && /^\d(\.\d+)?E\+?\d+$/i.test(x) && /[.+]/.test(x)) fail('BAD_VALUE', `${l} "${x}" ถูก Excel ย่อจนเลขหาย ให้ตั้งคอลัมน์นี้เป็น "ข้อความ" แล้วใส่เลขใหม่`);
+      if (f.code && f.n !== 'base_uom' && !isAscii(x)) fail('ASCII', `${l} "${x}" ต้องเป็นอังกฤษหรือตัวเลข`);
+      if (f.ref) return ref(f.ref, x, l)[ENT[f.ref].pk];
+      if (f.bit) return /^(1|y|yes|true|ใช่|มี|x|✓)$/i.test(x) ? 1 : /^(0|n|no|false|ไม่|ไม่ใช่|ไม่มี|-)$/i.test(x) ? 0 : fail('BAD_VALUE', `${l} "${x}" ให้ใส่ ใช่ หรือ ไม่`);
+      if (f.opts) { const o = f.opts.find(([k, t]) => k !== '' && [k, t, ...t.split(/ \(| \/ /).map(w => w.replace(/\)$/, ''))].some(w => eq(w, x))); return o ? o[0] : fail('BAD_VALUE', `${l} "${x}" ไม่มีในระบบ ใช้ได้: ${f.opts.filter(o => o[0] !== '').map(o => o[1]).join(', ')}`); }
+      if (f.num || f.int) { const n = Number(x.replace(/,/g, '')); return Number.isFinite(n) && (!f.int || Number.isInteger(n)) ? n : fail('BAD_VALUE', `${l} "${x}" ต้องเป็นตัวเลข${f.int ? 'จำนวนเต็ม' : ''}`); }
+      if (f.dt) { const d = xlDate(x) || fail('BAD_DATE', `${l} "${x}" อ่านเป็นวันที่ไม่ได้ ใช้ วัน/เดือน/ปี`); return d.day && f.n === 'required_at' ? d.at.slice(0, 11) + '23:59:00' : d.at; }
+      if (/_time$/.test(f.n)) return xlTime(x); return x; };
+    const uomIn = (x, list) => (list.find(c => eq(c, x)) || list.find(c => UOM_NAME[c] && UOM_NAME[c].some(n => eq(n, x))) || x);
+    /** ทำ fn ถ้าผิดคืนค่าตารางที่แตะกลับเหมือนก่อนทำ */
+    const touch = IMPORT_TOUCH[ent] || [ent], pk = E ? E.pk : ent + '_id';
+    const attempt = (old, fn) => { const keep = touch.map(t => [t, db[t].slice()]), was = old ? touch.flatMap(t => db[t].filter(r => r[pk] === old[pk]).map(r => [r, { ...r }])) : [];
+      try { fn(); } catch (e) { keep.forEach(([t, a]) => { db[t] = a; }); was.forEach(([r, c]) => { Object.keys(r).forEach(k => delete r[k]); Object.assign(r, c); }); throw e; } };
+    const bad = (i, e) => { if (!(e instanceof RepoError)) throw e; out.bad.push({ row: rowNo(i), code: e.code, msg: e.message }); };
+    if (E && E.lines) {
+      const no = keys[0], H = F.filter(f => !f.line), L = F.filter(f => f.line), G = new Map(), have = new Set(db[ent].map(r => norm(r[no]))); let last = '';
+      rows.forEach((r, i) => { const c = txt(r, no) || (H.every(f => !txt(r, f.n)) ? last : ''); last = c; if (!c) { out.left++; return bad(i, new RepoError('REQUIRED', `ต้องใส่ ${lbl(no)}`)); } if (!G.has(norm(c))) G.set(norm(c), { c, at: [] }); G.get(norm(c)).at.push(i); });   // เลขที่ว่างและหัวใบว่างทั้งแถว = เซลล์ที่ผสานไว้ ใช้เลขของแถวบน
+      G.forEach(({ c, at }, k) => { const n0 = out.bad.length, d = {}, from = {}; let i0 = at[0];
+        if (have.has(k)) { out.left += at.length; return bad(i0, new RepoError('DUPLICATE', `${lbl(no)} ${c} มีในระบบแล้ว ไม่นำเข้าซ้ำ`)); }
+        const lines = at.map(i => { try { const r = rows[i], l = {};
+          H.forEach(f => { const x = val(f, txt(r, f.n)); if (x === '') return; if (f.n in d && d[f.n] !== x) fail('BAD_VALUE', `${lbl(f.n)}ไม่ตรงกับแถว ${from[f.n]} ของเลข ${c}`); if (!(f.n in d)) { d[f.n] = x; from[f.n] = rowNo(i); } });
+          L.forEach(f => { const x = txt(r, f.n); if (f.req && !x) fail('REQUIRED', `ต้องใส่ ${lbl(f.n)}`); l[f.n] = val(f, x); });
+          const p = get(db, 'product', 'product_id', l.product_id), us = db.product_uom.filter(u => u.product_id === p.product_id).map(u => u.uom_code); l.uom_code = !l.uom_code || eq(l.uom_code, p.base_label) ? p.base_uom : uomIn(l.uom_code, us); if (!us.some(u => eq(u, l.uom_code))) fail('BAD_UOM', `${p.sku} ไม่มีหน่วย "${l.uom_code}" ใช้ได้: ${us.join(', ')}`);
+          return l; } catch (e) { bad(i, e); return null; } });
+        if (out.bad.length === n0) try { attempt(null, () => {
+          if (ent === 'purchase_order') { d.ordered_at = d.ordered_at || now(); d.ordered_by = d.ordered_by || ctx.user_id; }
+          else { d.order_type = d.order_type || (d.to_wh_id ? 'TRANSFER' : 'SALES'); if (!d.required_at) { const t = new Date(Date.now() + 864e5); t.setHours(10, 0, 0, 0); d.required_at = dt(t); } }
+          api._writeMaster(db, ent, { ...d, [no]: c, lines }, ctx); }); out.added++; } catch (e) { const m = /^รายการ (\d+): /.exec(e.message || ''); if (m) { i0 = at[m[1] - 1]; e.message = e.message.slice(m[0].length); } bad(i0, e); }
+        if (out.bad.length > n0) out.left += at.length; });
+    } else {
+      const inWh_ = r => !(E ? E.wh : ent === 'asset') || r.wh_id === ctx.wh_id, kOf = r => keys.map(k => norm(r[k])).join('|'), have = new Map(), seen = new Set();
+      if (ent === 'pallet') palletsOf(db, ctx, need(db, 'warehouse', 'wh_id', ctx.wh_id, 'คลัง')).forEach(p => { if (p.old_lpn) have.set(norm(p.old_lpn), p); have.set(norm(p.lpn), p); }); else db[ent].forEach(r => { if (inWh_(r)) have.set(kOf(r), r); });
+      rows.forEach((r, i) => { try {
+        const v = {}; F.forEach(f => { if (f.n in r) v[f.n] = val(f, txt(r, f.n)); }); const k = kOf(v), name = keys.map(n => txt(r, n)).join(' · ');
+        if (E) keys.forEach(n => { if (!txt(r, n)) fail('REQUIRED', `ต้องใส่ ${lbl(n)}`); });
+        if (k) { if (seen.has(k)) fail('DUPLICATE', `${name} ซ้ำในไฟล์`); seen.add(k); }
+        const old = k && have.get(k) || null, d = { ...(old || {}) };
+        F.forEach(f => { if (!(f.n in v) || v[f.n] === '' && (old || f.frac)) return; d[f.n] = v[f.n]; });
+        if (!old) F.forEach(f => { if (f.def !== undefined && (d[f.n] == null || d[f.n] === '')) d[f.n] = f.def; });
+        if (ent === 'product') { if (v.base_uom) d.base_uom = old && (eq(v.base_uom, uomName(old.base_uom, 'th')) || eq(v.base_uom, old.base_label)) ? old.base_uom : uomIn(v.base_uom, Object.keys(UOM_NAME)); if (d.base_uom && !isAscii(d.base_uom)) { if (old) fail('ASCII', `หน่วยฐาน "${v.base_uom}" ไม่ตรงกับหน่วยเดิม (${old.base_uom})`); d.base_label = d.base_label || d.base_uom; d.base_uom = 'EA'; }   // "ขวด" ที่ไม่มีรหัส = EA ที่แสดงชื่อว่า ขวด
+        if (old) d.uoms = db.product_uom.filter(u => u.product_id === old.product_id && !u.is_base).map(u => ({ ...u })); }
+        if (ent === 'app_user') { delete d.perm_extra; if (old) d.wh_ids = db.user_warehouse.filter(x => x.user_id === old.user_id).map(x => x.wh_id); else d.is_active = 0; }   // สิทธิ์และคลังเสริมของผู้ใช้เดิมคงไว้
+        attempt(old, () => { if (ent === 'pallet') palletWrite(db, d, old, ctx, out); else if (ent === 'asset') assetWrite(db, { ...d, asset_type: d.asset_type || 'อื่น ๆ' }, ctx).is_active = 1; else api._writeMaster(db, ent, d, ctx, true); }); old ? out.updated++ : out.added++;
+      } catch (e) { bad(i, e); out.left++; } });
+    }
+    if (ent === 'app_user' && out.added) out.notes.push('ผู้ใช้ใหม่จะปิดอยู่ จนกว่าจะเปิดแก้แล้วตั้ง PIN ให้');
+    if (out.relpn) out.notes.push(`${out.relpn} ใบจะได้เลข LPN ใหม่ตามรูปแบบของคลัง เลขเดิมยังยิงเจอ`);
+    out.bad.sort((a, b) => a.row - b.row); return out;
+  }
   /** เป้าหมายของการยืม: พาเลทหรืออุปกรณ์ของคลังนี้ */
   function loanTarget(db, ctx, wh, kind, id) {
     if (kind === 'PALLET') { const p = need(db, 'pallet', 'pallet_id', id, ' LPN'); if (!palletsOf(db, ctx, wh).includes(p)) fail('WRONG_WH', 'LPN นี้ไม่ใช่ของคลังนี้'); return { label: p.lpn, p }; }
@@ -4584,6 +4706,11 @@ EN_PAT.push([/^แพ็คแล้ว \((\d+) กล่อง\)$/, 'Packed ($1
 Object.assign(EN, {"ถัดไป": "Next", "ยิง S/N": "Scan S/N", "กดไก · S/N": "Pull trigger · S/N", "ไม่มี S/N": "No S/N"});
 EN_PAT.push([/^ถัดไป \((\d+)\)$/, 'Next ($1)'], [/^กดไก · (.+)$/, (m, a) => 'Pull trigger · ' + (EN[a] || I18N.tr(a))]);
 /* v.279: เส้นทาง A › B (หน้าป้าย) แปลทีละท่อน */
+Object.assign(EN, { 'นำเข้า Excel': 'Import Excel', 'แบบฟอร์ม': 'Template', 'นำเข้า': 'Import', 'ชีต': 'Sheet', 'จับคู่คอลัมน์': 'Match columns', 'ช่วยเช็ก': 'Please check', 'ไม่นำเข้า': 'Skip', 'เลือกคอลัมน์': 'Choose a column', 'นำเข้าแล้ว': 'Imported', 'โหลดแบบฟอร์มแล้ว': 'Template downloaded', 'นำเข้าจาก Excel': 'Excel import',
+  'ผู้ใช้ใหม่จะปิดอยู่ จนกว่าจะเปิดแก้แล้วตั้ง PIN ให้': 'New users stay inactive until you edit them and set a PIN', 'ไฟล์ไม่มีข้อมูล': 'The file has no data', 'ราคาต่อหน่วย': 'Unit price', 'เลขซัพพลายเออร์': 'Supplier number', 'เลข LPN': 'LPN', 'ชนิดพาเลท': 'Pallet type', 'พาเลท (LPN)': 'Pallets (LPN)', 'สินค้า (SKU)': 'Product (SKU)' });
+EN_PAT.unshift([/^กำลังตรวจ ([\d,]+) แถว…$/, 'Checking $1 rows…'], [/^นำเข้าเฉพาะที่ถูก ([\d,]+) แถว$/, 'Import $1 valid rows'], [/^นำเข้า ([\d,]+) แถว$/, 'Import $1 rows'], [/^เพิ่มใหม่ ([\d,]+)( ใบ)?$/, '$1 new'], [/^แก้ของเดิม ([\d,]+)$/, '$1 updated'], [/^เพิ่ม ([\d,]+)$/, '$1 added'], [/^แก้ ([\d,]+)$/, '$1 updated'], [/^ข้าม ([\d,]+) แถว$/, '$1 rows skipped'], [/^ผิด ([\d,]+) แถว$/, '$1 rows with errors'],
+  [/^แถว ([\d, ]+)$/, 'Row $1'], [/^แถว ([\d, ]+) และอีก ([\d,]+) แถว$/, 'Row $1 and $2 more'], [/^ช่องอื่น (\d+)$/, 'Other fields $1'], [/^ไม่ได้ใช้: (.+)$/, 'Not used: $1'], [/^เลือกคอลัมน์ของ (.+)$/, (m, a) => 'Choose a column for ' + a.split(', ').map(x => I18N.tr(x)).join(', ')], [/^(.+) "(.+)" ต้องเป็นอังกฤษหรือตัวเลข$/, (m, a, b) => `${I18N.tr(a)} "${b}" must be English letters or digits`], [/^ไม่พบ(.+?) "(.+)"$/, (m, a, b) => `${I18N.tr(a)} "${b}" not found`], [/^(.+) "(.+)" ต้องเป็นตัวเลข(จำนวนเต็ม)?$/, (m, a, b) => `${I18N.tr(a)} "${b}" must be a number`],
+  [/^(.+) "(.+)" ถูก Excel ย่อจนเลขหาย .+$/, (m, a, b) => `${I18N.tr(a)} "${b}" was shortened by Excel. Format the column as Text and re-enter it`], [/^(.+) "(.+)" อ่านเป็นวันที่ไม่ได้ .+$/, (m, a, b) => `${I18N.tr(a)} "${b}" is not a valid date. Use day/month/year`]);
 EN_PAT.push([/^(.+?) › (.+)$/, (m, a, b) => I18N.tr(a) + ' › ' + I18N.tr(b)]);
 /* v.280 */
 Object.assign(EN, { 'พักไว้ก่อน': 'Hold for now' });
@@ -6180,7 +6307,7 @@ async function todoScreen() {
 /** ประวัติการใช้งาน (#/audit): ใครทำอะไร เมื่อไร กรองตามวัน คน เหตุการณ์ ส่งออก Excel */
 async function auditScreen() {
   /* กลุ่มเหตุการณ์ให้กดง่าย: ปุ่มเดียวเลือกชุดเหตุการณ์ที่อยากดู */
-  const GROUPS = [['all', 'ทั้งหมด', null], ['login', 'เข้า/ออก', ['LOGIN_OK', 'LOGIN_FAIL', 'LOGIN_LOCK', 'LOGOUT']], ['master', 'แก้ข้อมูล', ['MASTER_DEL', 'MASTER_ADD', 'MASTER_EDIT', 'MASTER_OFF']], ['set', 'ตั้งค่า', ['SETTINGS']], ['deny', 'ถูกปฏิเสธ', ['DENIED']]];
+  const GROUPS = [['all', 'ทั้งหมด', null], ['login', 'เข้า/ออก', ['LOGIN_OK', 'LOGIN_FAIL', 'LOGIN_LOCK', 'LOGOUT']], ['master', 'แก้ข้อมูล', ['MASTER_IMPORT', 'MASTER_DEL', 'MASTER_ADD', 'MASTER_EDIT', 'MASTER_OFF']], ['set', 'ตั้งค่า', ['SETTINGS']], ['deny', 'ถูกปฏิเสธ', ['DENIED']]];
   const S = { parent: '#/master/extra', days: 7, user_id: '', grp: 'all', first: true };
   const fmtDay = at => { const d = at.slice(0, 10); return d === now().slice(0, 10) ? 'วันนี้' : `${+d.slice(8, 10)}/${+d.slice(5, 7)}/${d.slice(0, 4)}`; };
   S.reload = async () => { S.d = await Repo.listAudit({ days: S.days, user_id: S.user_id, log: S.first }, App.ctx); S.first = false; };
@@ -7342,7 +7469,7 @@ async function masterScreen(p) {
     count: { t: k => S.pg.types[k] || 0, s: k => S.pg.sts[k] || 0 }, change: () => S.load() }, () => S.pg.rows);
   await S.reload();
   const shown = () => S.pg.rows;
-  const tools = () => App.cur === 'rack' ? '' : `${Find.box(S.q, S.pg.total)}${DF.bar(S.pg.count)}${ent === 'location' ? `<a class="btn thin" href="#/labels">${ic('printer')}พิมพ์ป้าย</a>${App.can('master') ? '<button class="btn thin" data-act="rack">＋ แร็ค / โซน</button>' : ''}` : ''}${IMPORT_KEY[ent] && App.can('master') ? `<div class="btns two"><button class="btn thin" data-act="xin">${ic('inbox')}นำเข้า Excel/CSV</button><button class="btn thin" data-act="xtpl">${ic('clipboard')}แบบฟอร์ม</button></div>` : ''}`;
+  const tools = () => App.cur === 'rack' ? '' : `${Find.box(S.q, S.pg.total)}${DF.bar(S.pg.count)}${ent === 'location' ? `<a class="btn thin" href="#/labels">${ic('printer')}พิมพ์ป้าย</a>${App.can('master') ? '<button class="btn thin" data-act="rack">＋ แร็ค / โซน</button>' : ''}` : ''}${importBtns(ent)}`;
   const mk = () => `mst|${ent}|${S.q || ''}|${DF.F.t}|${DF.F.s}|${DF.F.d}`;
   const more = () => Paged.btn(mk(), S.pg.rows.length, S.pg.total), gN = k => fmt(S.pg.groups[k] || 0);
   const grpCards = rows => { if (ent !== 'product') return rows.map(r => card(r)).join(''); let last = null; return rows.map(r => { const c = masterType(ent, r); return (c !== last ? (last = c, `<div class="cathd">${esc(tName(c))} · ${gN(c)}</div>`) : '') + card(r); }).join(''); };
@@ -7386,17 +7513,7 @@ async function masterScreen(p) {
         act: { async mk() { const v = val(), o = await Repo.createRack(v, App.ctx, key); Sheet.close(); Feedback.ok(`สร้าง ${fmt(o.made)} ช่อง${o.skipped ? ` ข้าม ${fmt(o.skipped)} ที่มีแล้ว` : ''}`); const pat = App.settings.loc_pattern || 'ZRLS', z = String(v.zone || '').toUpperCase(), n = Number(v.rack_from), rk = pat === 'RLS' ? z + pad(n) : `${z}-${pad(n)}`; if (!pre && n) App.go(`#/master/location/rack/${encodeURIComponent(z)}/${encodeURIComponent(rk)}`); else { await S.reload(); App.render(); } } } }); prev();
     },
     edit: d => openForm(ent, d.id ? Number(d.id) : null, async () => { await S.reload(); App.render(false); }),
-    xtpl() { saveXlsx(`${ent}_template`, importCols(ent), tplRows(ent, S.pg.rows.slice(0, 3)), 'Template'); Feedback.ok('ส่งออกแบบฟอร์มแล้ว (มีตัวอย่าง 3 แถวจากข้อมูลเดิม)'); },
-    xin() {
-      const f = document.createElement('input'); f.type = 'file'; f.accept = '.csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-      f.onchange = async () => { const file = f.files && f.files[0]; if (!file) return;
-        try {
-          const rows = sheetRows(ent, /\.xlsx$/i.test(file.name) ? await readXlsx(await file.arrayBuffer()) : parseCsv(await file.text())), k = IMPORT_KEY[ent], have = new Set((await allRows()).map(r => norm(r[k]))), upd = rows.filter(r => have.has(norm(r[k]))).length;
-          if (!await Sheet.confirm(`นำเข้า${E.title} ${fmt(rows.length)} แถว?`, `<p>เพิ่มใหม่ ${fmt(rows.length - upd)} · แก้ของเดิม ${fmt(upd)} (จับคู่ด้วย ${esc(importCols(ent).find(c => c.k === k).l)})</p><p class="mute small">ช่องว่างในแถวที่มีอยู่แล้ว = ไม่แก้ค่านั้น ผิดแถวเดียวจะไม่บันทึกทั้งไฟล์</p>`, 'นำเข้า', 'inbox')) return;
-          const o = await Repo.importMaster(ent, rows, App.ctx, newKey('XIN')); Feedback.ok(`นำเข้าแล้ว เพิ่ม ${fmt(o.added)} แก้ ${fmt(o.updated)}`); await S.reload(); App.render(false);
-        } catch (e) { Feedback.bad(e.message); } };
-      f.click();
-    },
+    ...importActs(ent, async () => { await S.reload(); App.render(false); }),
   };
   S.act.pmore = async d => { if (d.k !== mk()) return GLOBAL.pmore(d); if (await S.load(true)) keepScroll(() => App.render(false)); };
   S.act = { ...DF.act, ...S.act };
@@ -7529,30 +7646,95 @@ const parseCsv = text => {
     else if (c === '"') q = true; else if (c === sep) { row.push(cell); cell = ''; }
     else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); out.push(row); row = []; cell = ''; } else cell += c; }
   if (cell || row.length) { row.push(cell); out.push(row); }
+  out.forEach((r, i) => { r.no = i + 1; });   // เลขแถวจริงในไฟล์ (นับแถวว่างด้วย)
   return out.filter(r => r.some(x => x.trim()));
 };
-/** อ่านชีตแรกของ .xlsx โดยไม่ใช้ไลบรารี (zip + DecompressionStream) เครื่องเก่าที่ไม่มีให้ใช้ CSV แทน */
-async function readXlsx(buf) {
+/** อ่าน .xlsx โดยไม่ใช้ไลบรารี (zip + DecompressionStream) เครื่องเก่าที่ไม่มีให้ใช้ CSV แทน · คืน [{ name, read() }] ทีละชีต แต่ละแถวมี .no = เลขแถวใน Excel */
+async function xlsxSheets(buf) {
   if (typeof DecompressionStream === 'undefined') fail('BAD_VALUE', 'เครื่องนี้อ่าน Excel ไม่ได้ ให้บันทึกเป็น CSV แล้วนำเข้าแทน');
   const u8 = new Uint8Array(buf), dv = new DataView(buf), td = new TextDecoder(), files = {};
-  let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) fail('BAD_VALUE', 'ไฟล์ไม่ใช่ Excel (.xlsx)');
+  let e = u8.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) fail('BAD_VALUE', 'ไฟล์ไม่ใช่ Excel (.xlsx) ถ้าเป็น .xls ให้บันทึกใหม่เป็น .xlsx ก่อน');
   for (let n = dv.getUint16(e + 10, true), p = dv.getUint32(e + 16, true); n--;) { const nl = dv.getUint16(p + 28, true); files[td.decode(u8.subarray(p + 46, p + 46 + nl))] = { m: dv.getUint16(p + 10, true), size: dv.getUint32(p + 20, true), off: dv.getUint32(p + 42, true) }; p += 46 + nl + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true); }
   const get = async name => { const f = files[name]; if (!f) return null; const s = f.off + 30 + dv.getUint16(f.off + 26, true) + dv.getUint16(f.off + 28, true), raw = u8.subarray(s, s + f.size); return f.m === 0 ? td.decode(raw) : new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); };
-  const X = s => new DOMParser().parseFromString(s, 'application/xml'), tx = el => [...el.getElementsByTagName('t')].map(t => t.textContent).join('');
-  const ss = await get('xl/sharedStrings.xml'), strs = ss ? [...X(ss).getElementsByTagName('si')].map(tx) : [];
-  const sheet = files['xl/worksheets/sheet1.xml'] ? 'xl/worksheets/sheet1.xml' : Object.keys(files).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort()[0]; if (!sheet) fail('BAD_VALUE', 'ไม่พบชีตในไฟล์ Excel');
-  const col = r => [...r.replace(/\d+/g, '')].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1;
-  return [...X(await get(sheet)).getElementsByTagName('row')].map(row => { const out = []; [...row.getElementsByTagName('c')].forEach((c, i) => { const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0], r = c.getAttribute('r'); out[r ? col(r) : i] = t === 's' ? strs[+v.textContent] : t === 'inlineStr' ? tx(c) : v ? v.textContent : ''; }); return Array.from(out, x => x == null ? '' : String(x)); }).filter(r => r.some(x => x.trim()));
+  const X = s => new DOMParser().parseFromString(s, 'application/xml'), tx = el => [...el.getElementsByTagName('t')].map(t => t.textContent).join(''), all = (x, t) => x ? [...X(x).getElementsByTagName(t)] : [];
+  const strs = all(await get('xl/sharedStrings.xml'), 'si').map(tx), rels = Object.fromEntries(all(await get('xl/_rels/workbook.xml.rels'), 'Relationship').map(r => [r.getAttribute('Id'), 'xl/' + r.getAttribute('Target').replace(/^\/?(xl\/)?/, '')]));
+  let list = all(await get('xl/workbook.xml'), 'sheet').filter(x => !x.getAttribute('state')).map(x => ({ name: x.getAttribute('name'), path: rels[x.getAttribute('r:id')] })).filter(x => files[x.path]);
+  if (!list.length) list = Object.keys(files).filter(k => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort().map((path, i) => ({ name: 'Sheet' + (i + 1), path })); if (!list.length) fail('BAD_VALUE', 'ไม่พบชีตในไฟล์ Excel');
+  const col = r => [...r.replace(/\d+/g, '')].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0) - 1, num = v => v !== '' && isFinite(v) ? (Math.abs(v) >= 1e15 ? v : Number.isInteger(+v) ? String(+v) : String(+(+v).toPrecision(15))) : v;   // 8.85E+12 = บาร์โค้ด
+  const read = async path => all(await get(path), 'row').map((row, k) => { const out = []; [...row.getElementsByTagName('c')].forEach((c, i) => { const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0], r = c.getAttribute('r'); out[r ? col(r) : i] = t === 's' ? strs[+v.textContent] : t === 'inlineStr' ? tx(c) : t === 'e' ? '' : v ? (t && t !== 'n' ? v.textContent : num(v.textContent)) : ''; }); const a = Array.from(out, x => x == null ? '' : String(x)); a.no = Number(row.getAttribute('r')) || k + 1; return a; }).filter(r => r.some(x => x.trim()));
+  return list.map(x => ({ name: x.name, read: () => read(x.path) }));
 }
-/** ตาราง (แถวแรกเป็นหัว) เป็นแถวข้อมูลหลัก หัวคอลัมน์ใช้ชื่อฟิลด์ (sku) หรือชื่อไทย (SKU, ชื่อสินค้า) ก็ได้ คอลัมน์ที่ไม่รู้จักข้าม */
-const importCols = ent => ENT[ent].fields.filter(f => !f.pin && !f.whs).map(f => ({ k: f.n, l: f.l }));
-/** ค่าที่ส่งออกในแบบฟอร์ม: เจ้าของ/หมวดเป็นรหัส ไม่ใช่เลขภายใน เพราะตอนนำเข้าจับคู่ด้วยรหัส */
-const tplRows = (ent, rows) => ent === 'product' ? rows.map(r => ({ ...r, owner_id: r._owner || '', category_id: r._cat || '' })) : rows;
-const sheetRows = (ent, table) => {
-  const k = s => norm(s).replace(/\s+/g, ''), cols = (table[0] || []).map(h => (importCols(ent).find(c => k(c.k) === k(h) || k(c.l) === k(h)) || {}).k);
-  if (!cols.includes(IMPORT_KEY[ent])) fail('BAD_VALUE', `ไม่พบคอลัมน์ ${importCols(ent).find(c => c.k === IMPORT_KEY[ent]).l} ในแถวแรก`);
-  return table.slice(1).map(r => Object.fromEntries(cols.map((c, i) => c && [c, String(r[i] == null ? '' : r[i]).replace(/^'(?=[=+\-@\t])/, '')]).filter(Boolean)));
+/** ไฟล์ที่ผู้ใช้เลือก → ชีตที่มีข้อมูล [{ name, rows }] · CSV จาก Excel ไทยเป็น windows-874 ถ้าไม่ใช่ UTF-8 · Unicode Text เป็น UTF-16 */
+async function readTables(file) {
+  const buf = await file.arrayBuffer();
+  if (/\.xlsx$/i.test(file.name)) { const out = []; for (const x of await xlsxSheets(buf)) { const rows = await x.read(); if (rows.length) out.push({ name: x.name, rows }); } return out; }
+  if (/\.xls$/i.test(file.name)) fail('BAD_VALUE', 'ไฟล์ .xls รุ่นเก่าอ่านไม่ได้ ให้บันทึกใหม่เป็น .xlsx ก่อน');
+  const b = new Uint8Array(buf, 0, Math.min(2, buf.byteLength)), u16 = b[0] === 0xFF && b[1] === 0xFE ? 'utf-16le' : b[0] === 0xFE && b[1] === 0xFF ? 'utf-16be' : '';
+  let t; try { t = new TextDecoder(u16 || 'utf-8', { fatal: !u16 }).decode(buf); } catch (e) { t = new TextDecoder('windows-874').decode(buf); }
+  const rows = parseCsv(t); return rows.length ? [{ name: file.name, rows }] : [];
+}
+/** คำที่คนมักใช้เป็นหัวคอลัมน์ ใช้เดาการจับคู่ (คั่นด้วย |) */
+const IMPORT_ALIAS = {
+  sku: 'รหัสสินค้า|รหัส|รหัสพัสดุ|Product Code|Item Code|Item No|Item|Part No|Part Number|Material|Code', product_id: 'SKU|รหัสสินค้า|สินค้า|รหัสพัสดุ|Product Code|Product|Item Code|Item No|Item|Part No|Part Number|Material',
+  product_name: 'ชื่อ|รายการ|รายการสินค้า|รายละเอียด|Product Name|Item Name|Description|Name', name_en: 'ชื่ออังกฤษ|ชื่อภาษาอังกฤษ|English Name|Name EN|Name (English)', category_id: 'หมวด|หมวดหมู่|ประเภทสินค้า|กลุ่มสินค้า|รหัสหมวด|Category|Group', owner_id: 'เจ้าของ|รหัสเจ้าของ|Owner',
+  barcode: 'รหัสบาร์โค้ด|Barcode|EAN|UPC|GTIN', base_uom: 'หน่วย|หน่วยนับ|UOM|Unit', uom_code: 'หน่วยนับ|UOM|Unit', unit_cost: 'ต้นทุน|ราคาทุน|ราคา|ราคา/หน่วย|ราคาต่อหน่วย|Cost|Unit Cost|Unit Price|Price', 'product.unit_cost': 'ต้นทุน|ราคาทุน|ทุน|Cost|Unit Cost', weight_kg: 'น้ำหนัก|Weight', volume_l: 'ปริมาตร|Volume',
+  reorder_qty: 'จุดสั่งซื้อ|ขั้นต่ำ|Min|Min Stock|Reorder Point', is_lot_tracked: 'Lot|คุม Lot', is_serial_tracked: 'S/N|Serial|คุม S/N', supplier_code: 'รหัสผู้จำหน่าย|รหัสผู้ขาย|รหัสซัพพลายเออร์|Supplier Code|Vendor Code|Code', supplier_name: 'ชื่อ|ผู้จำหน่าย|ชื่อผู้ขาย|ผู้ขาย|ซัพพลายเออร์|Supplier Name|Supplier|Vendor Name|Vendor|Name',
+  supplier_id: 'ผู้ขาย|ชื่อผู้จำหน่าย|รหัสผู้จำหน่าย|ชื่อผู้ขาย|รหัสผู้ขาย|ซัพพลายเออร์|Supplier|Supplier Code|Supplier Name|Vendor|Vendor Code|Vendor Name', phone: 'โทร|เบอร์โทร|เบอร์โทรศัพท์|Tel|Phone|Mobile', customer_code: 'รหัสลูกค้า|Customer Code|Code', customer_name: 'ชื่อ|ลูกค้า|Customer Name|Customer|Name',
+  customer_id: 'ชื่อลูกค้า|รหัสลูกค้า|Customer|Customer Code|Customer Name', address: 'ที่อยู่|Address', category_code: 'รหัส|รหัสหมวดสินค้า|Category Code|Code', category_name: 'ชื่อ|หมวด|หมวดสินค้า|Category Name|Category|Name', owner_code: 'รหัสเจ้าของ|รหัสเจ้าของสินค้า|Owner Code|Code', owner_name: 'ชื่อ|เจ้าของ|เจ้าของสินค้า|Owner Name|Owner|Name', contact: 'ผู้ติดต่อ|โทร|Contact',
+  wh_code: 'รหัส|Warehouse Code|Code', wh_name: 'ชื่อ|คลัง|Warehouse Name|Warehouse|Name', loc_code: 'รหัส|ช่อง|ช่องเก็บ|รหัสช่องเก็บ|Location|Location Code|Bin|Code', location_id: 'ช่อง|ช่องเก็บ|รหัสช่อง|รหัสช่องเก็บ|Location|Location Code|Bin', zone: 'Zone', shift_code: 'รหัส|Shift Code|Code', shift_name: 'ชื่อ|กะ|Shift Name|Shift|Name', start_time: 'เริ่ม|เวลาเริ่ม|เวลาเข้า|Start|Start Time', end_time: 'เลิก|เวลาเลิก|เวลาออก|End|End Time',
+  username: 'ชื่อผู้ใช้|รหัสพนักงาน|User|User Name|Username|Login', full_name: 'ชื่อ|ชื่อสกุล|ชื่อ-สกุล|ชื่อพนักงาน|Full Name|Name', role: 'ตำแหน่ง|บทบาท|Role|Position', default_wh_id: 'คลัง|รหัสคลัง|Warehouse', min_qty: 'ขั้นต่ำ|Min', max_qty: 'สูงสุด|Max',
+  po_no: 'เลขที่ PO|เลข PO|PO|PO No|PO Number|เลขที่ใบสั่งซื้อ|ใบสั่งซื้อ|เลขที่เอกสาร|เลขที่', ordered_at: 'วันที่สั่ง|วันที่สั่งซื้อ|วันที่|Order Date|PO Date|Date', ordered_by: 'ผู้สั่งซื้อ|Ordered By|Buyer', ordered_qty: 'จำนวนที่สั่ง|จำนวนสั่ง|Qty|Quantity|Order Qty', required_qty: 'จำนวนที่ต้องการ|จำนวนเบิก|จำนวนขาย|Qty|Quantity|Order Qty',
+  issue_no: 'เลขที่|เลขที่ใบเบิก|เลขที่ใบขาย|เลขที่ SO|SO|SO No|Order No|Document No', order_type: 'ประเภทใบ|Type|Order Type', required_at: 'วันที่ส่ง|กำหนดส่ง|วันที่ต้องการ|วันที่|Delivery Date|Due Date|Date', to_wh_id: 'คลังปลายทาง|To Warehouse', lpn: 'LPN|เลขพาเลท|รหัสพาเลท|Pallet|Pallet No', ptype: 'ชนิด|Pallet Type|Type', code: 'รหัสทรัพย์สิน|Asset Code|Asset No|Code', name: 'ชื่อ|ชื่อทรัพย์สิน|รุ่น|Asset Name|Name', asset_type: 'ประเภททรัพย์สิน|ชนิด|Type|Category', note: 'Note|Remark|Remarks'
 };
+const headKey = h => norm(h).replace(/[\s_\-.*:()[\]/\\]+/g, '');
+/** เดาว่าช่องไหนใช้คอลัมน์ใด: ที่เคยจับคู่ไว้ → ชื่อตรง/คำที่รู้จัก → มีคำนั้นอยู่ในหัว (weak = ควรให้ดู) · map = { ช่อง: ลำดับคอลัมน์ } */
+function guessMap(ent, head, saved = {}) {
+  const hs = head.map(headKey), map = {}, weak = new Set(), used = new Set(), F = importFields(ent), put = (n, i) => { map[n] = i; used.add(i); };
+  hs.forEach((h, i) => { if (!h || !(h in saved)) return; if (!saved[h]) used.add(i); else if (F.some(f => f.n === saved[h]) && !(saved[h] in map)) put(saved[h], i); });
+  const words = f => [f.n, f.l, shortLabel(f.l), ...(IMPORT_ALIAS[ent + '.' + f.n] || IMPORT_ALIAS[f.n] || '').split('|')].map(headKey).filter(Boolean);
+  for (let k = 0; k < 40; k++) F.forEach(f => { if (f.n in map) return; const w = words(f)[k], i = w ? hs.findIndex((h, j) => h === w && !used.has(j)) : -1; if (i >= 0) put(f.n, i); });
+  F.forEach(f => { if (f.n in map) return; const w = words(f).filter(x => x.length >= 4), i = hs.findIndex((h, j) => h && !used.has(j) && w.some(x => h.includes(x) && x.length * 2 >= h.length)); if (i >= 0) { put(f.n, i); weak.add(f.n); } });
+  return { map, weak, score: Object.keys(map).length - weak.size };
+}
+/** หาแถวหัวตารางใน 10 แถวแรก (ไฟล์จริงมักมีชื่อบริษัท/ชื่อรายงานอยู่บนสุด) */
+function findHead(ent, rows, saved) { let best = { at: 0, ...guessMap(ent, rows[0] || [], saved) }; rows.slice(1, 10).forEach((r, i) => { const g = guessMap(ent, r, saved); if (g.score > best.score) best = { at: i + 1, ...g }; }); return best; }
+/** แถวใต้หัวตาราง → แถวส่งให้ Repo ตามการจับคู่ ข้ามแถวที่ช่องที่ใช้ว่างหมด */
+const mapRows = (rows, at, map) => rows.slice(at + 1).map(r => ({ _row: r.no, ...Object.fromEntries(Object.entries(map).map(([n, i]) => [n, String(r[i] == null ? '' : r[i]).replace(/^'(?=[=+\-@\t])/, '').trim()])) })).filter(r => Object.keys(r).some(k => k !== '_row' && r[k] !== ''));
+const importCols = ent => importFields(ent).map(f => ({ k: f.n, l: shortLabel(f.l) }));
+const importBtns = ent => App.can(IMPORT_PERM[ent] || 'master') ? `<div class="btns two"><button class="btn thin" data-act="xin">${ic('inbox')}นำเข้า Excel</button><button class="btn thin" data-act="xtpl">${ic('download')}แบบฟอร์ม</button></div>` : '';
+const importActs = (ent, after) => ({ xin: () => pickImport(ent, after), async xtpl() { saveXlsx(`${ent}_template`, importCols(ent), await Repo.importSample(ent, App.ctx), 'Template'); Feedback.ok('โหลดแบบฟอร์มแล้ว'); } });
+function pickImport(ent, after) {
+  const f = document.createElement('input'); f.type = 'file'; f.accept = '.xlsx,.xls,.csv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  f.onchange = () => { const file = f.files && f.files[0]; if (file) importFile(ent, file, after).catch(e => Feedback.bad(e.message)); }; f.click();
+}
+/** นำเข้า Excel หน้าเดียว: จับคู่คอลัมน์และตรวจให้เอง ปกติเหลือแค่กด "นำเข้า" · รายการจับคู่กางเองเฉพาะตอนที่ต้องดู */
+async function importFile(ent, file, after) {
+  const LS = 'wmslite_xmap_' + ent, F = importFields(ent), keys = IMPORT_KEY[ent], tabs = await readTables(file); if (!tabs.length) fail('REQUIRED', 'ไฟล์ไม่มีข้อมูล');
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem(LS)) || {}; } catch (e) { /* เริ่มใหม่ */ }
+  const heads = tabs.map(t => findHead(ent, t.rows, saved)); let ti = heads.reduce((b, h, i) => h.score > heads[b].score ? i : b, 0), H, rows, look = new Set(), res = null, seq = 0, open = false, more = false, okd = false; const key = newKey('XIN');
+  const cols = () => tabs[ti].rows[H.at], nCol = () => Math.max(...tabs[ti].rows.slice(H.at, H.at + 20).map(r => r.length)), sample = i => { const r = tabs[ti].rows.slice(H.at + 1).find(x => (x[i] || '').trim()); return r ? r[i].trim().slice(0, 24) : ''; };
+  const need = f => keys.includes(f.n) && !IMPORT_XT[ent] || !!f.line && !!f.req;
+  const line = f => { const v = H.map[f.n], opt = (x, l) => `<option value="${x}" ${String(v == null ? '' : v) === String(x) ? 'selected' : ''}>${esc(l)}</option>`;
+    return `<label class="fld xmap${need(f) && v == null ? ' miss' : ''}"><span>${esc(shortLabel(f.l))}${need(f) ? ' <b class="req">*</b>' : ''}${H.weak.has(f.n) && v != null ? ' <span class="pill warn">ช่วยเช็ก</span>' : ''}</span><select data-f="${f.n}">${opt('', need(f) ? 'เลือกคอลัมน์' : 'ไม่นำเข้า')}${Array.from({ length: nCol() }, (_, i) => opt(i, [cols()[i] || `คอลัมน์ ${xlsxCol(i)}`, sample(i)].filter(Boolean).join(' · '))).join('')}</select></label>`; };
+  const missing = () => F.filter(f => need(f) && H.map[f.n] == null);
+  const draw = () => { const b = sheetEl.querySelector('#imp'); if (!b) return; const pos = sheetEl.querySelector('.sbody').scrollTop, top = f => look.has(f.n) ? 0 : 1, on = F.filter(f => H.map[f.n] != null || need(f)).sort((a, b) => top(a) - top(b)), off = F.filter(f => !on.includes(f)), m = missing(), unused = cols().filter((c, i) => c.trim() && !Object.values(H.map).includes(i));
+    const errs = res && res.errs || [], head = m.length ? `<div class="notice">${ic('alert')}<span>เลือกคอลัมน์ของ ${m.map(f => esc(shortLabel(f.l))).join(', ')}</span></div>` : !res ? `<p class="mute">กำลังตรวจ ${fmt(rows.length)} แถว…</p>` : res.fail ? `<div class="notice bad">${ic('alert')}<span>${esc(res.fail)}</span></div>`
+      : `${res.added || res.updated ? `<div class="notice ok">${ic('check')}<span>${[res.added && `เพิ่มใหม่ ${fmt(res.added)}${ENT[ent] && ENT[ent].lines ? ' ใบ' : ''}`, res.updated && `แก้ของเดิม ${fmt(res.updated)}`].filter(Boolean).join(' · ')}</span></div>` : ''}${res.notes.map(n => `<p class="mute small">${esc(n)}</p>`).join('')}`;
+    b.innerHTML = `<p class="mute small wrap">${esc(file.name)} · ${fmt(rows.length)} ${UI_LANG === 'en' ? 'rows' : 'แถว'}</p>${tabs.length > 1 ? `<label class="fld"><span>ชีต</span><select data-tab>${tabs.map((t, i) => `<option value="${i}" ${i === ti ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select></label>` : ''}${head}
+      <details class="fgrp" data-k="map"${open ? ' open' : ''}><summary><b>จับคู่คอลัมน์</b> <span class="mute small">${Object.keys(H.map).length} ช่อง</span></summary>${on.map(line).join('')}${unused.length ? `<p class="mute small wrap">ไม่ได้ใช้: ${unused.map(esc).join(', ')}</p>` : ''}${off.length ? `<details data-k="more"${more ? ' open' : ''}><summary class="mute">ช่องอื่น ${off.length}</summary>${off.map(line).join('')}</details>` : ''}</details>${!m.length && errs.length ? `<div class="card xerr"><b>ผิด ${fmt(res.left)} แถว</b><ul>${errs.map(e => `<li>${esc(e.msg)}<div class="mute small">แถว ${e.rows.join(', ')}${e.n > e.rows.length ? ` และอีก ${fmt(e.n - e.rows.length)} แถว` : ''}</div></li>`).join('')}</ul></div>` : ''}`;
+    b.querySelectorAll('details').forEach(d => d.addEventListener('toggle', () => { if (!d.isConnected) return; if (d.dataset.k === 'map') open = d.open; else more = d.open; }));
+    sheetEl.querySelector('.sbody').scrollTop = pos; const g = sheetEl.querySelector('.sfoot .main'), n = !m.length && res && !res.fail ? res.good : 0; g.disabled = !n; g.querySelector('span').textContent = !res || !n ? 'นำเข้า' : res.left ? `นำเข้าเฉพาะที่ถูก ${fmt(n)} แถว` : `นำเข้า ${fmt(n)} แถว`; };
+  const check = async first => { const me = ++seq; res = null; rows = mapRows(tabs[ti].rows, H.at, H.map); if (first) { look = new Set([...missing().map(f => f.n), ...H.weak]); open = look.size > 0; } draw(); if (missing().length) return;
+    let r; try { r = await Repo.importCheck(ent, rows, App.ctx); } catch (e) { r = { fail: e.message, errs: [], notes: [] }; } if (me !== seq) return; res = r; draw(); };
+  const use = i => { ti = i; H = heads[i]; more = false; return check(true); };
+  Sheet.open({ title: UI_LANG === 'en' ? 'Import ' + I18N.tr(importTitle(ent)) : 'นำเข้า' + importTitle(ent).replace(/^(?=[A-Z])/, ' '), body: '<div id="imp" class="ximp"></div>', foot: `<div class="btns">${btn('go', 'inbox', '<span>นำเข้า</span>')}</div>`, onClose: () => { seq++; },
+    change(e) { const t = e.target; if (t.dataset.tab !== undefined) return use(+t.value); if (!t.dataset.f) return;
+      const n = t.dataset.f; H.weak.delete(n); if (t.value === '') delete H.map[n]; else { Object.keys(H.map).forEach(k => { if (H.map[k] === +t.value) delete H.map[k]; }); H.map[n] = +t.value; } check(); },
+    act: { async go() { if (!res || res.fail || okd) return; const o = await Repo.importMaster(ent, rows, App.ctx, key, res.left > 0); okd = true;
+      const by = Object.fromEntries(Object.entries(H.map).map(([f, i]) => [i, f])); cols().forEach((c, i) => { if (headKey(c)) saved[headKey(c)] = by[i] || ''; }); try { localStorage.setItem(LS, JSON.stringify(saved)); } catch (e) { /* จำไม่ได้ก็ใช้ต่อได้ */ }
+      Sheet.close(); Feedback.ok('นำเข้าแล้ว · ' + [o.added && `เพิ่ม ${fmt(o.added)}`, o.updated && `แก้ ${fmt(o.updated)}`, o.skipped && `ข้าม ${fmt(o.skipped)} แถว`].filter(Boolean).join(' · ')); await after(); } } });
+  await use(ti);
+}
 const toCsv = (cols, rows) => { const q = v => { let x = v == null ? '' : v; if (typeof x === 'string' && /^[=+\-@\t]/.test(x)) x = "'" + x; return `"${String(x).replace(/"/g, '""')}"`; }; return '\uFEFF' + [cols.map(c => q(c.l)), ...rows.map(r => cols.map(c => q(r[c.k])))].map(r => r.join(',')).join('\r\n'); };
 const REPORTS = { whs: ['ภาพรวมทุกคลัง', 'warehouse'], category: ['แยกหมวดสินค้า', 'tag'], owner: ['แยกเจ้าของสินค้า', 'mark'], stock: ['สต็อกคงเหลือ', 'box'], value: ['มูลค่าคงคลัง', 'chart'], move: ['สรุปรับ-จ่าย', 'clipboard'], reorder: ['ถึงจุดสั่งซื้อ', 'inbox'], expiry: ['ใกล้หมดอายุ', 'alert'], dead: ['สินค้าค้างสต็อก', 'clock'], abc: ['จัดกลุ่ม ABC / รอบนับ', 'count'], transit: ['ของอยู่ระหว่างขนส่ง', 'truck'], replen: ['จุดเติม', 'rack'], rack: ['ผังแร็ค', 'rack'], card: ['ติดตามสินค้า (สต็อกการ์ด)', 'clipboard'], ledger: ['ความเคลื่อนไหวทั้งคลัง', 'clock'], aging: ['อายุสต็อก', 'clock'], po: ['PO ค้างรับ', 'inbox'], issue: ['ใบงานค้าง', 'outbox'], shipped: ['ส่งออกแล้ว', 'truck'], packed: ['ของในกล่อง', 'box'], shift: ['ผลงานตามกะ / รายคน', 'clock'], adjust: ['ประวัติปรับยอด', 'adjust'], barcode: ['ประวัติบาร์โค้ด', 'scan'] };
 const REPORT_GROUPS = [['ภาพรวม', ['whs', 'category', 'owner', 'value', 'move', 'aging', 'transit']], ['สต็อก', ['card', 'stock', 'ledger', 'rack', 'replen', 'reorder', 'expiry', 'abc', 'dead']], ['รับเข้า / ส่งออก', ['po', 'issue', 'shipped', 'packed']], ['ตรวจสอบย้อนหลัง', ['adjust', 'barcode', 'shift']]];
@@ -7827,8 +8009,9 @@ async function inventoryScreen(kind) {
   const card = r => `<button class="card${r.loan ? ' t-warn' : ''}" data-act="open" data-id="${r.ref_id}" style="text-align:left;width:100%"><div class="row"><b class="mono grow cut">${esc(r.code)}</b>${r.loan ? '<span class="pill warn">ถูกยืม</span>' : '<span class="pill ok">อยู่คลัง</span>'}</div><div class="mute small">${sub(r)}</div>${r.loan ? `<div class="small">ยืมโดย <b>${esc(r.loan.borrower)}</b> · ${esc(r.loan.out_at.slice(0, 10))}${r.loan.due_date ? ' · กำหนดคืน ' + esc(r.loan.due_date) : ''}</div>` : ''}</button>`;
   S.html = () => split(masterMenuHtml(isP ? 'pallets' : 'assets'), `<div>${top_(isP ? 'พาเลท (LPN)' : 'ทรัพย์สิน', `${fmt(S.rows.length)} ${isP ? 'ใบ' : 'รายการ'} · ถูกยืม ${fmt(S.rows.filter(r => r.loan).length)}`, 'back1')}</div>
     ${isP ? act(btn('mk', 'pallet', 'สร้างเลข LPN')) : act(btn('add', 'plus', 'เพิ่มอุปกรณ์'))}${isP ? `<div class="btns">${btn('types', 'box', 'ชนิดพาเลท', { main: false })}${App.can('master') && S.rows.some(r => !/^LPN-[A-Z0-9]+-\d+$/.test(r.code)) ? btn('renum', 'pallet', 'แปลงเลข LPN เก่า', { main: false }) : ''}</div>` : ''}
-    ${Find.box(S.q, found().length, 'ค้นรหัส / ชื่อ / ช่อง')}${DF.bar(S.rows)}<div class="cards" data-list>${Paged.rows(`inv|${kind}|${DF.F.t}|${DF.F.s}|${S.q}`, found(), card) || empty(isP ? 'pallet' : 'truck', DF.on() || S.q ? 'ไม่พบที่ตรง ลองล้างตัวกรอง' : 'ยังไม่มีรายการ')}</div>`, true);
+    ${Find.box(S.q, found().length, 'ค้นรหัส / ชื่อ / ช่อง')}${DF.bar(S.rows)}${importBtns(isP ? 'pallet' : 'asset')}<div class="cards" data-list>${Paged.rows(`inv|${kind}|${DF.F.t}|${DF.F.s}|${S.q}`, found(), card) || empty(isP ? 'pallet' : 'truck', DF.on() || S.q ? 'ไม่พบที่ตรง ลองล้างตัวกรอง' : 'ยังไม่มีรายการ')}</div>`, true);
   S.act = {
+    ...importActs(isP ? 'pallet' : 'asset', reload),
     add: () => itemForm(null, reload),
     mk: () => mkLpn(reload),
     types: () => typesSheet(reload),
@@ -8565,8 +8748,12 @@ async function runSelfTest() {
   await T('Master', 'v443 แบบฟอร์มที่ส่งออกนำกลับเข้าได้ทุกหมวด และเจ้าของ/หมวดของสินค้าไม่เปลี่ยน', async t => {
     const d = t.db(); d.owner.push({ owner_id: 91, owner_code: 'OWN-X', owner_name: 'เจ้าของทดสอบ', is_active: 1 }); d.category.push({ category_id: 92, category_code: 'CAT-X', category_name: 'หมวดทดสอบ', is_active: 1 });
     Object.assign(d.product.find(p => p.product_id === 1002), { owner_id: 91, category_id: 92 }); t.store.save(d); let n = 0;
-    for (const ent of Object.keys(IMPORT_KEY)) { const rows = await t.R.listMaster(ent, { user_id: 1, wh_id: 1 }), cols = importCols(ent); if (!rows.length) continue;
-      const table = await readXlsx(await new Blob([toXlsx(cols, tplRows(ent, rows), 'T')]).arrayBuffer()), o = await t.R.importMaster(ent, sheetRows(ent, table), { user_id: 1, wh_id: 1 }, 'TPL' + n++); is([ent, o.added, o.updated], [ent, 0, rows.length]); }
+    await t.R.assetSave({ asset_type: 'รถเข็น', name: 'รถเข็น 1' }, ADM, 'AS1');
+    for (const ent of Object.keys(IMPORT_KEY)) { const rows = await t.R.importSample(ent, ADM, 1e9), cols = importCols(ent); if (!rows.length) continue;
+      const tb = (await readTables({ name: 'a.xlsx', arrayBuffer: () => new Blob([toXlsx(cols, rows, 'T')]).arrayBuffer() }))[0], h = findHead(ent, tb.rows, {});
+      is([ent, h.at, h.weak.size, cols.map((c, i) => h.map[c.k] === i ? '' : c.k).filter(Boolean)], [ent, 0, 0, []], 'จับคู่เองครบ');
+      const send = mapRows(tb.rows, h.at, h.map), c = await t.R.importCheck(ent, send, ADM); if (ENT[ent] && ENT[ent].lines) { is([ent, c.added, c.left], [ent, 0, send.length], 'เอกสารเดิมไม่นำเข้าซ้ำ'); continue; }
+      is([ent, c.errs], [ent, []], 'ตรวจ'); const o = await t.R.importMaster(ent, send, ADM, 'TPL' + n++); is([ent, o.added, o.updated], [ent, 0, rows.length]); }
     const p = t.db().product.find(x => x.product_id === 1002); is([p.owner_id, p.category_id], [91, 92]); });
   await T('Receive', 'v443 จำ S/N ที่ยิงค้างแยกตามคนและ PO ล้างเมื่อรับแล้ว และหมดอายุใน 12 ชม.', async () => {
     const A = SnKeep.id({ user_id: -1, wh_id: 1 }, 9, 1001), B = SnKeep.id({ user_id: -2, wh_id: 1 }, 9, 1001); SnKeep.put(A, ['X1', 'X2'], 'DAMAGE');
@@ -8888,8 +9075,8 @@ async function runSelfTest() {
   await T('Import', 'อ่าน CSV จาก Excel: BOM, "", tab, หัวไทย, กันสูตร', async () => {
     is(parseCsv('\uFEFFSKU,ชื่อสินค้า\r\n"A,1","ผ้า ""ดี"""\r\n\r\nB\t\n'), [['SKU', 'ชื่อสินค้า'], ['A,1', 'ผ้า "ดี"'], ['B\t']], 'comma');
     is(parseCsv('sku\tproduct_name\nX\tY'), [['sku', 'product_name'], ['X', 'Y']], 'tab');
-    is(sheetRows('product', [['S K U', 'ชื่อสินค้า', 'อื่นๆ', 'ติดตาม Lot'], ["'=X", 'n', 'z', 'ใช่']]), [{ sku: '=X', product_name: 'n', is_lot_tracked: 'ใช่' }], 'map');
-    let e = null; try { sheetRows('product', [['ชื่อสินค้า'], ['x']]); } catch (x) { e = x.code; } is(e, 'BAD_VALUE', 'ไม่มีคอลัมน์ SKU');
+    const tb = [['S K U', 'ชื่อสินค้า', 'อื่นๆ', 'ติดตาม Lot'], ["'=X", 'n', 'z', 'ใช่']], h = findHead('product', tb, {}); tb[1].no = 2;
+    is(mapRows(tb, h.at, h.map), [{ _row: 2, sku: '=X', product_name: 'n', is_lot_tracked: 'ใช่' }], 'map');
   });
   await T('Import', 'นำเข้าสินค้า: รหัสเดิม = แก้ (ช่องว่างไม่แก้ หน่วยแปลงอยู่ครบ) ใหม่ = เพิ่ม ผิดแถวเดียวไม่บันทึกทั้งไฟล์', async t => {
     const p = t.db().product.find(x => x.product_id === 1002), uoms = t.db().product_uom.filter(u => u.product_id === 1002).length, n = t.db().product.length;
@@ -8900,7 +9087,53 @@ async function runSelfTest() {
     const q = t.db().product.find(x => x.product_id === 1002), nw = t.db().product.find(x => x.sku === 'NEW-1');
     is([o, q.product_name, q.unit_cost, q.reorder_qty, t.db().product_uom.filter(u => u.product_id === 1002).length, nw.is_lot_tracked, nw.base_uom, nw.is_active], [{ added: 1, updated: 1 }, 'ชื่อใหม่', p.unit_cost, 7, uoms, 1, 'EA', 1], 'ผล');
     await t.R.importMaster('location', [{ loc_code: 'IMP-01', zone: 'IMP' }], { user_id: 21, wh_id: 2 }, 'E'); is(t.db().location.find(l => l.loc_code === 'IMP-01').wh_id, 2, 'ช่องเข้าคลังที่ทำงานอยู่');
-    await t.no('BAD_VALUE', () => t.R.importMaster('app_user', [{ username: 'x' }], ADM, 'F'));
+  });
+  await T('Import', 'v450 หาหัวตารางใต้ชื่อรายงาน เดาคอลัมน์จากคำที่ใช้กันทั่วไป จำที่เคยจับคู่ และไม่จับราคาขายเป็นต้นทุน', async () => {
+    const tb = [['บริษัท ตัวอย่าง จำกัด'], ['รายงานสินค้า', '22/12/2569'], ['ลำดับ', 'Item Code', 'Description', 'หน่วยนับ', 'ราคาขาย'], ['1', 'A-1', 'กล่อง', 'ชิ้น', '99']], h = findHead('product', tb, {});
+    is([h.at, h.map.sku, h.map.product_name, h.map.base_uom, h.map.unit_cost], [2, 1, 2, 3, undefined], 'เดา');
+    const g = guessMap('product', tb[2], { [headKey('ราคาขาย')]: 'unit_cost', [headKey('Description')]: '' }); is([g.map.unit_cost, g.map.product_name], [4, undefined], 'จำ');
+    const m = guessMap('purchase_order', ['เลขที่ PO', 'วันที่', 'ผู้ขาย', 'รหัสสินค้า', 'จำนวน', 'หน่วย', 'ราคา/หน่วย'], {}).map; is(['po_no', 'ordered_at', 'supplier_id', 'product_id', 'ordered_qty', 'uom_code', 'unit_cost'].map(k => m[k]), [0, 1, 2, 3, 4, 5, 6], 'PO');
+  });
+  await T('Import', 'v450 วันที่ เวลา พ.ศ. เลข Excel และ CSV ไทย (windows-874)', async () => {
+    const d = v => { const x = xlDate(v); return x && x.at.slice(0, 16); };
+    is(['22/12/2569', '22/12/69', '22/12/26', '2026-12-22', '46378', '46378.5', '5 ธ.ค. 2569', '22/12/2026 14:30', '12/22/2026', '31/02/2026', 'พรุ่งนี้', '0'].map(d), ['2026-12-22 00:00', '2026-12-22 00:00', '2026-12-22 00:00', '2026-12-22 00:00', '2026-12-22 00:00', '2026-12-22 12:00', '2026-12-05 00:00', '2026-12-22 14:30', null, null, null, null], 'วันที่');
+    is(['0.3333333333', '8.30', '8:00', '17'].map(xlTime), ['08:00', '08:30', '08:00', '17:00'], 'เวลา');
+    const r = await readTables({ name: 'a.csv', arrayBuffer: async () => new Uint8Array([0x53, 0x4B, 0x55, 0x2C, 0xAA, 0xD7, 0xE8, 0xCD, 10, 0x41, 0x2C, 0xA1]).buffer }); is(r[0].rows.map(x => [...x]), [['SKU', 'ชื่อ'], ['A', 'ก']], 'CSV');
+    const u = await readTables({ name: 'a.txt', arrayBuffer: async () => new Uint8Array([0xFF, 0xFE, ...[...'SKU\tชื่อ\r\n\r\nA\tก'].flatMap(c => [c.charCodeAt(0) & 255, c.charCodeAt(0) >> 8])]).buffer }); is(u[0].rows.map(x => [x.no, ...x]), [[1, 'SKU', 'ชื่อ'], [3, 'A', 'ก']], 'UTF-16 + เลขแถวจริง');
+  });
+  await T('Import', 'v450 ตรวจก่อนไม่บันทึก บอกทุกแถวที่ผิดด้วยเลขแถวจริง และนำเข้าเฉพาะที่ถูกได้', async t => {
+    const rows = [{ _row: 4, sku: 'V1', product_name: 'หนึ่ง', base_uom: 'ชิ้น', unit_cost: '1,250.50' }, { _row: 5, sku: 'V6', product_name: 'หก', barcode: '8.85E+12' }, { _row: 6, sku: 'V2', product_name: '' }, { _row: 7, sku: 'V3', base_uom: 'ขวด', product_name: 'สาม', unit_cost: 'ฟรี' }, { _row: 9, sku: 'V4', product_name: 'สี่', category_id: 'ไม่มีหมวดนี้' }, { _row: 10, sku: 'V5', product_name: 'ห้า', barcode: 'V1' }], b = JSON.stringify(t.db());
+    const c = await t.R.importCheck('product', rows, SUP); is([c.added, c.left, c.good, c.errs.map(e => e.rows[0]).sort((x, y) => x - y)], [1, 5, 1, [5, 6, 7, 9, 10]], 'ตรวจ'); is(JSON.stringify(t.db()) === b, true, 'ไม่บันทึก');
+    await t.no('BAD_VALUE', () => t.R.importMaster('product', rows, SUP, 'A')); const n = t.db().product.length, u = t.db().product_uom.length;
+    is(await t.R.importMaster('product', rows, SUP, 'B', true), { added: 1, updated: 0, skipped: 5 }, 'ผล'); const d = t.db(), p = d.product.find(x => x.sku === 'V1');
+    is([d.product.length - n, d.product_uom.length - u, p.unit_cost, p.base_uom, d.audit_log.slice(-1)[0].action], [1, 1, 1250.5, 'EA', 'MASTER_IMPORT'], 'บันทึกเฉพาะที่ถูก');
+    await t.R.importMaster('product', rows, SUP, 'B', true); is(t.db().product.length, d.product.length, 'กดซ้ำไม่เบิ้ล');
+    await t.R.importMaster('product', [{ sku: 'V9', product_name: 'น้ำ', base_uom: 'ขวด' }], SUP, 'C'); const w = t.db().product.find(x => x.sku === 'V9'); is([w.base_uom, w.base_label], ['EA', 'ขวด'], 'หน่วยไทยที่ไม่มีรหัส');
+  });
+  await T('Import', 'v450 แถวที่แก้ของเดิมแล้วผิด ค่าเดิมกลับมาครบ', async t => {
+    const p = t.db().product.find(x => x.product_id === 1002), o = t.db().product.find(x => x.product_id === 1001), us = JSON.stringify(t.db().product_uom);
+    await t.R.importMaster('product', [{ sku: p.sku, product_name: 'ชื่อที่ไม่ควรบันทึก', barcode: o.sku }, { sku: 'OK-1', product_name: 'ผ่าน' }], SUP, 'A', true);
+    is([t.db().product.find(x => x.product_id === 1002), JSON.stringify(t.db().product_uom.filter(u => u.product_id <= 9999 && JSON.parse(us).some(x => x.product_uom_id === u.product_uom_id)))], [p, us], 'เหมือนเดิม');
+  });
+  await T('Import', 'v450 PO และใบเบิก: เลขเดียวกันรวมเป็นใบเดียว ผิดรายการเดียวข้ามทั้งใบ เลขซ้ำในระบบไม่ทับ', async t => {
+    const d = t.db(), sup = d.supplier[0], [a, b] = d.product.filter(x => x.is_active && !x.owner_id), R = (no, sku, q, x = {}) => ({ po_no: no, supplier_id: sup.supplier_name, product_id: sku, ordered_qty: q, ...x });
+    const o = await t.R.importMaster('purchase_order', [R('X-1', a.sku, '5', { ordered_at: '20/12/2569', unit_cost: '10' }), { product_id: b.sku, ordered_qty: '1,000' }, R('X-2', a.sku, '1'), R('X-2', 'ไม่มี', '1'), R(d.purchase_order[0].po_no, a.sku, '1')], SUP, 'A', true); is(o, { added: 1, updated: 0, skipped: 3 }, 'PO');
+    const x = t.db().purchase_order.find(q => q.po_no === 'X-1'); is([x.supplier_id, x.ordered_at.slice(0, 10), x.ordered_by, t.db().po_line.filter(l => l.po_id === x.po_id).map(l => [l.product_id, l.ordered_qty, l.unit_cost])], [sup.supplier_id, '2026-12-20', 15, [[a.product_id, 5, 10], [b.product_id, 1000, null]]], 'ใบ'); is(t.db().purchase_order.some(q => q.po_no === 'X-2'), false, 'ข้ามทั้งใบ');
+    await t.R.importMaster('issue_order', [{ issue_no: 'S-1', customer_id: d.customer[0].customer_code, product_id: a.sku, required_qty: '2' }], SUP, 'B'); const i = t.db().issue_order.find(q => q.issue_no === 'S-1'); is([i.order_type, i.customer_id, t.db().issue_line.filter(l => l.issue_order_id === i.issue_order_id).length], ['SALES', d.customer[0].customer_id, 1], 'ใบเบิก');
+    await t.no('FORBIDDEN', () => t.R.importCheck('purchase_order', [R('X-9', a.sku, '1')], VW));
+  });
+  await T('Import', 'v450 ผู้ใช้จากไฟล์: ใหม่ปิดอยู่และไม่มี PIN เข้าไม่ได้ เปิดใช้ต้องตั้ง PIN และหัวหน้านำเข้าผู้ใช้ไม่ได้', async t => {
+    await t.R.importMaster('app_user', [{ username: 'imp01', full_name: 'คนใหม่', role: 'OPERATOR', default_wh_id: '' }], ADM, 'A'); const u = t.db().app_user.find(x => x.username === 'imp01'); is([u.is_active, u.pin_hash], [0, null], 'ใหม่');
+    await t.no('REQUIRED', () => t.R.saveMaster('app_user', { ...u, is_active: 1, wh_ids: [] }, ADM, 'B')); await t.no('REQUIRED', () => t.R.saveMaster('app_user', { username: 'imp02', full_name: 'x', role: 'OPERATOR', is_active: 0, noPin: true }, ADM, 'C'));
+    const op = t.db().app_user.find(x => x.user_id === 12), wh = JSON.stringify(t.db().user_warehouse); await t.R.importMaster('app_user', [{ username: op.username, full_name: 'ชื่อแก้' }], ADM, 'D'); const q = t.db().app_user.find(x => x.user_id === 12);
+    is([q.full_name, q.pin_hash, q.role, q.is_active, JSON.stringify(t.db().user_warehouse)], ['ชื่อแก้', op.pin_hash, op.role, op.is_active, wh], 'เดิม'); await t.no('FORBIDDEN', () => t.R.importMaster('app_user', [{ username: 'z', full_name: 'z' }], OP, 'E'));
+  });
+  await T('Import', 'v450 พาเลท ทรัพย์สิน ช่องประจำ จุดสั่งซื้อ และเจ้าของ', async t => {
+    const o = await t.R.importMaster('pallet', [{ lpn: 'OLD-77', supplier_code: 'S77' }, { lpn: '' , supplier_code: 'S78' }], SUP, 'A'); is(o.added, 2, 'พาเลท'); const p = t.db().pallet.find(x => x.supplier_code === 'S77'); is([/^LPN-.+-\d{6}$/.test(p.lpn), p.old_lpn, p.status], [true, 'OLD-77', 'EMPTY'], 'เลขใหม่');
+    is(await t.R.importMaster('pallet', [{ lpn: 'OLD-77', supplier_code: 'S79' }], SUP, 'B'), { added: 0, updated: 1 }, 'เลขเดิมหาเจอ');
+    await t.R.importMaster('asset', [{ code: 'FL-1', name: 'โฟล์คลิฟท์', asset_type: 'รถโฟล์คลิฟท์' }, { name: 'ของอื่น' }], SUP, 'C'); is(t.db().asset.slice(-2).map(a => [a.code === 'FL-1', a.asset_type]), [[true, 'รถโฟล์คลิฟท์'], [false, 'อื่น ๆ']], 'ทรัพย์สิน');
+    const s = t.db().product.find(x => x.product_id === 1001).sku; await t.R.importMaster('reorder_wh', [{ product_id: s, reorder_qty: '15' }], SUP, 'D'); is(t.db().reorder_wh.find(x => x.product_id === 1001 && x.wh_id === 1).reorder_qty, 15, 'จุดสั่งซื้อ');
+    const c = await t.R.importCheck('product_location', [{ product_id: s, location_id: 'ไม่มีช่อง' }], SUP); is(c.errs[0].msg, 'ไม่พบช่องประจำ "ไม่มีช่อง"', 'ช่อง');
   });
   await T('Report', 'ภาพรวมทุกคลัง: เห็นเฉพาะคลังที่ตัวเองทำงานได้ ตัวเลขแยกคลังถูก', async t => {
     const m = await t.R.report('whs', {}, MGR), s = await t.R.report('whs', {}, { user_id: 24, wh_id: 2 }), w1 = m.rows.find(r => r.wh === t.db().warehouse.find(w => w.wh_id === 1).wh_name);
