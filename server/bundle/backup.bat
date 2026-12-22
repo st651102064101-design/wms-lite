@@ -28,7 +28,7 @@ move /y "%DEST%\%f%.part" "%DEST%\%f%" >nul
 if errorlevel 1 goto :copyfail
 call :log คัดลอกไปนอกเครื่องแล้ว: %DEST%\%f%
 powershell -NoProfile -Command "Get-ChildItem -LiteralPath $env:DEST -Filter 'wms-data-*.tar.gz' | Sort-Object Name -Descending | Select-Object -Skip 30 | Remove-Item"
-echo กู้คืน: หยุดเซิร์ฟเวอร์ แตกไฟล์ทับโฟลเดอร์ data แล้วเปิดใหม่ ดู อ่านก่อน.txt
+echo กู้คืน: หยุดเซิร์ฟเวอร์ ย้ายโฟลเดอร์ data เดิมออก แตกไฟล์สำรองในโฟลเดอร์นี้ แล้วเปิดใหม่ ดู อ่านก่อน.txt
 goto :done
 
 :nodest
