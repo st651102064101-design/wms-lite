@@ -20,7 +20,8 @@ button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
 svg.i{width:26px;height:26px;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 :focus-visible{outline:3px solid #0B63CE;outline-offset:2px}#main:focus-visible{outline:0}
-.mono{font-family:var(--mono);letter-spacing:-.01em}.mute{color:var(--mute)}.small{font-size:16px}.grow{flex:1;min-width:0}.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}h1.cut,h2.cut{padding-top:.3em;margin-top:-.3em}.wrap{overflow-wrap:anywhere}
+.mono{font-family:var(--mono);letter-spacing:-.01em}.mute{color:var(--mute)}.small{font-size:16px}.grow{flex:1;min-width:0}.cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#base.fr+span{display:none}
+h1.cut,h2.cut{padding-top:.3em;margin-top:-.3em}.wrap{overflow-wrap:anywhere}
 /* การ์ดสต็อก: ชื่อ/SKU ไม่หักทีละตัว · คอลัมน์ยอดไม่แย่งความกว้าง */
 .card .stk-qty{flex:none;text-align:right;max-width:42%}
 .card .row>.grow .wrap,.card .pwrap>.grow .wrap{overflow-wrap:normal;word-break:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block;max-width:100%}
@@ -554,6 +555,8 @@ header svg.i,.top svg.i,.card svg.i,.tile svg.i,.btn svg.i,.ico svg.i,.seg svg.i
 .card .wk svg.i,.wk svg.i{color:var(--c)}
 .btn.red svg.i{color:var(--bad)}
 .btn.main svg.i,.fab svg.i,.tile.on svg.i,.seg [aria-pressed=true] svg.i,.seg [aria-selected=true] svg.i{color:#fff}
+/* v.442: ปุ่มหลักที่กดไม่ได้ต้องเป็นสีเทา (เดิม .btn.main ทับ ทำให้ดูเหมือนกดได้) */
+.btn.main[disabled],.btn.red.main[disabled]{background:var(--soft);border-color:var(--line);color:#5D6874;box-shadow:none}.btn.main[disabled] svg.i{color:#5D6874}
 .fbtn,.fclr{border:0;border-radius:999px;background:#fff}
 .fbtn.on{background:var(--pri-bg);color:var(--pri)}.fbtn.on>b{color:var(--pri)}
 /* 2) จอกว้าง: เมนูแคปซูลเข้มลอยกลางล่าง แทนแถบซ้าย (เหลือ 2 คอลัมน์) */
@@ -814,7 +817,7 @@ const newKey = prefix => {
 
 /** แปลงยอดหน่วยฐานเป็นแพ็กซ้อนแพ็ก เช่น 150 EA = 1 CTN + 1 PACK + 6 EA (คืนค่าว่างถ้าไม่ถึงแพ็กใดเลย) */
 /* ชื่อหน่วยตามภาษา: ใช้รหัสเดิมเป็นค่าสำรองถ้าไม่รู้จัก; ฝั่งเซิร์ฟเวอร์ใช้ NAME_LANG ของคำขอ */
-const UOM_NAME = { EA: ['ชิ้น', 'Each'], PK: ['แพ็ก', 'Pack'], PACK: ['แพ็ก', 'Pack'], CT: ['ลัง', 'Carton'], CTN: ['ลัง', 'Carton'], CASE: ['ลัง', 'Case'], BOX: ['กล่อง', 'Box'], TRAY: ['ถาด', 'Tray'], PL: ['พาเลท', 'Pallet'], PAL: ['พาเลท', 'Pallet'], PALLET: ['พาเลท', 'Pallet'], ROLL: ['ม้วน', 'Roll'] };
+const UOM_NAME = { EA: ['ชิ้น', 'Each'], PK: ['แพ็ก', 'Pack'], PACK: ['แพ็ก', 'Pack'], CT: ['ลัง', 'Carton'], CTN: ['ลัง', 'Carton'], CASE: ['ลัง', 'Case'], BOX: ['กล่อง', 'Box'], TRAY: ['ถาด', 'Tray'], PL: ['พาเลท', 'Pallet'], PAL: ['พาเลท', 'Pallet'], PALLET: ['พาเลท', 'Pallet'], ROLL: ['ม้วน', 'Roll'], KG: ['กก.', 'kg'], G: ['กรัม', 'g'], M: ['เมตร', 'm'], L: ['ลิตร', 'L'] };
 const ulang = () => (typeof I18N !== 'undefined' && I18N.lang) || NAME_LANG;
 /** ชื่อหน่วยฐานที่แสดงของสินค้า (เช่น ขวด, กระป๋อง) ถ้าไม่ตั้งใช้ชื่อหน่วยตามรหัส */
 const baseName = p => (p && p.base_label) || uomName(p && p.base_uom);
@@ -1004,6 +1007,28 @@ const SAMPLE_USERS = [
   { user_id: 19, username: 'admin2', full_name: 'ผู้ดูแลระบบ สาขา 2', role: 'ADMIN', wh: 2 }, { user_id: 20, username: 'prasert', full_name: 'ประเสริฐ ผู้จัดการสาขา', role: 'MANAGER', wh: 2 },
   { user_id: 21, username: 'wipa', full_name: 'วิภา คุมสต็อก', role: 'SUPERVISOR', wh: 2 }, { user_id: 22, username: 'somsak', full_name: 'สมศักดิ์ มือไว', role: 'OPERATOR', wh: 2 },
   { user_id: 23, username: 'kanya', full_name: 'กันยา ยกของ', role: 'OPERATOR', wh: 2, also: [1], role_at: { 1: 'SUPERVISOR' } }, { user_id: 24, username: 'napa', full_name: 'นภา ฝ่ายขาย', role: 'VIEWER', wh: 2 }];
+/* v.442: allow_fraction BIT ที่ product = ใส่จำนวนเป็นเศษได้ · ค่าเริ่มต้นเปิดเฉพาะหน่วยชั่ง ตวง วัด · จำนวนที่ตรวจคือหน่วยฐาน (0.5 ลัง = 12 ชิ้น จึงผ่าน) */
+const FRAC_UOM = new Set('KG KGS KGM G GM GMS GRM GRAM MG T TON TONNE MT LB LBS OZ M MTR METER METRE CM MM KM FT IN INCH YD YARD L LT LTR LITER LITRE ML CL CC GAL SQM M2 SQFT M3 CBM กก กก. กิโล กิโลกรัม กรัม ขีด ตัน เมตร ซม ซม. มม มม. ฟุต นิ้ว หลา ลิตร มล มล. ตรม ตร.ม. ลบ.ม.'.split(' '));
+const fracUom = code => FRAC_UOM.has(String(code || '').trim().toUpperCase()) ? 1 : 0;
+const isFrac = q => q != null && q !== '' && !Number.isInteger(r3(Number(q)));
+const fracBad = (p, q) => !p.allow_fraction && isFrac(q);
+const fracMsg = (p, q) => `${fmt(q)} ${baseName(p)} ไม่ใช่จำนวนเต็ม สินค้านี้ใส่เศษไม่ได้ ถ้าต้องใส่ ให้หัวหน้าเปิด "ใส่จำนวนเป็นเศษได้" ที่หน้าสินค้า`;
+/** ที่ที่ยังมีจำนวนเป็นเศษค้างอยู่ (สต็อก ใบที่ยังไม่จบ หน่วยแปลง แท็ก) : Map product_id → [ข้อความ] */
+function fracUse(db) {
+  const out = new Map(), T = t => db[t] || [], add = (pid, q, w) => { if (!isFrac(q)) return; const l = out.get(pid) || []; if (!l.includes(w)) l.push(w); out.set(pid, l); };
+  const by = (t, k) => new Map(T(t).map(r => [r[k], r])), loc = by('location', 'location_id'), po = by('purchase_order', 'po_id'), io = by('issue_order', 'issue_order_id'), gr = by('goods_receipt', 'gr_id'), ct = by('count_task', 'task_id'), inv = by('inventory', 'stock_id'), pr = by('product', 'product_id'), n = (pid, q) => `${r3(q)} ${baseName(pr.get(pid))}`;
+  const fac = new Map(T('product_uom').map(u => [u.product_id + '|' + String(u.uom_code).toUpperCase(), u.qty_per_base])), base = (l, q) => q * (fac.get(l.product_id + '|' + String(l.uom_code).toUpperCase()) || 1);
+  T('inventory').forEach(i => add(i.product_id, i.on_hand_qty, `ช่อง ${(loc.get(i.location_id) || {}).loc_code} เหลือ ${n(i.product_id, i.on_hand_qty)}`));
+  T('po_line').forEach(l => { const o = po.get(l.po_id); if (o && ['OPEN', 'PARTIAL'].includes(o.po_status) && !(Number(l.received_qty) >= Number(l.ordered_qty))) add(l.product_id, base(l, l.ordered_qty), `${o.po_type && o.po_type !== 'PO' ? 'ใบรับเข้า' : 'ใบสั่งซื้อ'} ${o.po_no} ยังรับไม่ครบ`); });
+  T('goods_receipt_line').forEach(l => { const g = gr.get(l.gr_id); if (g && g.gr_status === 'DRAFT') add(l.product_id, l.qty_base, `ใบรับ ${g.gr_no || 'ฉบับร่าง'} ยังไม่ยืนยัน`); });
+  T('issue_line').forEach(l => { const o = io.get(l.issue_order_id); if (o && !['SHIPPED', 'CANCELLED'].includes(o.issue_status)) add(l.product_id, base(l, l.required_qty), `ใบเบิก ${o.issue_no} ยังไม่ส่งออก`); });
+  T('issue_allocation').forEach(a => { const o = io.get(a.issue_order_id), i = o && !['SHIPPED', 'CANCELLED'].includes(o.issue_status) && inv.get(a.stock_id); if (i) [a.alloc_qty_base, a.picked_qty_base].forEach(q => add(i.product_id, q, `ใบเบิก ${o.issue_no} ยังไม่ส่งออก`)); });
+  T('count_line').forEach(l => { const t = ct.get(l.task_id); if (t && ['OPEN', 'COUNTED'].includes(t.status)) add(l.product_id, l.counted_qty, `ใบนับช่อง ${(loc.get(t.location_id) || {}).loc_code} ยังไม่จบ`); });
+  T('adjust_request').forEach(q => { if (q.status === 'PENDING') add(q.product_id, q.counted_qty, 'คำขอปรับยอดยังรออนุมัติ'); });
+  T('product_uom').forEach(u => add(u.product_id, u.qty_per_base, `หน่วย ${u.uom_code} = ${n(u.product_id, u.qty_per_base)}`));
+  T('epc_map').forEach(m => add(m.product_id, m.qty_each, 'แท็ก RFID ที่สอนไว้'));
+  return out;
+}
 function migrate(db) {
   ADDED_TABLES.forEach(t => { if (db && !Array.isArray(db[t])) db[t] = []; });
   /* v.166 เก็บยืมพาเลทกับอุปกรณ์รวมกันใน asset_loan (kind/ref_id): แยกเป็น pallet_loan กับ asset_loan */
@@ -1017,6 +1042,8 @@ function migrate(db) {
   });
   /* ก่อนมี all_wh ทุกคนเข้าได้ทุกคลัง: ADMIN/MANAGER เดิมคงสิทธิ์ทุกคลังไว้ คนตัวอย่างใช้ค่าตามตัวอย่าง */
   if (Array.isArray(us)) us.forEach(u => { if (!('all_wh' in u)) { const x = SAMPLE_USERS.find(s => s.username === u.username); u.all_wh = x ? (x.all ? 1 : 0) : ['ADMIN', 'MANAGER'].includes(u.role) ? 1 : 0; } });
+  /* v.442: ของเดิมที่มียอดเป็นเศษค้างอยู่เปิดให้เอง งานที่ทำอยู่จะได้ไม่สะดุด ที่เหลือตามหน่วยฐาน */
+  if (db && Array.isArray(db.product) && db.product.some(p => !('allow_fraction' in p))) { const use = fracUse(db); db.product.forEach(p => { if (!('allow_fraction' in p)) p.allow_fraction = p.is_serial_tracked ? 0 : fracUom(p.base_uom) || use.has(p.product_id) ? 1 : 0; }); }
   Object.entries(COL_DEFAULTS).forEach(([t, cols]) => (db[t] || []).forEach(r => Object.entries(cols).forEach(([c, v]) => { if (!(c in r)) r[c] = typeof v === 'function' ? v() : v; })));
   return db;
 }
@@ -1025,7 +1052,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.441';
+const APP_VER = '2026.12.10.442';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1166,7 +1193,7 @@ const ENT = {
     { n: 'owner_id', l: 'เจ้าของสินค้า (3PL, ว่าง = ของบริษัท)', ref: 'owner', int: 1 },
     { n: 'category_id', l: 'หมวดสินค้า (ว่าง = ไม่ระบุ)', ref: 'category', int: 1 },
     { n: 'barcode', l: 'บาร์โค้ด', max: 40, code: 1 }, { n: 'base_uom', l: 'หน่วยฐาน', max: 10, req: 1, code: 1, def: 'EA' }, { n: 'base_label', l: 'ชื่อหน่วยฐานที่แสดง (เช่น ขวด, กระป๋อง) ว่างได้', max: 20 },
-    { n: 'is_lot_tracked', l: 'ติดตาม Lot', bit: 1 }, { n: 'is_serial_tracked', l: 'ติดตาม S/N', bit: 1 },
+    { n: 'is_lot_tracked', l: 'ติดตาม Lot', bit: 1 }, { n: 'is_serial_tracked', l: 'ติดตาม S/N', bit: 1 }, { n: 'allow_fraction', l: 'ใส่จำนวนเป็นเศษได้ (เช่น 1.5)', bit: 1, frac: 1 },
     { n: 'require_qc', l: 'รับแล้วเข้าช่อง QC ก่อน', bit: 1 }, { n: 'unit_cost', l: 'ต้นทุนต่อหน่วยฐาน', num: 1 }, { n: 'reorder_qty', l: 'จุดสั่งซื้อ (ค่าทั่วไปทุกคลัง; ตั้งแยกคลังที่ ข้อมูลหลัก → จุดสั่งซื้อรายคลัง) เหลือต่ำกว่านี้ให้สั่ง (หน่วยฐาน)', num: 1 },
     { n: 'weight_kg', l: 'น้ำหนักต่อหน่วยฐาน (กก.)', num: 1 }, { n: 'volume_l', l: 'ปริมาตรต่อหน่วยฐาน (ลิตร)', num: 1 },
     { n: 'store_note', l: 'วิธีเก็บ / คำแนะนำหน้างาน (แสดงตอนรับและหยิบ เช่น ชั้นละ 10 แพ็ก ซ้อน 4 ชั้น)', max: 300 }, { n: 'store_note_en', l: 'วิธีเก็บ (English)', max: 300 }] },
@@ -1669,7 +1696,7 @@ function createRepo(store) {
     const known = lines.filter(l => l.picked_base > 0 && l.product.weight_kg != null && l.product.weight_kg !== '');
     const byP = new Map(); pickedLots(db, o).forEach(x => { const g = byP.get(x.product_id) || { picked: 0, packed: 0 }; g.picked = r3(g.picked + x.picked); g.packed = r3(g.packed + x.packed); byP.set(x.product_id, g); });
     return { packages, pack_kg: weighed.length ? r3(sum(weighed, p => p.weight_kg)) : null, est_kg: known.length ? r3(sum(known, l => l.picked_base * Number(l.product.weight_kg))) : null, est_all: known.length === lines.filter(l => l.picked_base > 0).length,
-      pack_left: [...byP].map(([pid, g]) => { const pr = get(db, 'product', 'product_id', pid); return { product_id: pid, sku: pr.sku, product_name: nm(pr, 'product_name'), name: nm(pr, 'product_name'), base_uom: pr.base_uom, photo_key: pr.photo_key || null, is_serial: !!pr.is_serial_tracked, picked: g.picked, packed: g.packed, left: r3(g.picked - g.packed),
+      pack_left: [...byP].map(([pid, g]) => { const pr = get(db, 'product', 'product_id', pid); return { product_id: pid, sku: pr.sku, product_name: nm(pr, 'product_name'), name: nm(pr, 'product_name'), base_uom: pr.base_uom, base_label: pr.base_label, allow_fraction: pr.allow_fraction, photo_key: pr.photo_key || null, is_serial: !!pr.is_serial_tracked, picked: g.picked, packed: g.packed, left: r3(g.picked - g.packed),
         uoms: db.product_uom.filter(u => u.product_id === pid).map(u => ({ uom_code: u.uom_code, qty_per_base: u.qty_per_base })) }; }),
       pack_serials: db.serial.filter(x => x.issue_order_id === o.issue_order_id && x.status === 'ISSUED' && !pl.some(l => l.serial_id === x.serial_id)).map(x => ({ product_id: x.product_id, serial_no: x.serial_no })),
       pack_started: pl.length > 0, pack_gap: ['PICKED', 'PICKING'].includes(o.issue_status) && pl.length ? packGap(db, o) : '',
@@ -1720,6 +1747,7 @@ function createRepo(store) {
     return s;
   };
   const qtyOf = v => { const q = Number(v); if (!Number.isFinite(q) || q < 0 || r3(q) !== q && Math.abs(r3(q) - q) > 1e-9 || q > 999999999) fail('BAD_QTY', 'จำนวนไม่ถูกต้อง (ทศนิยมไม่เกิน 3 ตำแหน่ง)'); return r3(q); };
+  const wholeQty = (p, q, pre = '') => { if (fracBad(p, q)) fail('NO_FRACTION', pre + fracMsg(p, r3(q))); return q; };
   const inWh = (db, ctx) => { const s = new Set(db.location.filter(l => l.wh_id === ctx.wh_id).map(l => l.location_id)); return i => s.has(i.location_id); };
   const versionsOf = rows => Object.fromEntries(rows.map(i => [i.stock_id, i.version]));
 
@@ -1814,7 +1842,7 @@ function createRepo(store) {
     const po = get(db, 'purchase_order', 'po_id', po_id), pct = po ? overPct(db, po) : 0;
     return db.po_line.filter(l => l.po_id === po_id).sort((a, b) => a.line_no - b.line_no).map(l => {
       const qpb = uomOf(db, l.product_id, l.uom_code).qty_per_base, ordered_base = r3(l.ordered_qty * qpb);
-      const received_base = grSum(db, po_id, l.line_no, ['POSTED']), draft_base = grSum(db, po_id, l.line_no, ['DRAFT']), tol_base = r3(ordered_base * pct / 100);
+      const received_base = grSum(db, po_id, l.line_no, ['POSTED']), draft_base = grSum(db, po_id, l.line_no, ['DRAFT']), tol_raw = r3(ordered_base * pct / 100), tol_base = (get(db, 'product', 'product_id', l.product_id) || {}).allow_fraction ? tol_raw : Math.floor(tol_raw);
       return { ...l, qty_per_base: qpb, ordered_base, received_base, draft_base, tol_base, remain_base: r3(ordered_base - received_base - draft_base), lot: l.lot_id ? get(db, 'lot', 'lot_id', l.lot_id) : null, product: lprod(get(db, 'product', 'product_id', l.product_id)) };
     });
   }
@@ -2060,7 +2088,7 @@ function createRepo(store) {
     const a = need(db, 'issue_allocation', 'alloc_id', d.alloc_id, 'การจอง'), o = issueOf(db, a.issue_order_id, ctx);
     if (!['ALLOCATED', 'PICKING'].includes(o.issue_status) || a.alloc_status !== 'OPEN') fail('ISSUE_STATUS', 'รายการนี้หยิบหรือปลดจองไปแล้ว');
     const row = stockRow(db, a.stock_id, ctx), p = productOf(db, row.product_id), rest = r3(a.alloc_qty_base - a.picked_qty_base); notLocked(db, row.location_id);
-    const serials = p.is_serial_tracked ? serialsIn(db, row, d.serials) : [], qty = p.is_serial_tracked ? serials.length : qtyOf(d.qty_base);
+    const serials = p.is_serial_tracked ? serialsIn(db, row, d.serials) : [], qty = p.is_serial_tracked ? serials.length : wholeQty(p, qtyOf(d.qty_base));
     if (qty > rest) fail('OVER_ALLOC', `หยิบเกินที่จอง หยิบได้อีก ${fmt(rest)} ${p.base_uom}`);                                       // R9
     if (qty === 0 && !d.release_rest) fail('BAD_QTY', 'จำนวนต้องมากกว่า 0');
     inv.change(row, -qty, -(d.release_rest ? rest : qty));
@@ -2101,7 +2129,7 @@ function createRepo(store) {
     const lines = db.count_line.filter(l => l.task_id === t.task_id).sort((a, b) => a.line_no - b.line_no).map(l => {
       const p = get(db, 'product', 'product_id', l.product_id), lot = get(db, 'lot', 'lot_id', l.lot_id), pal = l.pallet_id ? get(db, 'pallet', 'pallet_id', l.pallet_id) : null;
       const on = l.stock_id ? db.serial.filter(s => s.stock_id === l.stock_id).map(s => s.serial_no) : [];
-      return { ...l, sku: p.sku, product_name: nm(p, 'product_name'), base_uom: p.base_uom, base_label: p.base_label, uoms: db.product_uom.filter(u => u.product_id === p.product_id).map(u => ({ uom_code: u.uom_code, qty_per_base: u.qty_per_base, is_base: u.is_base })), is_serial: !!p.is_serial_tracked, is_lot: !!p.is_lot_tracked, lot_no: lot ? lot.lot_no : '', lpn: pal ? pal.lpn : '', on_serials: on, counted_serials: String(l.serials || '').split(',').filter(Boolean) };
+      return { ...l, sku: p.sku, product_name: nm(p, 'product_name'), base_uom: p.base_uom, base_label: p.base_label, allow_fraction: p.allow_fraction, uoms: db.product_uom.filter(u => u.product_id === p.product_id).map(u => ({ uom_code: u.uom_code, qty_per_base: u.qty_per_base, is_base: u.is_base })), is_serial: !!p.is_serial_tracked, is_lot: !!p.is_lot_tracked, lot_no: lot ? lot.lot_no : '', lpn: pal ? pal.lpn : '', on_serials: on, counted_serials: String(l.serials || '').split(',').filter(Boolean) };
     });
     return { task: t, location: loc, lines, done: lines.filter(l => l.counted_qty != null).length, assigned_name: asgNames(db, t) };
   }
@@ -2287,6 +2315,8 @@ function createRepo(store) {
         codeClash(db, p); return { sku: p.sku, uom_code: u.uom_code, qty_per_base: u.qty_per_base };
       });
     },
+    /** รับคืนจากลูกค้า: S/N นี้ระบบไม่เคยเห็น (ใช้เตือน ไม่ห้าม) */
+    async unknownReturnSn(product_id, sn, ctx, po_id) { const db = read(); begin(db, ctx, 'receive'); const po = get(db, 'purchase_order', 'po_id', po_id); return !!po && po.po_type === 'RETURN' && !db.serial.some(x => x.product_id === Number(product_id) && eq(x.serial_no, sn)); },
     async checkNewSerial(product_id, sn, ctx, po_id) { const db = read(), p = productOf(db, product_id), po = po_id ? get(db, 'purchase_order', 'po_id', po_id) : null; if (po && po.ref_issue_id && db.serial.some(x => x.product_id === p.product_id && eq(x.serial_no, sn)) && !reusableSerial(db, po, p, sn)) fail('NOT_ON_ISSUE', `S/N ${sn} ไม่ได้ออกกับใบเบิกนี้`); return po && reusableSerial(db, po, p, sn) ? codeText(sn, 'S/N', 60) : newSerialCheck(db, p, sn, ctx); },
 
     async listIssue(ctx) {
@@ -2453,7 +2483,7 @@ function createRepo(store) {
           const had = db.ship_package_line.find(l => l.serial_id === s.serial_id); if (had) fail('DUP_SERIAL', `S/N ${s.serial_no} อยู่ในกล่อง ${get(db, 'ship_package', 'pkg_id', had.pkg_id).pkg_no} แล้ว`);
           packPut(db, b, o, user, p.product_id, serialLot(db, o, s), 1, s.serial_id);
         } else {
-          q = qtyOf(d.qty_base); if (!(q > 0)) fail('BAD_QTY', 'จำนวนต้องมากกว่า 0');
+          q = wholeQty(p, qtyOf(d.qty_base)); if (!(q > 0)) fail('BAD_QTY', 'จำนวนต้องมากกว่า 0');
           const left = sum(lots, x => x.picked - x.packed); if (q > left) fail('OVER_PICKED', left > 0 ? `${p.sku} เกินที่หยิบ ลงกล่องได้อีก ${fmt(left)} ${p.base_uom}` : `${p.sku} ลงกล่องครบแล้ว`);
           let rest = q; lots.forEach(x => { const n = r3(Math.min(rest, x.picked - x.packed)); if (n > 0) { packPut(db, b, o, user, p.product_id, x.lot_id, n); rest = r3(rest - n); } });
         }
@@ -2470,7 +2500,7 @@ function createRepo(store) {
     /** สอนระบบว่าแท็กเหล่านี้เป็นสินค้า/lot อะไร (ผูกทีละหลายอันได้) แท็กที่เคยสอนแล้วแก้ทับได้ */
     async learnEpc(d, ctx, key) {
       return tx(key, db => {
-        const { user } = begin(db, ctx, 'label'), p = productOf(db, d.product_id), q = d.qty_each == null || d.qty_each === '' ? 1 : qtyOf(d.qty_each); if (!(q > 0)) fail('BAD_QTY', 'จำนวนต่อแท็กต้องมากกว่า 0');
+        const { user } = begin(db, ctx, 'label'), p = productOf(db, d.product_id), q = d.qty_each == null || d.qty_each === '' ? 1 : wholeQty(p, qtyOf(d.qty_each)); if (!(q > 0)) fail('BAD_QTY', 'จำนวนต่อแท็กต้องมากกว่า 0');
         if (p.is_serial_tracked && q !== 1) fail('BAD_QTY', 'สินค้าคุม S/N แท็กละ 1 ชิ้น');
         const lot = d.lot_id ? need(db, 'lot', 'lot_id', Number(d.lot_id), 'lot') : null; if (lot && lot.product_id !== p.product_id) fail('BAD_VALUE', 'lot ไม่ใช่ของสินค้านี้');
         if (d.group) {   // สอนทั้งกลุ่ม: เก็บส่วนหัวร่วมของแท็กที่ยิงมา (อย่างน้อย 8 หลัก และต้องเหลือเลขท้ายที่ต่างกัน)
@@ -2534,7 +2564,7 @@ function createRepo(store) {
     async packRemove(d, ctx, key) {
       return tx(key, db => {
         begin(db, ctx, 'issue'); const l = need(db, 'ship_package_line', 'pl_id', Number(d.pl_id), 'ของในกล่อง'), { o } = boxOf(db, l.pkg_id, ctx, true);
-        const q = d.qty_base == null || d.qty_base === '' ? l.qty_base : qtyOf(d.qty_base); if (!(q > 0) || q > l.qty_base) fail('BAD_QTY', `เอาออกได้ไม่เกิน ${fmt(l.qty_base)}`);
+        const q = d.qty_base == null || d.qty_base === '' ? l.qty_base : wholeQty(get(db, 'product', 'product_id', l.product_id), qtyOf(d.qty_base)); if (!(q > 0) || q > l.qty_base) fail('BAD_QTY', `เอาออกได้ไม่เกิน ${fmt(l.qty_base)}`);
         if (q === l.qty_base) db.ship_package_line = db.ship_package_line.filter(x => x.pl_id !== l.pl_id); else l.qty_base = r3(l.qty_base - q);
         packSync(db, o); return { issue_status: o.issue_status };
       });
@@ -2693,7 +2723,7 @@ function createRepo(store) {
           if (!back && po.ref_issue_id && db.serial.some(x => x.product_id === p.product_id && eq(x.serial_no, sn))) fail('NOT_ON_ISSUE', `S/N ${sn} ไม่ได้ออกกับใบเบิกนี้`);
           const s = back ? codeText(sn, 'S/N', 60) : newSerialCheck(db, p, sn, ctx); if (serials.some(x => eq(x, s))) fail('DUP_SERIAL', `S/N ${s} ยิงซ้ำ`); serials.push(s);
         });
-        const qty = serial ? serials.length : qtyOf(d.qty), qty_base = r3(qty * u.qty_per_base);                                   // R6
+        const qty = serial ? serials.length : qtyOf(d.qty), qty_base = wholeQty(p, r3(qty * u.qty_per_base));                                   // R6
         if (!(qty_base > 0)) fail('BAD_QTY', serial ? 'ยังไม่ได้ยิง S/N' : 'จำนวนต้องมากกว่า 0');
         if (po.ref_issue_id) {
           const row = issueReturnLines(db, po.ref_issue_id).find(x => x.product_id === p.product_id);
@@ -2840,6 +2870,9 @@ function createRepo(store) {
           const row = db.inventory.find(i => i.product_id === l.product_id && i.lot_id === l.lot_id && i.location_id === l.to_location_id && (i.pallet_id || null) === (l.pallet_id || null));
           const p = get(db, 'product', 'product_id', l.product_id); notLocked(db, l.to_location_id);
           if (!row || r3(row.on_hand_qty - row.allocated_qty) < l.qty_base) fail('MOVED', `${p.sku} ถูกย้าย/จอง/หยิบไปแล้ว ยกเลิกใบรับไม่ได้ ให้ใช้ปรับยอดแทน`);
+          const pl = db.po_line.find(x => x.po_id === g.po_id && x.line_no === l.po_line_no);
+          if (pl && pl.unit_cost != null && Number(p.unit_cost) > 0) { const cost = Number(pl.unit_cost) / uomOf(db, pl.product_id, pl.uom_code).qty_per_base, onAll = sum(db.inventory.filter(i => i.product_id === p.product_id), i => i.on_hand_qty), rest = r3(onAll - l.qty_base), val = onAll * Number(p.unit_cost) - l.qty_base * cost;
+            if (rest > 0 && val > 0) db.product.find(x => x.product_id === p.product_id).unit_cost = r3(val / rest); }   // ถอนต้นทุนเฉลี่ยของใบนี้ (ไม่เหลือของ = คงค่าเดิม)
           const base = { product_id: l.product_id, lot_id: l.lot_id, from_location_id: l.to_location_id, to_location_id: l.to_location_id, from_pallet_id: l.pallet_id, to_pallet_id: l.pallet_id, reason_code: 'GR_REV', ref_doc_type: 'GR', ref_doc_id: gr_id };
           if (p.is_serial_tracked) {
             const ids = new Set(db.inventory_transaction.filter(t => t.ref_doc_type === 'GR' && t.ref_doc_id === gr_id && t.product_id === l.product_id && t.serial_id && t.qty_base > 0).map(t => t.serial_id));
@@ -2927,7 +2960,7 @@ function createRepo(store) {
         const here = inWh(db, ctx), inv = invWriter(db, d.versions), res = [];
         if (d.manual) {   // เลือก lot/ช่องเอง (ลูกค้าขอ lot เฉพาะ)
           const l = issueLines(db, o, ctx).find(x => x.line_no === d.manual.line_no) || fail('NOT_FOUND', 'ไม่พบรายการ'), f = fifoRows(db, l.product_id, here, ruleOf(db, o)).find(x => x.stock_id === d.manual.stock_id) || fail('NOT_FOUND', 'แถวนี้จองไม่ได้ (หมดอายุ/กักกัน/กำลังนับ/ไม่มีของพร้อมใช้)');
-          const q = qtyOf(d.manual.qty); if (!(q > 0)) fail('BAD_QTY', 'จำนวนต้องมากกว่า 0'); if (q > l.short_base) fail('OVER_ALLOC', `จองได้อีก ${fmt(l.short_base)} ${l.product.base_uom}`); if (q > f.available_qty) fail('OVER_AVAILABLE', `แถวนี้พร้อมใช้ ${fmt(f.available_qty)}`);
+          const q = wholeQty(l.product, qtyOf(d.manual.qty)); if (!(q > 0)) fail('BAD_QTY', 'จำนวนต้องมากกว่า 0'); if (q > l.short_base) fail('OVER_ALLOC', `จองได้อีก ${fmt(l.short_base)} ${l.product.base_uom}`); if (q > f.available_qty) fail('OVER_AVAILABLE', `แถวนี้พร้อมใช้ ${fmt(f.available_qty)}`);
           if (l.product.is_serial_tracked && !Number.isInteger(q)) fail('BAD_QTY', 'สินค้า S/N ต้องเป็นจำนวนเต็ม');
           const row = get(db, 'inventory', 'stock_id', f.stock_id); inv.change(row, 0, q);
           db.issue_allocation.push({ alloc_id: nextId(db, 'issue_allocation', 'alloc_id'), issue_order_id: o.issue_order_id, line_no: l.line_no, stock_id: row.stock_id, alloc_qty_base: q, picked_qty_base: 0, alloc_status: 'OPEN', allocated_at: now() });
@@ -2958,7 +2991,7 @@ function createRepo(store) {
       return tx(key, db => {
         const { user } = begin(db, ctx, 'issue'), inv = invWriter(db, d.versions), log = txnWriter(db, key, user.user_id), as = d.alloc_ids.map(id => need(db, 'issue_allocation', 'alloc_id', id, 'การจอง'));
         if (new Set(as.map(a => a.stock_id)).size !== 1) fail('BAD_VALUE', 'หยิบรวมได้เฉพาะของจากแถวเดียวกัน');
-        const p = productOf(db, get(db, 'inventory', 'stock_id', as[0].stock_id).product_id); let left = p.is_serial_tracked ? (d.serials || []).length : qtyOf(d.qty_base), sn = [...(d.serials || [])];
+        const p = productOf(db, get(db, 'inventory', 'stock_id', as[0].stock_id).product_id); let left = p.is_serial_tracked ? (d.serials || []).length : wholeQty(p, qtyOf(d.qty_base)), sn = [...(d.serials || [])];
         const total = sum(as, a => a.alloc_qty_base - a.picked_qty_base); if (left > total) fail('OVER_ALLOC', `หยิบเกินที่จอง หยิบได้ ${fmt(total)} ${p.base_uom}`);
         return { parts: as.map(a => { const rest = r3(a.alloc_qty_base - a.picked_qty_base), q = r3(Math.min(rest, left)); left = r3(left - q);
           const o = get(db, 'issue_order', 'issue_order_id', a.issue_order_id); if (q === 0 && !d.release_rest) return { issue_no: o.issue_no, picked: 0 };
@@ -3000,7 +3033,7 @@ function createRepo(store) {
     async move(d, ctx, key) {
       return tx(key, db => {
         const { user } = begin(db, ctx, 'move'), row = stockRow(db, d.stock_id, ctx), p = productOf(db, row.product_id), loc = locOf(db, d.to_location_id, ctx); notLocked(db, row.location_id); notLocked(db, loc.location_id);
-        const serials = p.is_serial_tracked ? serialsIn(db, row, d.serials) : [], qty = p.is_serial_tracked ? serials.length : qtyOf(d.qty);
+        const serials = p.is_serial_tracked ? serialsIn(db, row, d.serials) : [], qty = p.is_serial_tracked ? serials.length : wholeQty(p, qtyOf(d.qty));
         if (!(qty > 0)) fail('BAD_QTY', 'จำนวนต้องมากกว่า 0');
         if (qty > r3(row.on_hand_qty - row.allocated_qty)) fail('OVER_AVAILABLE', `ย้ายได้ไม่เกินพร้อมใช้ ${fmt(r3(row.on_hand_qty - row.allocated_qty))} ${p.base_uom}`);
         const inv = invWriter(db, d.versions), log = txnWriter(db, key, user.user_id);
@@ -3135,7 +3168,7 @@ function createRepo(store) {
             log('ADJUST', { ...base, serial_id: s.serial_id, qty_base: 1 });
           });
         } else {
-          const counted = qtyOf(d.counted_qty); delta = r3(counted - row.on_hand_qty);
+          const counted = wholeQty(p, qtyOf(d.counted_qty)); delta = r3(counted - row.on_hand_qty);
           if (delta === 0) fail('NO_CHANGE', 'ยอดเท่าเดิม ไม่ต้องปรับ');
           if (counted < row.allocated_qty) fail('OVER_AVAILABLE', `ต่ำกว่ายอดที่จองไว้ ${fmt(row.allocated_qty)}`);
           inv.change(row, delta, 0); log('ADJUST', { ...base, qty_base: delta });
@@ -3154,7 +3187,7 @@ function createRepo(store) {
         let need = false;
         try { api._applyAdjust(JSON.parse(JSON.stringify(db)), d, ctx, user, key); } catch (e) { if (e.code !== 'NEED_APPROVAL') throw e; need = true; }
         if (!need) fail('NO_NEED', 'ไม่เกินวงเงิน ปรับยอดเองได้เลย');
-        const sn = x => (x || []).length ? x.join(',') : null, p = productOf(db, row.product_id), counted = p.is_serial_tracked ? null : qtyOf(d.counted_qty);
+        const sn = x => (x || []).length ? x.join(',') : null, p = productOf(db, row.product_id), counted = p.is_serial_tracked ? null : wholeQty(p, qtyOf(d.counted_qty));
         const req = { req_id: nextId(db, 'adjust_request', 'req_id'), wh_id: ctx.wh_id, stock_id: row.stock_id, product_id: row.product_id, location_id: row.location_id, on_hand_qty: row.on_hand_qty, version: row.version,
           counted_qty: counted, add_serials: sn(d.add_serials), remove_serials: sn(d.remove_serials), reason_code: d.reason_code,
           delta: p.is_serial_tracked ? (d.add_serials || []).length - (d.remove_serials || []).length : r3(counted - row.on_hand_qty),
@@ -3243,7 +3276,7 @@ function createRepo(store) {
           if (!Array.isArray(d.serials)) fail('NEED_SN', 'สินค้า S/N ต้องระบุเลขเครื่องที่นับได้');
           const seen = new Set(), list = d.serials.map(sn => { const s = codeText(sn, 'S/N', 60); if (seen.has(norm(s))) fail('DUP_SERIAL', `S/N ${s} ซ้ำ`); seen.add(norm(s)); return s; });
           line.serials = list.join(','); line.counted_qty = list.length;
-        } else { line.counted_qty = qtyOf(d.counted_qty); line.serials = null; }
+        } else { line.counted_qty = wholeQty(p, qtyOf(d.counted_qty)); line.serials = null; }
         const all = lines(); task.status = all.length && all.every(l => l.counted_qty != null) || !all.length ? 'COUNTED' : 'OPEN';
         let auto = null;
         if (task.status === 'COUNTED' && all.length && countAutoOk(db, ctx, user0, task)) { auto = postCountCore(db, ctx, user0, task, key + ':auto'); }
@@ -3357,6 +3390,7 @@ function createRepo(store) {
           if (f.whs) continue;
           if (f.en) { if (x !== null && x.length > f.max) fail('TOO_LONG', `${f.l} ยาวเกิน ${f.max} ตัว`); if (d.name_en !== undefined) enIn = x; continue; }
           if (f.num && x !== null) { x = Number(x); if (!Number.isFinite(x) || x < 0) fail('BAD_VALUE', `${f.l} ต้องเป็นตัวเลขไม่ติดลบ`); x = r3(x); }
+          if (f.frac && x === null) x = old ? old[f.n] : fracUom(d.base_uom);   // ไม่ส่งมา = ค่าเดิม / ตามหน่วยฐาน
           if (f.bit) x = x ? 1 : 0; else if (f.int && x !== null) x = Number(x);
           if (f.dt && x) { x = String(x).replace('T', ' '); if (x.length === 16) x += ':00'; if (isNaN(toDate(x))) fail('BAD_DATE', `${f.l} ไม่ถูกต้อง`); }
           if (x === null && f.opts && f.def !== undefined) x = old && old[f.n] != null ? old[f.n] : f.def;   // ไม่ส่งมา = ค่าเดิม/ค่าเริ่มต้น
@@ -3381,6 +3415,7 @@ function createRepo(store) {
         if (E.doc && old && old[E.doc] !== 'OPEN') fail('DOC_STATUS', 'แก้ได้เฉพาะใบที่ยัง OPEN');
         if (ent === 'purchase_order' && old && db.goods_receipt.some(g => g.po_id === id && g.gr_status === 'DRAFT')) fail('DOC_STATUS', 'กำลังรับของอยู่ แก้ PO ไม่ได้');
         if (ent === 'product' && old && usedBy(db, id)) for (const c of ['base_uom', 'is_lot_tracked', 'is_serial_tracked', 'owner_id']) if (String(old[c] ?? null) !== String(v[c] ?? null)) fail('LOCKED', `${label(c)} แก้ไม่ได้ เพราะสินค้าถูกใช้แล้ว`);
+        if (ent === 'product') { if (v.is_serial_tracked) v.allow_fraction = 0; if (old && old.allow_fraction && !v.allow_fraction) { const w = fracUse(db).get(id); if (w) fail('FRAC_USED', `ยังปิดสวิตช์ใส่เศษไม่ได้ เพราะยังมีเศษค้างอยู่ · ${w.slice(0, 5).join(' · ')}${w.length > 5 ? ` · และอีก ${w.length - 5} ที่` : ''} · ทำให้เป็นจำนวนเต็มหรือจบใบก่อน แล้วค่อยปิด`); } }
         let extraWh = null;
         if (ent === 'app_user') {
           const me = need(db, 'app_user', 'user_id', ctx.user_id, 'ผู้ใช้'), mine = whsOf(db, me);
@@ -3434,7 +3469,7 @@ function createRepo(store) {
           ls.forEach((l, i) => { const p = productOf(db, Number(l.product_id)), u = uomOf(db, p.product_id, l.uom_code), q = qtyOf(l[E.qty]);
             if (i === 0) own = p.owner_id || null; else if ((p.owner_id || null) !== own) fail('MIXED_OWNER', `รายการ ${i + 1}: ${p.sku} เป็นของ${ownerName(db, p.owner_id)} แต่รายการแรกเป็นของ${ownerName(db, own)} แยกเป็นคนละใบ`);
             if (!(q > 0)) fail('BAD_QTY', `รายการ ${i + 1}: จำนวนต้องมากกว่า 0`);
-            if (p.is_serial_tracked && !Number.isInteger(r3(q * u.qty_per_base))) fail('BAD_QTY', `รายการ ${i + 1}: สินค้า S/N ต้องเป็นจำนวนเต็ม`);
+            if (p.is_serial_tracked && !Number.isInteger(r3(q * u.qty_per_base))) fail('BAD_QTY', `รายการ ${i + 1}: สินค้า S/N ต้องเป็นจำนวนเต็ม`); wholeQty(p, q * u.qty_per_base, `รายการ ${i + 1}: ${p.sku} `);
             const cost = ent === 'purchase_order' && l.unit_cost !== '' && l.unit_cost != null ? Number(l.unit_cost) : null; if (cost != null && !(cost >= 0)) fail('BAD_VALUE', `รายการ ${i + 1}: ราคาไม่ถูกต้อง`);
             db[E.lines].push({ [E.pk]: row[E.pk], line_no: i + 1, product_id: p.product_id, uom_code: u.uom_code, [E.qty]: q, [E.done]: 0, ...(ent === 'purchase_order' ? { unit_cost: cost, lot_id: null } : {}) }); });
         }
@@ -3452,7 +3487,7 @@ function createRepo(store) {
             const code = String(r[k] == null ? '' : r[k]).trim(); if (!code) fail('REQUIRED', `ต้องใส่ ${E.fields.find(f => f.n === k).l}`);
             if (seen.has(code.toUpperCase())) fail('DUPLICATE', `${code} ซ้ำในไฟล์`); seen.add(code.toUpperCase());
             const old = db[ent].find(x => eq(x[k], code) && (!E.wh || x.wh_id === ctx.wh_id)), d = { ...(old || {}) };
-            E.fields.forEach(f => { if (f.pin || f.whs || !(f.n in r)) return; const x = String(r[f.n] == null ? '' : r[f.n]).trim(); if (old && x === '') return; d[f.n] = f.bit ? (/^(1|y|yes|true|ใช่|มี|x|✓)$/i.test(x) ? 1 : 0) : x;
+            E.fields.forEach(f => { if (f.pin || f.whs || !(f.n in r)) return; const x = String(r[f.n] == null ? '' : r[f.n]).trim(); if (x === '' && (old || f.frac)) return; d[f.n] = f.bit ? (/^(1|y|yes|true|ใช่|มี|x|✓)$/i.test(x) ? 1 : 0) : x;
               if (f.ref === 'category' && x) { const c = db.category.find(w => eq(w.category_code, x)) || fail('NOT_FOUND', `ไม่พบหมวดสินค้ารหัส ${x}`); d[f.n] = c.category_id; }
               if (f.ref === 'owner' && x) { const o = db.owner.find(w => eq(w.owner_code, x)) || fail('NOT_FOUND', `ไม่พบเจ้าของสินค้ารหัส ${x}`); d[f.n] = o.owner_id; } });   // ไฟล์ใส่รหัสเจ้าของ ไม่ใช่เลข id
             if (!old) E.fields.forEach(f => { if (f.def !== undefined && (d[f.n] == null || d[f.n] === '')) d[f.n] = f.def; });
@@ -3783,9 +3818,9 @@ function createRepo(store) {
         return { kpi: [['A', rows.filter(x => x.cls === 'A').length], ['B', rows.filter(x => x.cls === 'B').length], ['C', rows.filter(x => x.cls === 'C').length], ['ถึงรอบนับ', rows.filter(x => x.late).length]], cols: [c('cls', 'กลุ่ม'), c('sku', 'SKU'), c('name', 'สินค้า'), c('mv', 'หยิบออก', 1), c('val', 'มูลค่า', 1), c('share', '% ของทั้งหมด', 1), c('every', 'นับทุก (วัน)', 1), c('cnt', 'นับล่าสุด'), c('due', 'สถานะ')], rows };
       }
       if (name === 'transit') {   // โอนระหว่างคลัง: ส่งแล้ว ปลายทางยังรับไม่ครบ (อยู่ระหว่างขนส่ง) ทั้งขาออกและขาเข้า
-        const rows = db.issue_order.filter(o => o.order_type === 'TRANSFER' && o.issue_status === 'SHIPPED' && (o.wh_id === ctx.wh_id || o.to_wh_id === ctx.wh_id)).map(o => { const po = db.purchase_order.find(x => x.po_type === 'TRANSFER' && x.ref_issue_id === o.issue_order_id); return { o, po }; }).filter(x => x.po && ['OPEN', 'PARTIAL'].includes(x.po.po_status))
-          .map(({ o, po }) => { const w = id => nm(get(db, 'warehouse', 'wh_id', id) || {}, 'wh_name') || '', d = days(o.shipped_at || o.created_at || now()); return { no: o.issue_no, dir: o.wh_id === ctx.wh_id ? 'ขาออก' : 'ขาเข้า', from: w(o.wh_id), to: w(o.to_wh_id), at: o.shipped_at || '', d, st: po.po_status === 'PARTIAL' ? 'รับบางส่วน' : 'ยังไม่รับ', car: o.vehicle_no || o.carrier || '', late: d > 3 }; }).sort((a, b) => b.d - a.d);
-        return { kpi: [['กำลังขนส่ง', rows.length], ['เกิน 3 วัน', rows.filter(x => x.late).length]], cols: [c('no', 'ใบโอน'), c('dir', 'ทิศทาง'), c('from', 'จาก'), c('to', 'ไป'), c('at', 'ส่งเมื่อ'), c('d', 'วันที่ผ่านมา', 1), c('st', 'สถานะปลายทาง'), c('car', 'รถ/ขนส่ง')], rows };
+        const rows = db.issue_order.filter(o => o.order_type === 'TRANSFER' && o.issue_status === 'SHIPPED' && (o.wh_id === ctx.wh_id || o.to_wh_id === ctx.wh_id)).map(o => { const po = db.purchase_order.find(x => x.po_type === 'TRANSFER' && x.ref_issue_id === o.issue_order_id); return { o, po }; }).map(x => ({ ...x, miss: x.po && x.po.po_status === 'CLOSED' ? r3(sum(poLines(db, x.po.po_id), l => Math.max(0, l.ordered_base - l.received_base))) : 0 })).filter(x => x.po && (['OPEN', 'PARTIAL'].includes(x.po.po_status) || x.miss > 0))
+          .map(({ o, po, miss }) => { const w = id => nm(get(db, 'warehouse', 'wh_id', id) || {}, 'wh_name') || '', d = days(o.shipped_at || o.created_at || now()); return { no: o.issue_no, dir: o.wh_id === ctx.wh_id ? 'ขาออก' : 'ขาเข้า', from: w(o.wh_id), to: w(o.to_wh_id), at: o.shipped_at || '', d, st: miss ? `ปิดรับ ขาด ${fmt(miss)}` : po.po_status === 'PARTIAL' ? 'รับบางส่วน' : 'ยังไม่รับ', car: o.vehicle_no || o.carrier || '', late: d > 3 || miss > 0, short: miss > 0 }; }).sort((a, b) => b.d - a.d);
+        return { kpi: [['กำลังขนส่ง', rows.filter(x => !x.short).length], ['เกิน 3 วัน', rows.filter(x => x.late && !x.short).length], ['ของขาด', rows.filter(x => x.short).length]], cols: [c('no', 'ใบโอน'), c('dir', 'ทิศทาง'), c('from', 'จาก'), c('to', 'ไป'), c('at', 'ส่งเมื่อ'), c('d', 'วันที่ผ่านมา', 1), c('st', 'สถานะปลายทาง'), c('car', 'รถ/ขนส่ง')], rows };
       }
       if (name === 'dead') {   // สินค้าค้างสต็อก: มีของแต่ไม่มีการรับ/จ่ายเกิน N วัน
         const lim = Number(p.days) || 90, last = new Map();
@@ -3947,7 +3982,7 @@ function createRepo(store) {
     /** แปลงเลข LPN ที่ไม่ใช่รูปแบบ LPN-<คลัง>-nnnnnn เป็นรูปแบบใหม่ เก็บเลขเดิมไว้ให้ป้ายเก่ายังยิงเจอ */
     async palletRenumber(ctx, key) {
       return tx(key, db => {
-        const { user, wh } = begin(db, ctx, 'label'), head = `LPN-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`;
+        const { user, wh } = begin(db, ctx, 'master'), head = `LPN-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`;
         let seq = db.pallet.reduce((m, p) => norm(p.lpn).startsWith(head) ? Math.max(m, parseInt(p.lpn.slice(head.length), 10) || 0) : m, 0);
         const map = []; palletsOf(db, ctx, wh).filter(p => !norm(p.lpn).startsWith(head)).sort((a, b) => a.pallet_id - b.pallet_id).forEach(p => {
           let lpn; do { lpn = head + pad(++seq, 6); } while (db.pallet.some(x => eq(x.lpn, lpn)));
@@ -4182,7 +4217,7 @@ function createRepo(store) {
       /* v.409: ชื่อที่แสดงของหน่วยใหญ่ห้ามชนกับชื่อหน่วยฐาน (เช่น base_label=แพ็ก + PACK) — ใช้ CTN/BOX */
       const baseDisp = String(p.base_label || '').trim() || uomName(p.base_uom);
       if (baseDisp && uomName(code) === baseDisp) fail('BAD_UOM', `${code}: ชื่อที่แสดงซ้ำกับหน่วยฐาน (${baseDisp}) — ใช้รหัสอื่น เช่น CTN หรือ BOX`);
-      if (p.is_serial_tracked && !Number.isInteger(q)) fail('BAD_QTY', `${code}: สินค้า S/N ต้องเป็นจำนวนเต็ม`);
+      if (p.is_serial_tracked && !Number.isInteger(q)) fail('BAD_QTY', `${code}: สินค้า S/N ต้องเป็นจำนวนเต็ม`); wholeQty(p, q, `${code}: `);
       let r = u.product_uom_id && db.product_uom.find(x => x.product_uom_id === u.product_uom_id && x.product_id === p.product_id);
       if (r && uomUsed(db, p.product_id, r.uom_code) && (!eq(r.uom_code, code) || r.qty_per_base !== q)) fail('LOCKED', `หน่วย ${r.uom_code} ถูกใช้ในเอกสารแล้ว แก้ไม่ได้`);
       if (!r) { r = { product_uom_id: nextId(db, 'product_uom', 'product_uom_id'), product_id: p.product_id }; db.product_uom.push(r); }
@@ -5481,8 +5516,8 @@ async function receiveScreen([id]) {
   };
   S.html = () => split(listHtml(), poId ? view[App.cur]() : empty('inbox', 'เลือก PO'), !!poId);
   S.live = () => {
-    if (!poId || App.cur !== 'qty') return; const q = readQty(), b = r3(q * uom().qty_per_base), bad = !(q > 0) || b > remain() || S.R.product.is_serial_tracked && !Number.isInteger(b); if (!Number.isNaN(q)) S.R.qty = q;
-    $('#ok').disabled = bad; $('#base').innerHTML = b > remain() ? `<b style="color:var(--bad)">${fromIssue() ? 'เกินที่เบิก' : 'เกินยอด PO'} · รับได้ไม่เกิน ${fmt(maxQty())} ${esc(uomName(S.R.uom))}${uom() && !uom().is_base ? ' (หรือเปลี่ยนเป็น ' + esc(baseName(S.R.product)) + ')' : ''}</b>` : Number.isNaN(q) ? '' : `= ${fmt(b)} ${esc(baseName(S.R.product))}`;
+    if (!poId || App.cur !== 'qty') return; const q = readQty(), b = r3(q * uom().qty_per_base), bad = !(q > 0) || b > remain() || S.R.product.is_serial_tracked && !Number.isInteger(b) || fracBad(S.R.product, b); if (!Number.isNaN(q)) S.R.qty = q;
+    $('#ok').disabled = bad; $('#base').classList.toggle('fr', !Number.isNaN(q) && b <= remain() && fracBad(S.R.product, b)); $('#base').innerHTML = b > remain() ? `<b style="color:var(--bad)">${fromIssue() ? 'เกินที่เบิก' : 'เกินยอด PO'} · รับได้ไม่เกิน ${fmt(maxQty())} ${esc(uomName(S.R.uom))}${uom() && !uom().is_base ? ' (หรือเปลี่ยนเป็น ' + esc(baseName(S.R.product)) + ')' : ''}</b>` : Number.isNaN(q) ? '' : fracBad(S.R.product, b) ? fracLine(uom().is_base ? null : `${fmt(b)} ${esc(baseName(S.R.product))}`) : `= ${fmt(b)} ${esc(baseName(S.R.product))}`;
   };
   S.after = () => {
     S.live();
@@ -5501,7 +5536,9 @@ async function receiveScreen([id]) {
       if (g && g.serial) code = g.serial;
       if (R.serials.some(s => eq(s, code))) fail('DUP_SERIAL', `S/N ${code} ยิงไปแล้ว`);
       if (R.serials.length >= remain()) fail('OVER_PO', 'ครบยอด PO แล้ว');
-      R.serials.push(await Repo.checkNewSerial(R.product.product_id, code, App.ctx, poId)); Feedback.tick(); return App.render(false);
+      const sn = await Repo.checkNewSerial(R.product.product_id, code, App.ctx, poId); R.serials.push(sn); Feedback.tick();
+      if (await Repo.unknownReturnSn(R.product.product_id, sn, App.ctx, poId)) { Feedback.bar('bad', 'alert', `S/N ${sn} ไม่เคยอยู่ในระบบ ตรวจว่าเป็นของที่เราขายจริง`, 5000); Feedback.buzz('warn'); }
+      return App.render(false);
     }
     if (h === 'loc') {
       const r = await Repo.resolve(code, App.ctx, 'location');
@@ -5809,7 +5846,7 @@ async function packScreen(oid) {
       const c = cur(), ls = S.d.pack_left.filter(x => !x.is_serial && x.left > 0);
       const x = ls.length === 1 ? ls[0] : await Sheet.choose('ใส่จำนวนของอะไร?', ls.map(y => ({ icon: 'box', label: y.sku, sub: `${y.product_name} · เหลือ ${fmt(y.left)} ${uomName(y.base_uom)}`, img: y.photo_key || '', value: y }))); if (!x) return;
       const q = await new Promise(res => Sheet.open({ title: `${x.sku} ลง ${c.pkg_no}`, body: `<p class="mute">${esc(x.product_name)} · เหลือ ${fmt(x.left)} ${esc(uomName(x.base_uom))}</p><label class="fld"><span>นับแล้วใส่จำนวน (${esc(uomName(x.base_uom))})</span><input name="pq" inputmode="decimal" autocomplete="off"></label>`,
-        foot: btn('ok', 'check', 'ลงกล่อง'), act: { ok: () => { const v = sheetEl.querySelector('[name=pq]').value.trim(); if (!/^\d+(\.\d{1,3})?$/.test(v) || !(+v > 0)) return Feedback.bad('ใส่จำนวนเป็นตัวเลข'); if (+v > x.left) return Feedback.bad(`เกินที่หยิบ ใส่ได้อีก ${fmt(x.left)}`); Sheet.close(+v); } }, onClose: v => res(v) }));
+        foot: btn('ok', 'check', 'ลงกล่อง'), act: { ok: () => { const v = sheetEl.querySelector('[name=pq]').value.trim(); if (!/^\d+(\.\d{1,3})?$/.test(v) || !(+v > 0)) return Feedback.bad('ใส่จำนวนเป็นตัวเลข'); if (+v > x.left) return Feedback.bad(`เกินที่หยิบ ใส่ได้อีก ${fmt(x.left)}`); if (fracBad(x, +v)) return Feedback.bad(fracShort()); Sheet.close(+v); } }, onClose: v => res(v) }));
       if (!q) return;
       const r = await Repo.packItem({ pkg_id: c.pkg_id, product_id: x.product_id, qty_base: q }, App.ctx, newKey('PKQ')); Feedback.ok(`${r.sku} ลง ${fmt(q)}${r.left === 0 ? ' ครบแล้ว' : ''}`); await S.reload(); App.render(false);
     },
@@ -5861,9 +5898,9 @@ async function pickScreen(ids) {
   const qty = () => p().is_serial_tracked ? S.serials.length : r3(extraSum() + S.qty * uom().qty_per_base);
   S.html = () => `<div class="pane">${view[App.cur]()}</div>`;
   S.live = () => {
-    if (App.cur !== 'sum') return; let bad = false; let over = false; if (!p().is_serial_tracked) { const q = readQty(); over = r3(extraSum() + q * uom().qty_per_base) > S.a.remain; bad = Number.isNaN(q) || over; if (!bad) S.qty = q; $('#base').textContent = bad || uom().is_base ? '' : `= ${fmt(qty())} ${p().base_uom}`; }
+    if (App.cur !== 'sum') return; let bad = false; let over = false, fb = ''; if (!p().is_serial_tracked) { const q = readQty(), b = r3(extraSum() + q * uom().qty_per_base); over = b > S.a.remain; if (!over && !Number.isNaN(q) && fracBad(p(), b)) fb = fracShort(uom().is_base && !extraSum() ? null : `${fmt(b)} ${baseName(p())}`); bad = Number.isNaN(q) || over || !!fb; if (!bad) S.qty = q; $('#base').textContent = bad || uom().is_base ? '' : `= ${fmt(qty())} ${p().base_uom}`; }
     const rest = r3(S.a.remain - qty()); $('#ok').disabled = bad || qty() <= 0; $('#ok').innerHTML = rest > 0 && !bad ? ic('hand') + '<span>หยิบได้แค่นี้</span>' : ic('check') + '<span>ยืนยัน</span>';
-    $('#rest').innerHTML = over ? `<div class="notice bad">${ic('alert')}เกินที่จอง ${fmt(S.a.remain)}</div>` : rest > 0 && !bad ? `<div class="notice bad">${ic('alert')}ขาด ${fmt(rest)} ${esc(baseName(p()))} จะปลดจองส่วนนี้</div>` : '';
+    $('#rest').innerHTML = over ? `<div class="notice bad">${ic('alert')}เกินที่จอง ${fmt(S.a.remain)}</div>` : fb ? `<div class="notice bad">${ic('alert')}<span>${esc(fb)}</span></div>` : rest > 0 && !bad ? `<div class="notice bad">${ic('alert')}ขาด ${fmt(rest)} ${esc(baseName(p()))} จะปลดจองส่วนนี้</div>` : '';
   };
   S.after = () => { S.live(); if (App.cur === 'serial' && S.typing) { const f = mainEl.querySelector('[data-scanform]'); if (f) Scanner.show(f, true); } };
   /** ยิงสินค้า (หรือ S/N) ของงานนี้ */
@@ -6666,7 +6703,7 @@ async function moveScreen([k, id]) {
     sum: () => `${head(2)}<div class="ask">สรุปการย้าย</div>${route_(here().loc_code, S.to.loc_code, S.t === 'row' ? S.r.pallet && S.r.pallet.lpn : S.v.pallet.lpn, S.t === 'row' ? S.lpn : S.v.pallet.lpn)}${S.onPal ? `<div class="notice">${ic('pallet')}<span>ซ้อนบน ${esc(S.onPal.lpn)}</span></div>` : S.t === 'pallet' && S.v.parent_lpn ? `<div class="notice">${ic('pallet')}<span>ยกลงจาก ${esc(S.v.parent_lpn)} วางพื้น</span></div>` : ''}${S.warn.map(w => `<div class="notice">${ic('alert')}<span>${esc(w)}</span></div>`).join('')}${what()}${S.t === 'row' && S.sn ? `<div class="mono small wrap">${S.serials.map(esc).join(', ')}</div>` : ''}${act(btn('ok', 'check', 'ยืนยันย้าย'))}`
   };
   S.html = () => `<div class="pane">${view[App.cur]()}</div>`;
-  S.live = () => { if (App.cur !== 'qty' || S.sn || !$('#qty')) return; const q = readQty(), b = r3(q * uom().qty_per_base), over = b > S.r.available_qty; if (q > 0 && !over) S.qty = q; $('#ok').disabled = !(q > 0) || over; $('#base').innerHTML = over ? '<b style="color:var(--bad)">เกินพร้อมใช้</b>' : Number.isNaN(q) || uom().is_base ? esc(Number.isNaN(q) ? '' : packs(b, S.r.product.uoms)) : `= ${fmt(b)} ${esc(S.r.product.base_uom)}`; };
+  S.live = () => { if (App.cur !== 'qty' || S.sn || !$('#qty')) return; const q = readQty(), b = r3(q * uom().qty_per_base), over = b > S.r.available_qty, fb = fracBad(S.r.product, b) && !Number.isNaN(q); if (q > 0 && !over && !fb) S.qty = q; $('#ok').disabled = !(q > 0) || over || fb; $('#base').classList.toggle('fr', fb && !over); $('#base').innerHTML = over ? '<b style="color:var(--bad)">เกินพร้อมใช้</b>' : fb ? fracLine(uom().is_base ? null : `${fmt(b)} ${esc(baseName(S.r.product))}`) : Number.isNaN(q) || uom().is_base ? esc(Number.isNaN(q) ? '' : packs(b, S.r.product.uoms)) : `= ${fmt(b)} ${esc(baseName(S.r.product))}`; };
   S.after = S.live;
   const toggle = x => { if (S.serials.includes(x)) S.serials = S.serials.filter(y => y !== x); else { if (S.serials.length >= S.r.available_qty) fail('OVER_AVAILABLE', `ย้ายได้ไม่เกิน ${fmt(S.r.available_qty)}`); S.serials.push(x); } const y = mainEl.scrollTop; App.render(false); mainEl.scrollTop = y; };
   const needLoc = code => { if (!isAscii(code) || code.length > 30) fail('ASCII', 'LPN ไม่ถูกต้อง'); S.lpn = code; S.lpnNew = true; Feedback.tick(); App.render(); };
@@ -6729,7 +6766,7 @@ async function adjustScreen(id) {
   if (!App.can('adjust')) fail('FORBIDDEN', 'ไม่มีสิทธิ์ปรับยอด');
   const S = { parent: back_, stack: ['qty'], gone: [], add: [] };
   S.reload = async () => { S.v = await Repo.stockView('r', id, App.ctx); S.r = S.v.rows[0]; S.key = newKey('ADJ'); S.sn = !!S.r.product.is_serial_tracked; S.qty = S.r.on_hand_qty; S.gone = []; S.add = []; if (App.screen === S) await App.rewind('qty'); }; await S.reload();
-  const counted = () => S.sn ? S.r.on_hand_qty - S.gone.length + S.add.length : S.qty, delta = () => r3(counted() - S.r.on_hand_qty), sign = d => `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d))}`, col = d => d < 0 ? 'var(--bad)' : 'var(--ok)', u = () => esc(S.r.product.base_uom);
+  const counted = () => S.sn ? S.r.on_hand_qty - S.gone.length + S.add.length : S.qty, delta = () => r3(counted() - S.r.on_hand_qty), sign = d => `${d > 0 ? '+' : d < 0 ? '−' : ''}${fmt(Math.abs(d))}`, col = d => d < 0 ? 'var(--bad)' : 'var(--ok)', u = () => esc(baseName(S.r.product));
   const head = i => `${top_('ปรับยอด', S.r.product.product_name)}${steps_(3, i)}`;
   const view = {
     qty: () => `${head(0)}${stockTop(S.r)}${S.sn ? `<div class="row"><div class="ask grow">เครื่องไหนหาย?</div><div class="big num" style="color:${col(delta())}">${sign(delta())}</div></div>${Scanner.box('S/N ที่หาย/พบเพิ่ม')}<div class="sn">${S.add.map(s => `<button class="new" data-act="sn" data-s="${esc(s)}">${ic('plus')}${esc(s)}</button>`).join('')}${S.v.serials.map(s => `<button class="${S.gone.includes(s) ? 'gone' : ''}" data-act="sn" data-s="${esc(s)}" aria-pressed="${S.gone.includes(s)}">${S.gone.includes(s) ? ic('x') : ''}${esc(s)}</button>`).join('')}</div>` : `<div class="ask">นับได้จริงกี่ ${u()}?</div>${stepper(S.qty)}`}<div id="msg"></div>${act(btn('next', 'check', 'ถัดไป', { id: 'ok' }))}`,
@@ -6737,7 +6774,7 @@ async function adjustScreen(id) {
     sum: () => `${head(2)}<div class="ask">สรุปปรับยอด</div>${limitNote('adjust')}<div class="card">${kv([['ส่วนต่าง', `<span class="big" style="color:${col(delta())}">${sign(delta())}</span> ${u()}`], ['เดิม → นับได้', `<span class="mid">${fmt(S.r.on_hand_qty)} → ${fmt(counted())}</span>`], ['เหตุผล', esc(reasonTxt(S.why))], ['ช่อง', locPill(S.r.location)], S.r.lot.lot_no !== 'NO-LOT' && ['Lot', `<span class="mono">${esc(S.r.lot.lot_no)}</span>`], S.r.pallet && ['LPN', `<span class="mono">${esc(S.r.pallet.lpn)}</span>`], S.gone.length && ['S/N ที่หาย', `<span class="mono small">${S.gone.map(esc).join(', ')}</span>`], S.add.length && ['S/N ที่พบ', `<span class="mono small">${S.add.map(esc).join(', ')}</span>`]])}</div><div class="notice">${ic('alert')}ยืนยันแล้วแก้ไม่ได้</div>${act(btn('ok', 'check', 'ยืนยันปรับ'))}`
   };
   S.html = () => `<div class="pane">${view[App.cur]()}</div>`;
-  S.live = () => { if (App.cur !== 'qty') return; let bad = false, typed = false; if (!S.sn) { const q = readQty(); bad = Number.isNaN(q); typed = bad && !!($('#qty') && $('#qty').value.trim()); if (!bad) S.qty = q; } const low = counted() < S.r.allocated_qty, same = !delta() && !S.gone.length; $('#ok').disabled = bad || low || same; $('#msg').innerHTML = bad ? (typed ? `<div class="notice bad">${ic('alert')}ใส่ได้เฉพาะตัวเลข 0 ขึ้นไป (ห้ามติดลบ ห้ามมีตัวอักษร)</div>` : '') : low ? `<div class="notice bad">${ic('alert')}ต่ำกว่ายอดจอง ${fmt(S.r.allocated_qty)}</div>` : S.sn ? '' : `<div class="row" style="justify-content:center"><span class="mute">ส่วนต่าง</span><span class="mid" style="color:${col(delta())}">${sign(delta())}</span></div>`; };
+  S.live = () => { if (App.cur !== 'qty') return; let bad = false, typed = false, fb = ''; if (!S.sn) { const q = readQty(); bad = Number.isNaN(q); if (!bad && fracBad(S.r.product, q)) fb = fracShort(); typed = bad && !!($('#qty') && $('#qty').value.trim()); if (!bad) S.qty = q; } const low = counted() < S.r.allocated_qty, same = !delta() && !S.gone.length; $('#ok').disabled = bad || low || same || !!fb; $('#msg').innerHTML = fb ? `<div class="notice bad">${ic('alert')}<span>${esc(fb)}</span></div>` : bad ? (typed ? `<div class="notice bad">${ic('alert')}ใส่ได้เฉพาะตัวเลข 0 ขึ้นไป (ห้ามติดลบ ห้ามมีตัวอักษร)</div>` : '') : low ? `<div class="notice bad">${ic('alert')}ต่ำกว่ายอดจอง ${fmt(S.r.allocated_qty)}</div>` : S.sn ? '' : `<div class="row" style="justify-content:center"><span class="mute">ส่วนต่าง</span><span class="mid" style="color:${col(delta())}">${sign(delta())}</span></div>`; };
   S.after = S.live;
   const toggle = s => { if (S.add.includes(s)) S.add = S.add.filter(x => x !== s); else if (S.gone.includes(s)) S.gone = S.gone.filter(x => x !== s); else S.gone.push(s); const y = mainEl.scrollTop; App.render(false); mainEl.scrollTop = y; };
   S.scan = async code => { if (App.cur !== 'qty' || !S.sn) return; const s = S.v.serials.find(x => eq(x, code)); if (s && !S.gone.includes(s)) { Feedback.tick(); return toggle(s); } if (s || S.add.some(x => eq(x, code))) fail('DUP_SERIAL', `S/N ${code} ยิงไปแล้ว`); S.add.push(await Repo.checkFoundSerial(S.r.product_id, code, App.ctx)); Feedback.tick(); App.render(false); };
@@ -6980,11 +7017,11 @@ async function countScreen([id]) {
   function ask(line, product) {
     const serial = line ? line.is_serial : product.is_serial_tracked, lot = line ? line.is_lot : product.is_lot_tracked;
     const picked = new Set(line && line.counted_qty != null ? line.counted_serials : (line ? line.on_serials : []));
-    const title = line ? line.sku : product.sku, base = line ? line.base_uom : product.base_uom, us = serial ? [] : unitsOf(line, product), multi = us.length > 1;
+    const title = line ? line.sku : product.sku, base = baseName(line || product), us = serial ? [] : unitsOf(line, product), multi = us.length > 1;
     const prev = line && line.counted_qty != null ? line.counted_qty : null, parts = prev == null ? us.map(() => '') : splitUnits(prev, us);
     const body = serial
       ? `<p class="mute">แตะหรือยิง S/N ที่ยังอยู่ในช่อง</p>${Scanner.box('S/N')}<div class="sn" id="sns">${[...new Set([...(line ? line.on_serials : []), ...picked])].map(s => `<button type="button" class="${picked.has(s) ? 'on' : ''}" data-sn="${esc(s)}">${picked.has(s) ? ic('check') : ''}${esc(s)}</button>`).join('')}</div>`
-      : `${multi ? `<div class="ask">นับได้เท่าไร แยกตามหน่วย</div>${us.map((u, n) => `<label class="fld"><span>${esc(u.uom_code)}${u.qty_per_base === 1 ? '' : ` (1 = ${fmt(u.qty_per_base)} ${esc(base)})`}</span><input data-uq inputmode="decimal" autocomplete="off" data-f="${u.qty_per_base}" value="${parts[n]}" placeholder="ยังไม่ได้นับ"></label>`).join('')}<p class="mid" id="ctot"></p>` : `<div class="ask">นับได้จริงกี่ ${esc(base)}?</div>${stepper(prev == null ? '' : prev)}`}<p class="mute small">ช่องว่าง = ยังไม่ได้นับ · ของหมดให้ใส่ 0</p><button type="button" class="btn thin" data-act="czero">${ic('x')}นับได้ 0 (ของหมด)</button>${!line && lot ? `<label class="fld"><span>Lot</span><input id="lotno" autocomplete="off" autocapitalize="characters"></label>` : ''}<div id="msg"></div>`;
+      : `${multi ? `<div class="ask">นับได้เท่าไร แยกตามหน่วย</div>${us.map((u, n) => `<label class="fld"><span>${esc(u.qty_per_base === 1 ? base : uomName(u.uom_code))}${u.qty_per_base === 1 ? '' : ` (1 = ${fmt(u.qty_per_base)} ${esc(base)})`}</span><input data-uq inputmode="decimal" autocomplete="off" data-f="${u.qty_per_base}" value="${parts[n]}" placeholder="ยังไม่ได้นับ"></label>`).join('')}<p class="mid" id="ctot"></p>` : `<div class="ask">นับได้จริงกี่ ${esc(base)}?</div>${stepper(prev == null ? '' : prev)}`}<p class="mute small">ช่องว่าง = ยังไม่ได้นับ · ของหมดให้ใส่ 0</p><button type="button" class="btn thin" data-act="czero">${ic('x')}นับได้ 0 (ของหมด)</button>${!line && lot ? `<label class="fld"><span>Lot</span><input id="lotno" autocomplete="off" autocapitalize="characters"></label>` : ''}<div id="msg"></div>`;
     Sheet.open({ title, body, foot: btn('save', 'check', 'บันทึกจำนวน'), change: () => showTotal(base), scan: serial ? async code => { const b = sheetEl.querySelector(`[data-sn="${CSS.escape(code)}"]`); if (b) b.click(); else { picked.add(code); const d = sheetEl.querySelector('#sns'); const n = document.createElement('button'); n.type = 'button'; n.className = 'on'; n.dataset.sn = code; n.innerHTML = ic('check') + esc(code); d.appendChild(n); Feedback.tick(); } } : null,
       act: { czero() { sheetEl.querySelectorAll('[data-uq]').forEach(i => { i.value = 0; }); if (sheetEl.querySelector('#qty')) sheetEl.querySelector('#qty').value = 0; showTotal(base); },
       async save() {
@@ -6992,6 +7029,7 @@ async function countScreen([id]) {
         const payload = { task_id: id, ...(line ? { line_no: line.line_no } : { product_id: product.product_id, lot_no: lot ? sheetEl.querySelector('#lotno').value : null }) };
         if (serial) payload.serials = serials; else payload.counted_qty = countTotal();
         if (!serial && Number.isNaN(payload.counted_qty)) { const typed = [...sheetEl.querySelectorAll('#qty,[data-uq]')].some(i => i.value.trim()), t = typed ? 'ใส่ได้เฉพาะตัวเลข 0 ขึ้นไป (ห้ามติดลบ ห้ามมีตัวอักษร)' : 'ยังไม่ได้ใส่จำนวน ถ้านับแล้วไม่มีของให้กด "นับได้ 0"'; sheetEl.querySelector('#msg').innerHTML = `<div class="notice bad">${ic('alert')}<span>${t}</span></div>`; Feedback.bad(typed ? 'ใส่ได้เฉพาะตัวเลข' : 'ยังไม่ได้ใส่จำนวน'); return; }
+        if (!serial && fracBad(line || product, payload.counted_qty)) { sheetEl.querySelector('#msg').innerHTML = `<div class="notice bad">${ic('alert')}<span>${esc(fracMsg(line || product, payload.counted_qty))}</span></div>`; Feedback.bad('ใส่ได้เฉพาะจำนวนเต็ม'); return; }
         if (!serial && payload.counted_qty >= 10000 && sheetEl.dataset.bigOk !== String(payload.counted_qty)) { sheetEl.dataset.bigOk = String(payload.counted_qty); sheetEl.querySelector('#msg').innerHTML = `<div class="notice bad">${ic('alert')}<span>ยอดที่ใส่ ${fmt(payload.counted_qty)} สูงมาก ตรวจว่าไม่ได้พิมพ์เลขเกิน ถ้าถูกต้องแล้วกดบันทึกอีกครั้ง</span></div>`; Feedback.bad('ยอดสูงมาก ตรวจอีกครั้ง'); return; }
         await Repo.saveCount(payload, App.ctx, newKey('CC')); Sheet.close(); await S.reload(); if (task().status === 'POSTED') Feedback.done('นับครบ ยอดอยู่ในวงเงิน บันทึกผลเข้าสต็อกแล้ว'); else if (task().status === 'COUNTED') Feedback.done('นับครบแล้ว ส่วนต่างเกินวงเงิน ส่งให้ผู้จัดการอนุมัติ'); else Feedback.ok('บันทึกจำนวนแล้ว'); App.render(false);
       } } });
@@ -7226,12 +7264,15 @@ function fieldsHtml(fields, render, row) {
   return out;
 }
 /** ret = กลับชีตก่อนหน้าเมื่อกด ←/ปิด (ไม่รันตอนไปรูป หรือหลัง save ที่เรียก saved เอง) */
+/** ข้อความสั้นใต้ช่องกรอกจำนวน (จอเล็กเห็นครบเหนือปุ่ม) · ซ่อนข้อความข้าง ๆ ระหว่างเตือน */
+const fracShort = b => `ต้องเป็นจำนวนเต็ม${b == null ? '' : ` (${b})`} ถ้าต้องใส่เศษ แจ้งหัวหน้า`, fracLine = b => `<b style="color:var(--bad)">${fracShort(b)}</b>`;
+const fracHint = sn => sn ? 'สินค้า S/N ใส่ได้เฉพาะจำนวนเต็ม' : 'ปิด = ใส่ได้เฉพาะจำนวนเต็ม กันพิมพ์ผิด เหมาะกับของที่นับเป็นชิ้น · เปิด = ของที่ชั่ง ตวง หรือตัดแบ่ง';
 async function openForm(ent, id, saved, ret) {
   const E = ENT[ent], F = await Repo.formData(ent, id, App.ctx), key = { v: newKey('MST') }, ro = !!F.readonly, dis = ro ? 'disabled' : '';
   let done = false;
   const opt = (v, l, cur, g, img) => `<option value="${esc(v)}" ${g ? `data-g="${esc(g)}"` : ''} ${img ? `data-img="${esc(img)}"` : ''} ${String(v) === String(cur) ? 'selected' : ''}>${esc(l)}</option>`;
   const catOf = p => { const c = (F.refs.category || []).find(x => x.category_id === p.category_id); return c ? nm(c, 'category_name') : 'ไม่ระบุหมวด'; };
-  const field = f => { const v = F.row[f.n]; if (f.bit) return `<label class="tog"><span>${f.l}</span><input type="checkbox" name="${f.n}" ${v ? 'checked' : ''} ${F.locked ? 'disabled' : ''}></label>`;
+  const field = f => { const v = F.row[f.n]; if (f.frac) return `<label class="tog"><span>${f.l}</span><input type="checkbox" name="${f.n}" ${v ? 'checked' : ''} ${F.row.is_serial_tracked ? 'disabled' : ''}></label><p class="mute small" id="frhint">${fracHint(F.row.is_serial_tracked)}</p>`; if (f.bit) return `<label class="tog"><span>${f.l}</span><input type="checkbox" name="${f.n}" ${v ? 'checked' : ''} ${F.locked ? 'disabled' : ''}></label>`;
     if (f.ref && F.big && F.big[f.ref]) return refField(f);
     if (f.ref === 'location') return locPick(f, F.refs.location, v, null, dis, nm(App.wh, 'wh_name'));
     if (f.n === 'all_wh' && F.row._scope) return '';
@@ -7278,7 +7319,9 @@ async function openForm(ent, id, saved, ret) {
       if (t.dataset.l !== undefined) { const l = F.lines[t.dataset.l]; l[c] = t.value; if (c === 'product_id') { const p = F.refs.product.find(x => x.product_id === Number(t.value)); l.uom_code = p ? p.base_uom : ''; draw(); } }
       else if (t.dataset.u !== undefined) { const u = F.uoms[t.dataset.u]; if (c === 'uom_code') F.uoms.forEach(x => { if (x !== u && x.of && eq(x.of, u.uom_code)) x.of = t.value; }); u[c] = t.value; syncUoms(t); }
       else if (t.dataset.k) { const w = t.closest('.lp'), n = w.querySelector('input[type=hidden]').name, i = LP.findIndex(x => x[0] === t.dataset.k), sel = {}; w.querySelectorAll('select[data-k]').forEach(s => { if (LP.findIndex(x => x[0] === s.dataset.k) <= i) sel[s.dataset.k] = s.value; }); w.outerHTML = locPick(E.fields.find(x => x.n === n), F.refs.location, null, sel, dis, nm(App.wh, 'wh_name')); }
-      else if (t.name === 'base_uom') syncUoms(t);
+      else if (t.name === 'base_uom') { syncUoms(t); const c = sheetEl.querySelector('[name=allow_fraction]'); if (c && !id && !F.frTouched && !c.disabled) c.checked = !!fracUom(t.value); }   // สินค้าใหม่: ตั้งให้ตามหน่วยจนกว่าผู้ใช้จะแตะสวิตช์เอง
+      else if (t.name === 'allow_fraction') F.frTouched = true;
+      else if (t.name === 'is_serial_tracked' && ent === 'product') { const c = sheetEl.querySelector('[name=allow_fraction]'), b = sheetEl.querySelector('[name=base_uom]'); c.disabled = t.checked; if (t.checked) c.checked = false; else if (!id && !F.frTouched) c.checked = !!fracUom(b.value); sheetEl.querySelector('#frhint').textContent = fracHint(t.checked); }
       else if (ent === 'issue_order' && t.name === 'order_type' && !id) { const n = sheetEl.querySelector('[name=issue_no]'); if (Object.values(F.nextNo).includes(n.value)) n.value = F.nextNo[t.value]; }
     },
     act: {
@@ -7298,7 +7341,13 @@ async function openForm(ent, id, saved, ret) {
         for (const f of E.fields.filter(x => x.req && !x.bit && !x.whs && !x.pin && !x.perms && !x.en)) { const v = d[f.n]; if (v == null || String(v).trim() === '') fail('REQUIRED', `ต้องใส่ ${f.l}`); }
         if (ent === 'issue_order') { if (d.order_type === 'SALES' && !d.customer_id) fail('REQUIRED', 'ใบขายต้องเลือกลูกค้า'); if (d.order_type === 'TRANSFER' && !d.to_wh_id) fail('REQUIRED', 'ใบโอนต้องเลือกคลังปลายทาง'); }
         if (E.lines) { F.lines = F.lines.filter(l => l.product_id); d.lines = F.lines; if (!F.lines.length) fail('REQUIRED', 'ต้องมีอย่างน้อย 1 รายการ'); F.lines.forEach((l, i) => { if (!(Number(l[E.qty]) > 0)) fail('BAD_QTY', `รายการ ${i + 1}: จำนวนต้องมากกว่า 0`); }); }
-        const o = await Repo.saveMaster(ent, d, App.ctx, key.v); done = true; Sheet.close(); Feedback.ok(o.name ? `บันทึกแล้ว ${o.name}` : 'บันทึกแล้ว');
+        const o = await Repo.saveMaster(ent, d, App.ctx, key.v).catch(e => {
+          if (e.code !== 'FRAC_USED') throw e;   // อธิบายตรงสวิตช์ ค้างไว้ให้อ่านทัน และเปิดสวิตช์กลับ
+          const [head, ...rest] = e.message.split(' · '), tip = rest.pop(), h = sheetEl.querySelector('#frhint'), old = sheetEl.querySelector('#frused'); if (old) old.remove();
+          sheetEl.querySelector('[name=allow_fraction]').checked = true; key.v = newKey('MST');
+          h.insertAdjacentHTML('beforebegin', `<div class="notice bad" id="frused">${ic('alert')}<div><b>${esc(head)}</b>${rest.map(x => `<div>• <span>${esc(x)}</span></div>`).join('')}<div>${esc(tip)}</div><div>ข้อมูลอื่นที่แก้ไว้ยังไม่บันทึก กดบันทึกอีกครั้ง</div></div></div>`);
+          sheetEl.querySelector('#frused').scrollIntoView({ block: 'center' }); Feedback.buzz('bad'); return null;
+        }); if (!o) return; done = true; Sheet.close(); Feedback.ok(o.name ? `บันทึกแล้ว ${o.name}` : 'บันทึกแล้ว');
         const s = await Repo.session(); App.user = s.users.find(u => u.user_id === App.user.user_id) || App.user; App.wh = s.warehouses.find(w => w.wh_id === App.wh.wh_id) || App.wh; App.header(); await saved();
       },
       async cancel() { if (!await Sheet.confirm(`ยกเลิก ${E.name(F.row)}?`, '<p>ใบที่ยกเลิกแล้วเปิดใหม่ไม่ได้</p>', 'ยกเลิกใบ', 'x', true)) return; done = true; await Repo.cancelDoc(ent, id, App.ctx, newKey('CXL')); Feedback.ok('ยกเลิกใบแล้ว'); await saved(); }
@@ -7595,7 +7644,7 @@ async function inventoryScreen(kind) {
   const sub = r => [esc(r.type), r.ptype && `ชนิด ${esc(r.ptype)}`, r.name && esc(r.name), r.where && esc(r.where), r.stacked_on && 'ซ้อนบน ' + esc(r.stacked_on), isP && r.items ? `${fmt(r.items)} รายการของ` : ''].filter(Boolean).join(' · ');
   const card = r => `<button class="card${r.loan ? ' t-warn' : ''}" data-act="open" data-id="${r.ref_id}" style="text-align:left;width:100%"><div class="row"><b class="mono grow cut">${esc(r.code)}</b>${r.loan ? '<span class="pill warn">ถูกยืม</span>' : '<span class="pill ok">อยู่คลัง</span>'}</div><div class="mute small">${sub(r)}</div>${r.loan ? `<div class="small">ยืมโดย <b>${esc(r.loan.borrower)}</b> · ${esc(r.loan.out_at.slice(0, 10))}${r.loan.due_date ? ' · กำหนดคืน ' + esc(r.loan.due_date) : ''}</div>` : ''}</button>`;
   S.html = () => split(masterMenuHtml(isP ? 'pallets' : 'assets'), `<div>${top_(isP ? 'พาเลท (LPN)' : 'ทรัพย์สิน', `${fmt(S.rows.length)} ${isP ? 'ใบ' : 'รายการ'} · ถูกยืม ${fmt(S.rows.filter(r => r.loan).length)}`, 'back1')}</div>
-    ${isP ? act(btn('mk', 'pallet', 'สร้างเลข LPN')) : act(btn('add', 'plus', 'เพิ่มอุปกรณ์'))}${isP ? `<div class="btns">${btn('types', 'box', 'ชนิดพาเลท', { main: false })}${S.rows.some(r => !/^LPN-[A-Z0-9]+-\d+$/.test(r.code)) ? btn('renum', 'pallet', 'แปลงเลข LPN เก่า', { main: false }) : ''}</div>` : ''}
+    ${isP ? act(btn('mk', 'pallet', 'สร้างเลข LPN')) : act(btn('add', 'plus', 'เพิ่มอุปกรณ์'))}${isP ? `<div class="btns">${btn('types', 'box', 'ชนิดพาเลท', { main: false })}${App.can('master') && S.rows.some(r => !/^LPN-[A-Z0-9]+-\d+$/.test(r.code)) ? btn('renum', 'pallet', 'แปลงเลข LPN เก่า', { main: false }) : ''}</div>` : ''}
     ${DF.bar(S.rows)}<div class="cards">${Paged.rows(`inv|${kind}|${DF.F.t}|${DF.F.s}`, DF.apply(S.rows), card) || empty(isP ? 'pallet' : 'truck', DF.on() ? 'ไม่พบที่ตรง ลองล้างตัวกรอง' : 'ยังไม่มีรายการ')}</div>`, true);
   S.act = {
     add: () => itemForm(null, reload),
@@ -7676,6 +7725,7 @@ async function runSelfTest() {
       async recv(lines, po = 4) { for (const l of lines) await R.addReceiptLine({ po_id: po, location_id: 102, ...l }, OP, newKey('T')); const d = await R.getPO(po, OP); return { d, post: (k = newKey('T')) => R.receive({ gr_id: d.gr.gr_id, versions: d.versions }, OP, k) }; } };
     try { await fn(t); is(integrity(db()), [], 'ความสอดคล้องหลังจบ'); out.push({ rule, name, ok: true }); } catch (e) { out.push({ rule, name, ok: false, msg: e.message }); }
   };
+  const setP = (t, id, x) => { const d = t.db(); Object.assign(d.product.find(p => p.product_id === id), x); t.store.save(d); };
   const LBL = { product_id: 1002, uom_code: 'ROLL', lot_no: 'LOT-T1' }, BOX = { product_id: 1003, uom_code: 'CTN' };
   await T('Seed', 'ข้อมูลตัวอย่างสอดคล้องกันทุกตาราง', async t => { is(Object.keys(t.db()).filter(k => TABLES.includes(k)).length, 19 + ADDED_TABLES.length, 'จำนวนตาราง (rev.2 19 + ที่เพิ่ม)'); });
   await T('R1', 'รับเข้าเขียนทั้ง inventory และ ledger', async t => { const n = t.db().inventory_transaction.length, { post } = await t.recv([{ ...LBL, qty: 10 }, { ...BOX, qty: 1 }]); is(t.db().inventory_transaction.length, n, 'ฉบับร่างต้องไม่กระทบสต็อก'); await post(); is(t.db().inventory_transaction.length, n + 2, 'txn'); is(t.db().inventory.filter(i => i.location_id === 102).map(i => i.on_hand_qty), [10, 24], 'ยอด'); });
@@ -7689,7 +7739,7 @@ async function runSelfTest() {
   await T('R4', 'หยิบด้วยข้อมูลเก่าถูกปฏิเสธ', async t => { const d = await t.R.getIssue(8, OP); await t.R.adjust({ stock_id: 2, counted_qty: 100, reason_code: 'LOST', versions: t.ver() }, SUP, 'A'); await t.no('VERSION', () => t.R.pick({ alloc_id: 2, qty_base: 2, versions: d.versions }, OP, 'B')); });
   await T('R5', 'ย้ายไปที่มีของเดิม รวมเข้าแถวเดียว', async t => { const m = k => t.R.move({ stock_id: 3, qty: 4, to_location_id: 102, versions: t.ver() }, OP, k); await m('A'); await m('B'); const r = t.db().inventory.filter(i => i.location_id === 102); is(r.length, 1, 'จำนวนแถว'); is(r[0].on_hand_qty, 8, 'ยอดรวม'); });
   await T('R6', 'รับ 2 CTN = 48 EA', async t => { const { post } = await t.recv([{ ...BOX, qty: 2 }]); await post(); is(t.db().inventory.find(i => i.product_id === 1003 && i.location_id === 102).on_hand_qty, 48, 'หน่วยฐาน'); is(t.db().po_line.find(l => l.po_id === 4 && l.line_no === 3).received_qty, 2, 'received_qty'); });
-  await T('R6', 'ทศนิยม 0.1 + 0.2 = 0.3', async t => { const { post } = await t.recv([{ ...LBL, qty: .1 }, { ...LBL, qty: .2 }]); await post(); is(t.db().inventory.find(i => i.location_id === 102).on_hand_qty, .3, 'ยอด'); });
+  await T('R6', 'ทศนิยม 0.1 + 0.2 = 0.3', async t => { setP(t, 1002, { allow_fraction: 1 }); const { post } = await t.recv([{ ...LBL, qty: .1 }, { ...LBL, qty: .2 }]); await post(); is(t.db().inventory.find(i => i.location_id === 102).on_hand_qty, .3, 'ยอด'); });
   await T('R7', 'รับเกิน PO ถูกปฏิเสธ (รวมยอดในร่าง)', async t => { await t.no('OVER_PO', () => t.R.addReceiptLine({ po_id: 4, ...LBL, qty: 51, location_id: 102 }, OP, 'A')); await t.recv([{ ...LBL, qty: 45 }]); await t.no('OVER_PO', () => t.R.addReceiptLine({ po_id: 4, ...LBL, qty: 6, location_id: 102 }, OP, 'B')); });
   await T('R7', 'สถานะ PO: OPEN → PARTIAL → CLOSED', async t => { const st = () => t.db().purchase_order.find(p => p.po_id === 4).po_status, sn = Array.from({ length: 10 }, (_, i) => 'NEW' + i); is((await (await t.recv([{ ...LBL, qty: 50 }])).post()).po_status, 'PARTIAL', 'รอบแรก'); await (await t.recv([{ ...BOX, qty: 5 }, { product_id: 1001, serials: sn }])).post(); is(st(), 'CLOSED', 'ครบ'); await t.no('PO_CLOSED', () => t.R.addReceiptLine({ po_id: 4, ...LBL, qty: 1, location_id: 102 }, OP, 'Z')); });
   await T('R8', 'จอง FIFO: lot เก่าหมดก่อนแล้วจึง lot ใหม่', async t => { await t.R.allocate({ issue_order_id: 10, versions: t.ver() }, OP, 'A'); is(t.db().issue_allocation.filter(a => a.issue_order_id === 10 && a.line_no === 1).map(a => [a.stock_id, a.alloc_qty_base]), [[2, 148], [3, 12]], 'การจอง'); is(t.stock(2).allocated_qty, 150, 'allocated'); });
@@ -7851,6 +7901,51 @@ async function runSelfTest() {
     await t.R.startCount({ location_id: 101 }, A, 'D3'); is((await t.R.stockView('l', 101, A)).rows.every(r => r.counting === 1), true, 'แถวบอกว่ากำลังนับ');
     await t.no('COUNT_LOCK', () => t.R.destWarnings({ location_id: 101, product_ids: [], lot_ids: [], adds: [] }, A));
   });
+  /* v.442: สวิตช์ "ใส่จำนวนเป็นเศษได้" ที่สินค้า (allow_fraction) */
+  const FR = (t, id) => t.db().product.find(p => p.product_id === id).allow_fraction;
+  await T('v442', 'ใส่เศษได้: ค่าเริ่มต้นตามหน่วยฐาน เปลี่ยนเองได้ สินค้า S/N ปิดเสมอ', async t => {
+    const mk = async (sku, x) => FR(t, (await t.R.saveMaster('product', { sku, product_name: sku, base_uom: 'EA', ...x }, SUP, sku)).id);
+    is([await mk('F1', {}), await mk('F2', { base_uom: 'KG' }), await mk('F3', { base_uom: 'm' }), await mk('F4', { base_uom: 'ZZZ' })], [0, 1, 1, 0], 'ตามหน่วย');
+    is([await mk('F5', { allow_fraction: 1 }), await mk('F6', { base_uom: 'KG', allow_fraction: 0 }), await mk('F7', { base_uom: 'KG', is_serial_tracked: 1, allow_fraction: 1 })], [1, 0, 0], 'เลือกเอง / S/N');
+  });
+  await T('v442', 'ใส่เศษได้: นำเข้าช่องว่างใช้ค่าตามหน่วย ของเดิมไม่เปลี่ยน', async t => {
+    await t.R.importMaster('product', [{ sku: 'I1', product_name: 'a', base_uom: 'KG', allow_fraction: '' }, { sku: 'I2', product_name: 'b', base_uom: 'EA' }, { sku: 'I3', product_name: 'c', base_uom: 'EA', allow_fraction: '1' }], SUP, 'A');
+    await t.R.importMaster('product', [{ sku: 'I3', product_name: 'c2', allow_fraction: '' }], SUP, 'B');
+    is(['I1', 'I2', 'I3'].map(k => t.db().product.find(p => p.sku === k).allow_fraction), [1, 0, 1], 'นำเข้า');
+  });
+  await T('v442', 'ใส่เศษไม่ได้: สร้างใบและรับของเป็นเศษถูกปฏิเสธ แต่ครึ่งหน่วยใหญ่ที่ลงตัวผ่าน', async t => {
+    const u = t.db().product_uom.find(x => x.product_id === 1003 && !x.is_base), po = (q, uom, k) => t.R.saveMaster('purchase_order', { po_no: 'PO-' + k, supplier_id: 1, ordered_at: now(), ordered_by: 15, lines: [{ product_id: 1003, uom_code: uom, ordered_qty: q }] }, SUP, k);
+    await t.no('NO_FRACTION', () => po(1.5, 'EA', 'A')); await t.no('NO_FRACTION', () => po(.001, u.uom_code, 'B')); const o = await po(.5, u.uom_code, 'C');
+    await t.no('NO_FRACTION', () => t.R.addReceiptLine({ po_id: o.id, product_id: 1003, uom_code: 'EA', qty: 1.5, location_id: 102 }, OP, 'D')); await t.R.addReceiptLine({ po_id: o.id, product_id: 1003, uom_code: u.uom_code, qty: .5, location_id: 102 }, OP, 'E');
+    await t.no('NO_FRACTION', () => t.R.saveMaster('issue_order', { issue_no: 'SO-F', order_type: 'WITHDRAW', required_at: now(), lines: [{ product_id: 1003, uom_code: 'EA', required_qty: 2.5 }] }, SUP, 'F'));
+  });
+  await T('v442', 'ใส่เศษไม่ได้: หยิบ แพ็ค เอาออก ย้าย เป็นเศษถูกปฏิเสธ', async t => {
+    await t.no('NO_FRACTION', () => t.R.pick({ alloc_id: 2, qty_base: 1.5, versions: t.ver() }, OP, 'A')); await t.no('NO_FRACTION', () => t.R.pickMany({ alloc_ids: [2], qty_base: 1.5, versions: t.ver() }, OP, 'A2'));
+    await t.R.pick({ alloc_id: 2, qty_base: 2, versions: t.ver() }, OP, 'B'); const b = await t.R.addPackage({ issue_order_id: 8 }, OP, 'C');
+    await t.no('NO_FRACTION', () => t.R.packItem({ pkg_id: b.pkg_id, product_id: 1002, qty_base: .5 }, OP, 'D')); await t.R.packItem({ pkg_id: b.pkg_id, product_id: 1002, qty_base: 2 }, OP, 'E');
+    await t.no('NO_FRACTION', () => t.R.packRemove({ pl_id: t.db().ship_package_line.slice(-1)[0].pl_id, qty_base: .5 }, OP, 'F'));
+    await t.no('NO_FRACTION', () => t.R.move({ stock_id: 3, qty: 1.5, to_location_id: 102, versions: t.ver() }, OP, 'G')); await t.no('NO_FRACTION', () => t.R.learnEpc({ epcs: ['E2801160AAAA11110000AB01'], product_id: 1002, qty_each: 1.5 }, ADM, 'H'));
+  });
+  await T('v442', 'ใส่เศษไม่ได้: ปรับยอดและนับเป็นเศษถูกปฏิเสธ เปิดสวิตช์แล้วผ่าน', async t => {
+    const adj = (q, k) => t.R.adjust({ stock_id: 3, counted_qty: q, reason_code: 'COUNT', versions: t.ver() }, SUP, k), was = t.stock(3).on_hand_qty;
+    await t.no('NO_FRACTION', () => adj(was - .5, 'A')); await t.no('NO_FRACTION', () => t.R.requestAdjust({ stock_id: 3, counted_qty: 1.5, reason_code: 'COUNT', versions: t.ver() }, SUP, 'A2'));
+    const c = await t.R.startCount({ location_id: 101 }, ADM, 'B'), l = t.db().count_line.find(x => x.task_id === c.task_id && x.product_id === 1002);
+    await t.no('NO_FRACTION', () => t.R.saveCount({ task_id: c.task_id, line_no: l.line_no, counted_qty: 1.5 }, OP, 'C'));
+    const pid = t.stock(3).product_id; setP(t, pid, { allow_fraction: 1 }); await adj(was - .5, 'D'); is(t.stock(3).on_hand_qty, r3(was - .5), 'เปิดแล้วปรับเป็นเศษได้');
+  });
+  await T('v442', 'ใส่เศษได้: ข้อมูลเดิมที่มียอดเป็นเศษเปิดสวิตช์ให้เอง ที่เหลือตามหน่วย', async t => {
+    const d = t.db(); d.product.forEach(p => { delete p.allow_fraction; }); const row = d.inventory.find(i => i.stock_id === 3); row.on_hand_qty = 7.5; d.product.find(p => p.product_id === 1001).base_uom = 'KG';
+    migrate(d); const g = id => d.product.find(p => p.product_id === id).allow_fraction; is([g(row.product_id), g(row.product_id === 1002 ? 1003 : 1002), g(1001)], [1, 0, 0], 'เศษ / ชิ้น / S/N');
+  });
+  await T('v442', 'ปิดสวิตช์ใส่เศษไม่ได้ถ้ายังมียอดหรือใบที่เป็นเศษ และบอกว่าอยู่ที่ไหน', async t => {
+    const pid = t.stock(3).product_id, code = t.db().location.find(l => l.location_id === t.stock(3).location_id).loc_code, was = t.stock(3).on_hand_qty; setP(t, pid, { allow_fraction: 1 });
+    const off = k => { const p = t.db().product.find(x => x.product_id === pid); return t.R.saveMaster('product', { ...p, allow_fraction: 0, uoms: t.db().product_uom.filter(u => u.product_id === pid && !u.is_base) }, SUP, k); };
+    const adj = (q, k) => t.R.adjust({ stock_id: 3, counted_qty: q, reason_code: 'COUNT', versions: t.ver() }, SUP, k); await adj(was - .5, 'A');
+    await t.no('FRAC_USED', () => off('B')); let m = ''; try { await off('B2'); } catch (e) { m = e.message; } is(m.includes(code), true, 'บอกช่อง: ' + m);
+    await adj(was, 'C'); const o = await t.R.saveMaster('purchase_order', { po_no: 'PO-FR', supplier_id: 1, ordered_at: now(), ordered_by: 15, lines: [{ product_id: pid, uom_code: t.db().product.find(x => x.product_id === pid).base_uom, ordered_qty: 1.5 }] }, SUP, 'D');
+    m = ''; try { await off('E'); } catch (e) { m = e.message; } is(m.includes('PO-FR'), true, 'บอกใบ: ' + m); await t.R.cancelDoc('purchase_order', o.id, SUP, 'F'); const so = await t.R.saveMaster('issue_order', { issue_no: 'WD-FR', order_type: 'WITHDRAW', required_at: now(), lines: [{ product_id: pid, uom_code: t.db().product.find(x => x.product_id === pid).base_uom, required_qty: 2.5 }] }, SUP, 'I');
+    m = ''; try { await off('J'); } catch (e) { m = e.message; } is(m.includes('WD-FR'), true, 'บอกใบเบิก: ' + m); await t.R.cancelDoc('issue_order', so.id, SUP, 'L'); await off('G'); is(FR(t, pid), 0, 'ปิดได้');
+  });
   await T('Pack', 'ชื่อหน่วยใหญ่ซ้ำกับ base_label: ห้ามบันทึก และ packs ไม่โชว์แพ็ก+แพ็ก', async t => {
     await t.no('BAD_UOM', () => t.R.saveMaster('product', { sku: 'DUP-UOM', product_name: 'ถ่าน', base_uom: 'EA', base_label: 'แพ็ก', uoms: [{ uom_code: 'PACK', qty_per_base: 12 }] }, SUP, 'A'));
     const u = [{ uom_code: 'EA', qty_per_base: 1, is_base: 1 }, { uom_code: 'PACK', qty_per_base: 12, is_base: 0 }];
@@ -7955,6 +8050,19 @@ async function runSelfTest() {
     is([o.n > 0, t.db().location.filter(l => l.length_mm === 1300 && l.width_mm === 1100 && l.height_mm === 1500).length === o.n], [true, true], 'ทุกช่องในแร็คได้ขนาด และไม่กระทบช่องอื่น');
     await t.no('BAD_VALUE', () => t.R.setRackSize({ zone: 'A', rack: 'A-01', length_mm: '1300', width_mm: '' }, ADM, 'RS2'));
   });
+  await T('Cost', 'ยกเลิกใบรับ: ต้นทุนเฉลี่ยกลับค่าเดิม', async t => {
+    const d = t.db(); d.product.find(p => p.product_id === 1002).unit_cost = 10; d.po_line.find(l => l.po_id === 4 && l.line_no === 2).unit_cost = 40; t.store.save(d);
+    const { post } = await t.recv([{ ...LBL, qty: 50 }]); const g = (await post()).gr_no, id = t.db().goods_receipt.find(x => x.gr_no === g).gr_id, mid = t.db().product.find(p => p.product_id === 1002).unit_cost;
+    await t.R.reverseGR(id, SUP, 'V'); is([mid > 10, Math.abs(t.db().product.find(p => p.product_id === 1002).unit_cost - 10) < .01], [true, true], 'กลับค่าเดิม');
+  });
+  await T('Out', 'โอนคลัง: ปิดรับทั้งที่ของมาไม่ครบ ยังขึ้นรายงานระหว่างทาง', async t => {
+    await t.R.saveMaster('issue_order', { order_type: 'TRANSFER', issue_no: 'TR-S', required_at: '2026-12-09 10:00', to_wh_id: 2, lines: [{ product_id: 1002, uom_code: 'ROLL', required_qty: 10 }] }, SUP, 'A');
+    const id = t.db().issue_order.find(o => o.issue_no === 'TR-S').issue_order_id; await t.R.allocate({ issue_order_id: id, versions: t.ver() }, OP, 'B');
+    const al = t.db().issue_allocation.find(a => a.issue_order_id === id); await t.R.pick({ alloc_id: al.alloc_id, qty_base: 10, versions: t.ver() }, OP, 'C'); await t.R.ship({ issue_order_id: id }, OP, 'D');
+    const d = t.db(), po = d.purchase_order.find(p => p.po_type === 'TRANSFER' && p.ref_issue_id === id); po.po_status = 'CLOSED'; t.store.save(d);
+    const r = (await t.R.report('transit', {}, SUP)).rows.find(x => x.no === 'TR-S'); is([!!r, r && r.short], [true, true], 'ขึ้นว่าขาด');
+  });
+  await T('LpnRenum', 'แปลงเลข LPN ทั้งคลัง: พนักงานคลังทำไม่ได้', async t => { await t.no('FORBIDDEN', () => t.R.palletRenumber(OP, 'RNOP')); });
   await T('LpnRenum', 'แปลงเลข LPN เก่าเป็นรูปแบบใหม่ เลขเดิมยังยิงเจอ', async t => {
     const o = await t.R.palletRenumber(ADM, 'RN1'), d = t.db(), p = d.pallet.find(x => x.old_lpn === 'LPN0000001');
     is([o.n > 0, !!p && /^LPN-[A-Z0-9]+-\d{6}$/.test(p.lpn), (await t.R.palletRenumber(ADM, 'RN2')).n], [true, true, 0], 'แปลงแล้วไม่ซ้ำ');
@@ -8369,7 +8477,7 @@ async function runSelfTest() {
     await R.ship({ issue_order_id: 7 }, OP, 'R'); is(st(), 'SHIPPED', 'ส่งได้เมื่อแพ็คครบ');
   });
   await T('Pack', 'ของไม่มี S/N: ไม่เกินที่หยิบ รวมแถวเดียวตาม lot ที่หยิบ เอาออกบางส่วนได้ ใบที่ไม่บังคับแพ็คแต่เริ่มแพ็คแล้วต้องครบ', async t => {
-    const { R } = t; await R.pick({ alloc_id: 2, qty_base: 2, versions: t.ver() }, OP, 'A');
+    setP(t, 1002, { allow_fraction: 1 }); const { R } = t; await R.pick({ alloc_id: 2, qty_base: 2, versions: t.ver() }, OP, 'A');
     const b = await R.addPackage({ issue_order_id: 8 }, OP, 'B'), pk = q => R.packItem({ pkg_id: b.pkg_id, product_id: 1002, qty_base: q }, OP, 'Q' + q);
     await t.no('BAD_QTY', () => pk(0)); await t.no('OVER_PICKED', () => pk(3));
     await t.no('FORBIDDEN', () => R.packItem({ pkg_id: b.pkg_id, product_id: 1002, qty_base: 1 }, VW, 'C'));
@@ -9451,6 +9559,8 @@ const DevLocal = {
 Object.assign(EN, {'หมดอายุ': 'Expires', 'ถ้ายังรับไม่ครบ กลับไปรับต่อได้ที่หน้ารับของ': 'If not fully received, continue from the Receive screen', 'ตกลง': 'OK', 'ผลงานตามกะ / รายคน': 'Output by shift / person', 'ผลงานรายคน': 'Output by person', 'ยังไม่ได้ตั้งกะงาน จึงแสดงผลงานรายคนรายวัน ถ้าต้องการแยกตามกะ ไปตั้งที่ ข้อมูลหลัก → กะงาน': 'No shifts set, so output is shown per person per day. To split by shift, add shifts under Master data → Shifts', 'ยังไม่มีกะงาน กดปุ่ม + มุมขวาล่างเพื่อเพิ่มกะ เช่น กะเช้า 08:00–17:00 ถ้าไม่แบ่งกะไม่ต้องเพิ่ม': 'No shifts yet. Tap + at bottom right to add one, e.g. Morning 08:00–17:00. Skip if you do not use shifts', 'กด X = เลื่อนแจ้งเตือน งานยังอยู่ในหน้าติดตาม/งาน': 'X snoozes the alert; the task stays in Follow-up/Work', 'ไม่มีงานค้าง': 'Nothing pending', 'ใส่ได้เฉพาะตัวเลข 0 ขึ้นไป (ห้ามติดลบ ห้ามมีตัวอักษร)': 'Numbers only, 0 or more', 'ใส่ได้เฉพาะตัวเลข': 'Numbers only', 'ยอดสูงมาก ตรวจอีกครั้ง': 'Very high number, check again', 'ไม่พบสินค้าที่ตรงกับคำที่พิมพ์ ลองพิมพ์คำอื่น หรือลบคำค้นหาออก': 'No product matches. Try another word or clear the search', 'ยิง S/N อย่างน้อย 1 ตัวก่อน': 'Scan at least 1 S/N first'});
 Object.assign(EN, {"ซ้อมยิงบาร์โค้ด": "Scan practice", "เปิดบน PC ให้ PDA ยิงจอ จบแล้วคืนข้อมูลเดิม": "Open on a PC, scan the screen with the PDA. Data is restored afterwards", "ส่งออกไฟล์ Excel ให้โปรแกรมพิมพ์": "Export an Excel file for the label software", "กรองรายการ พิมพ์เพื่อค้นหา": "Type to filter the list", "แปลงเลข LPN เก่า": "Convert old LPN numbers", "เพิ่มอุปกรณ์": "Add equipment", "ยังไม่มีรายการ": "Nothing here yet", "Admin ทำได้ทุกอย่างเสมอ": "Admin can always do everything", "เปิดหน้านี้บน PC แล้วเอา PDA ยิงจอ": "Open this page on a PC and scan the screen with the PDA", "ยังไม่ได้เริ่มซ้อม": "Practice not started", "เริ่มซ้อม": "Start practice", "ซ้อมรับของ": "Receiving practice", "ข้อมูลตรงกับ PO และสินค้าจริงในระบบ": "Uses the real POs and products in the system", "ไปรับของ PO นี้": "Receive this PO", "1) ยิงเลข PO ที่หน้ารับเข้า": "1) Scan the PO number on the Receive screen", "เลข PO": "PO number", "2) ยิงสินค้าที่ค้างรับ": "2) Scan the products still to receive", "3) ซ้อมปัญหา": "3) Practise problems", "รหัสที่ระบบไม่รู้จัก": "Code the system does not know", "ยิงแล้วระบบควรบอกว่าไม่พบสินค้า": "The system should say product not found", "รหัสที่ไม่มีในระบบ": "Unknown code", "ไปที่": "Go to", "วางพื้น": "Floor", "กองรวม": "Loose stock", "ยังไม่ได้นับ": "Not counted yet", "ฝึกทำจริงบนข้อมูลตัวอย่างก่อนเริ่มงาน": "Practise on sample data before you start", "ฝึกทำจริง": "Hands-on practice", "ระบบชี้ให้กดทีละขั้นบนข้อมูลตัวอย่าง ไม่กระทบข้อมูลจริง": "The system points to each step on sample data. Real data is not touched", "ไม่มีช่อง": "No location", "ทุกบทบาท": "All roles", "เพิ่มหมวดสินค้า": "Add category", "เพิ่มกะงาน": "Add shift", "เพิ่มจุดสั่งซื้อรายคลัง": "Add reorder point", "ไม่พบของ": "Item not here", "ไม่ใช่ช่องนี้": "Wrong location", "ยิงสินค้า": "Scan the product", "สรุปการหยิบ": "Pick summary", "ใส่จำนวนแทนการยิง": "Enter the quantity instead of scanning each piece", "น้ำหนักใส่เป็นตัวเลข เช่น 3.5 หรือเว้นว่าง": "Enter the weight as a number, e.g. 3.5, or leave it blank", "ช่องนี้กำลังนับสต็อก ยังหยิบไม่ได้จนกว่าหัวหน้าจะอนุมัติผลนับ": "This location is being counted. You can pick after the count is approved", "เก็บที่ไหน?": "Where to put it?", "สรุปการย้าย": "Move summary", "ปลายทางเป็นที่เดิม": "That is the same place", "ช่องว่าง": "empty location", "ขึ้นพาเลท (LPN)": "Put on a pallet (LPN)", "แจ้งของไม่ตรง": "Report a mismatch", "ระบุพาเลทที่มีของนี้อยู่แล้ว": "Set the pallet this is already on", "ไม่มีของรอเก็บ": "Nothing to put away", "ใส่จำนวนของอะไร?": "Quantity of which item?", "ยังว่าง ยิงของลงกล่องนี้": "Empty. Scan items into this box", "แพ็คครบแล้ว กดส่งออกได้": "All packed. You can ship now", "สรุปส่งออก": "Shipping summary", "ยืนยันแล้วแก้ไม่ได้": "Cannot be changed after you confirm", "จองครบแล้ว": "All reserved", "ส่งไม่ครบ": "Short shipment"});
 EN_PAT.unshift([/^หยิบกี่\s*(.+)\?$/, "How many $1 to pick?"], [/^ย้ายกี่\s*(.+)\?$/, "How many $1 to move?"], [/^หยิบ (\d+) จาก (\d+)$/, "Pick $1 of $2"], [/^ขั้น (\d+) จาก (\d+)$/, "Step $1 of $2"], [/^ใช้ไม่ได้ (.+)$/, "Unusable $1"], [/^อีก (.+) เบิกไม่ได้ \(.+\)$/, "$1 more cannot be issued (on hold, damaged or expired)"], [/^สั่งเมื่อต่ำกว่า (.+)$/, "reorder below $1"], [/^ด่วน \/ เลยกำหนด · (\d+)$/, "Urgent / overdue \u00b7 $1"], [/^เบิก \(WITHDRAW\) · (\d+)$/, "Withdraw \u00b7 $1"], [/^สวัสดี (.+)$/, "Hello $1"], [/^แจ้งเตือน (\d+) รายการ$/, "$1 alerts"], [/^ดูหน่วยของ (.+)$/, "Units of $1"], [/^ถูกยืม (\d+)$/, "on loan $1"], [/^หมดอายุ (\d{4}-.+)$/, "Expires $1"], [/^ยังนับไม่ครบ (\d+) จาก (\d+) รายการ.*$/, "$1 of $2 items not counted. Tap a row and enter the quantity you counted"], [/^(\d+) ชั้น · (\d+) ช่อง \/ ชั้น$/, "$1 levels \u00b7 $2 per level"], [/^(\d+) \/ (\d+) ช่อง$/, "$1 / $2 locations"], [/^(\d+) \/ (\d+) ตำแหน่ง$/, "$1 / $2 spots"], [/^วางพื้น · (\d+) ตำแหน่ง$/, "Floor \u00b7 $1 spots"], [/^ย่อ (.+)$/, "Collapse $1"], [/^(\d+) คลัง$/, "$1 warehouses"], [/^ทุกคลัง$/, "All warehouses"], [/^เกินที่หยิบ ใส่ได้อีก (.+)$/, "More than picked. You can add $1"], [/^(\S+) กำลังนับสต็อก รอให้อนุมัติผลนับก่อน$/, "$1 is being counted. Wait until the count is approved"], [/^เกินที่จอง (.+)$/, "More than reserved ($1)"], [/^ขาด (.+) จะปลดจองส่วนนี้$/, "Short $1. The rest will be released"], [/^หยิบแล้ว (.+)$/, "Picked $1"], [/^ย้าย (.+) ไป (.+)$/, "Moved $1 to $2"], [/^จาก (\S+)$/, "From $1"], [/^ส่งออกแล้ว (.+)$/, "Shipped $1"], [/^เกินที่โอนมา รับได้อีก (.+)$/, "More than transferred. You can receive $1"]);
+Object.assign(EN, { 'ใส่จำนวนเป็นเศษได้ (เช่น 1.5)': 'Allow fractional quantity (e.g. 1.5)', 'สินค้า S/N ใส่ได้เฉพาะจำนวนเต็ม': 'Serial-tracked products use whole numbers only', 'ปิด = ใส่ได้เฉพาะจำนวนเต็ม กันพิมพ์ผิด เหมาะกับของที่นับเป็นชิ้น · เปิด = ของที่ชั่ง ตวง หรือตัดแบ่ง': 'Off = whole numbers only, for items counted by piece · On = items that are weighed, measured or cut', 'ใส่ได้เฉพาะจำนวนเต็ม': 'Whole numbers only', 'ยังปิดสวิตช์ใส่เศษไม่ได้ เพราะยังมีเศษค้างอยู่': 'Cannot turn this off yet. Fractions remain:', 'ทำให้เป็นจำนวนเต็มหรือจบใบก่อน แล้วค่อยปิด': 'Make them whole numbers or finish the documents first', 'คำขอปรับยอดยังรออนุมัติ': 'Adjustment request awaiting approval', 'แท็ก RFID ที่สอนไว้': 'Saved RFID tag', 'ของขาด': 'Short', 'ข้อมูลอื่นที่แก้ไว้ยังไม่บันทึก กดบันทึกอีกครั้ง': 'Your other changes are not saved yet. Tap Save again', 'ต้องเป็นจำนวนเต็ม ถ้าต้องใส่เศษ แจ้งหัวหน้า': 'Whole numbers only. If you need fractions, ask a supervisor' });
+EN_PAT.unshift([/^ต้องเป็นจำนวนเต็ม \((.+)\) ถ้าต้องใส่เศษ .+$/, 'Whole numbers only ($1). If you need fractions, ask a supervisor'], [/^(.+) ไม่ใช่จำนวนเต็ม สินค้านี้ใส่เศษไม่ได้ ถ้าต้องใส่ ให้หัวหน้าเปิด .+$/, '$1 is not a whole number. This product does not allow fractions. If needed, ask a supervisor to turn on "Allow fractional quantity" on the product page'], [/^ช่อง (\S+) เหลือ (.+)$/, 'Location $1 has $2'], [/^ใบสั่งซื้อ (\S+) ยังรับไม่ครบ$/, 'PO $1 is not fully received'], [/^ใบรับเข้า (\S+) ยังรับไม่ครบ$/, 'Inbound $1 is not fully received'], [/^ใบรับ (\S+) ยังไม่ยืนยัน$/, 'Receipt $1 is not confirmed'], [/^ใบเบิก (\S+) ยังไม่ส่งออก$/, 'Issue $1 is not shipped'], [/^ใบนับช่อง (\S+) ยังไม่จบ$/, 'Count of $1 is not finished'], [/^S\/N (\S+) ไม่เคยอยู่ในระบบ ตรวจว่าเป็นของที่เราขายจริง$/, 'S/N $1 is not known to the system. Check that we really sold it'], [/^ปิดรับ ขาด (.+)$/, 'Closed, short $1']);
 I18N.init();
 DevLocal.init();
 App.start();
