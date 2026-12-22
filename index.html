@@ -1054,7 +1054,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.447';
+const APP_VER = '2026.12.10.448';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1517,6 +1517,7 @@ function integrity(db) {
    ctx = { user_id, wh_id } (ของจริงมาจาก token)
    versions = { stock_id: version } ที่ UI อ่านมา ส่งกลับไปตรวจ optimistic lock (R4)
    ===================================================================== */
+const MASTER_DATE = { purchase_order: 'ordered_at', issue_order: 'required_at' };
 /** ตารางที่ลบได้: cols = ชื่อคอลัมน์ที่ชี้มาหาแถวนี้ · own = ค่าตั้งของแถวเอง ลบตามไป ไม่นับว่าถูกใช้ */
 const DEL_RULES = {
   warehouse: { cols: ['wh_id', 'to_wh_id', 'default_wh_id'], own: ['user_warehouse'], att: 'WAREHOUSE' },
@@ -3362,7 +3363,8 @@ function createRepo(store) {
       const E = ENT[ent] || fail('NOT_FOUND', 'ไม่พบหมวดข้อมูล'); o = o || {};
       const all = await api.listMaster(ent, ctx), { off, lim } = pageArgs(o), q = norm(o.q), sts = masterSts(ent, E, all), sf = o.s ? sts.find(x => x[0] === o.s) : null;
       const types = {}, groups = {}; all.forEach(r => { const t = masterType(ent, r); if (t != null) types[t] = (types[t] || 0) + 1; });
-      const hit = all.filter(r => (!o.t || masterType(ent, r) === o.t) && (!sf || sf[1](r)) && (!q || norm(`${E.name(r)} ${E.sub(r)} ${r.name_en || ''}`).includes(q))).sort(masterSort(ent));
+      const since = o.d && MASTER_DATE[ent] ? sinceDay(o.d) : '';
+      const hit = all.filter(r => (!since || String(r[MASTER_DATE[ent]] || '').slice(0, 10) >= since) && (!o.t || masterType(ent, r) === o.t) && (!sf || sf[1](r)) && (!q || norm(`${E.name(r)} ${E.sub(r)} ${r.name_en || ''}`).includes(q))).sort(masterSort(ent));
       hit.forEach(r => masterGroups(ent, r).forEach(k => { groups[k] = (groups[k] || 0) + 1; }));
       return { rows: hit.slice(off, off + lim), off, total: hit.length, count: all.length, types, sts: Object.fromEntries(sts.map(([k, f]) => [k, all.filter(f).length])), groups };
     },
@@ -4508,7 +4510,7 @@ Object.assign(EN, {"รับคืนสินค้า": "Returns", "หน้
 Object.assign(EN, {"แจ้งปัญหา": "Report a problem", "ส่งเรื่องให้หัวหน้า ระบบแนบข้อมูลเครื่องให้": "Send it to your supervisor; device details are attached", "เรื่อง": "Topic", "ยิงบาร์โค้ด / RFID ไม่ติด": "Barcode / RFID will not scan", "ยอดสต็อกไม่ตรง": "Stock count is wrong", "แอปช้า ค้าง หรือต่อเซิร์ฟเวอร์ไม่ได้": "App is slow, frozen or cannot reach the server", "เรื่องอื่น ๆ": "Something else", "เล่าสั้น ๆ ว่าเกิดอะไรขึ้น": "Briefly, what happened?", "ระบบแนบให้เอง: ชื่อคุณ คลัง เวลา หน้าที่เปิดอยู่ รุ่นเครื่อง เวอร์ชันแอป และข้อความผิดพลาดล่าสุด · ถ้างานหยุดอยู่ ให้โทรหาหัวหน้าด้วย": "Attached automatically: your name, warehouse, time, open page, device model, app version and latest errors · if work is stopped, also phone your supervisor.", "ส่งเรื่อง": "Send", "แจ้งปัญหาจากผู้ใช้": "Problems reported by users", "รายการที่ผู้ใช้ส่งมา": "Reports sent by users", "ยังไม่ปิด": "Not closed", "ไม่มีเรื่องที่แจ้งมา": "No reports", "บันทึก / ผลการแก้": "Note / resolution", "ใหม่": "New", "กำลังดู": "In progress", "ปิดแล้ว": "Closed", "จากผู้ใช้ในคลังนี้": "From users in this warehouse", "ยังไม่หายหรือผิดปกติ: กดปุ่มชื่อผู้ใช้มุมขวาบน → \"แจ้งปัญหา\" เล่าสั้น ๆ ระบบแนบข้อมูลเครื่องให้เอง ถ้างานหยุดอยู่ให้โทรหาหัวหน้าด้วย": "Still not fixed or odd: tap your name at the top right → \"Report a problem\", describe it briefly; device details are attached automatically. If work is stopped, phone your supervisor too."});
 Object.assign(EN, {"ประวัติการใช้งาน": "Activity history", "ใครทำอะไร เมื่อไร": "Who did what, when", "เก็บประวัติการใช้งานกี่วัน (0 = เก็บตลอด)": "Keep activity history for how many days (0 = forever)", "ทุกคน": "Everyone", "ทุกเหตุการณ์": "All events", "1 ปี": "1 year", "ดูประวัติการใช้งาน (audit log)": "View activity history (audit log)", "เพิ่มข้อมูล": "Added", "แก้ข้อมูล": "Edited", "ปิดใช้งาน": "Deactivated", "เปลี่ยนตั้งค่าระบบ": "Changed settings", "ถูกปฏิเสธ (ไม่มีสิทธิ์)": "Denied (no permission)", "เข้าระบบไม่สำเร็จ (PIN ผิด)": "Sign-in failed (wrong PIN)", "ถูกล็อก PIN": "PIN locked", "เปิดดูประวัติการใช้งาน": "Opened activity history", "ฟิลด์": "Field", "เดิม": "Before"});
 /* v.264: คำแปลฟีเจอร์สั่งเพิ่ม + แถบตัวกรอง */
-Object.assign(EN, {"ลบคลังที่กำลังใช้อยู่ไม่ได้": "You cannot delete the warehouse in use", "ลบบัญชีของตัวเองไม่ได้": "You cannot delete your own account", "ลบแล้วกู้คืนไม่ได้": "This cannot be undone", "บันทึก PO": "Record PO", "บันทึก PO ที่สั่งแล้ว": "Record a placed PO", "ระบบไม่ได้ส่งใบสั่งให้ผู้จำหน่าย สั่งตามปกติก่อน แล้วกรอกตาม PO จริง": "Nothing is sent to the supplier. Order as usual, then enter your actual PO", "ใส่เลขที่ PO ตามใบจริง": "Enter the PO number from your document", "สั่งเพิ่ม": "Reorder", "สั่งแล้ว": "Ordered", "ต้องสั่งซื้อเพิ่ม": "To reorder", "ดูทั้งหมดและสั่งเพิ่มที่รายงาน": "See all and reorder in the report", "สั่งซื้อ": "Place order", "ซัพพลายเออร์": "Supplier", "เลือกซัพพลายเออร์": "Select supplier", "ต้องเลือกผู้จำหน่าย": "Select a supplier", "ใส่จำนวนที่สั่ง": "Enter the quantity to order", "ดูที่ งาน → รับเข้า": "See Work → Receive", "ใกล้หมด": "Low stock",
+Object.assign(EN, {"ค้นเมนู": "Search menu", "ไม่พบเมนู": "No menu found", "ค้นเลข PO / ผู้จำหน่าย": "Search PO no. / supplier", "ค้นเลขใบ / ลูกค้า": "Search order no. / customer", "ค้นรหัส / ชื่อ / ช่อง": "Search code / name / location", "ค้นผู้จำหน่าย / PO / ทะเบียนรถ": "Search supplier / PO / plate", "ค้นเลขใบรับ / PO / SKU": "Search receipt / PO / SKU", "ค้นชื่อ / เรื่อง": "Search name / topic", "ค้น SKU / ชื่อ / ช่อง / LPN": "Search SKU / name / location / LPN", "ช่วงวันที่": "Date range", "ทุกช่วง": "Any date", "7 วันล่าสุด": "Last 7 days", "30 วันล่าสุด": "Last 30 days", "1 ปีล่าสุด": "Last year", "ไม่พบใบที่ตรง": "No matching document", "ไม่พบนัดที่ตรง": "No matching appointment", "ไม่พบเรื่องที่ตรง": "No matching report", "ลบคลังที่กำลังใช้อยู่ไม่ได้": "You cannot delete the warehouse in use", "ลบบัญชีของตัวเองไม่ได้": "You cannot delete your own account", "ลบแล้วกู้คืนไม่ได้": "This cannot be undone", "บันทึก PO": "Record PO", "บันทึก PO ที่สั่งแล้ว": "Record a placed PO", "ระบบไม่ได้ส่งใบสั่งให้ผู้จำหน่าย สั่งตามปกติก่อน แล้วกรอกตาม PO จริง": "Nothing is sent to the supplier. Order as usual, then enter your actual PO", "ใส่เลขที่ PO ตามใบจริง": "Enter the PO number from your document", "สั่งเพิ่ม": "Reorder", "สั่งแล้ว": "Ordered", "ต้องสั่งซื้อเพิ่ม": "To reorder", "ดูทั้งหมดและสั่งเพิ่มที่รายงาน": "See all and reorder in the report", "สั่งซื้อ": "Place order", "ซัพพลายเออร์": "Supplier", "เลือกซัพพลายเออร์": "Select supplier", "ต้องเลือกผู้จำหน่าย": "Select a supplier", "ใส่จำนวนที่สั่ง": "Enter the quantity to order", "ดูที่ งาน → รับเข้า": "See Work → Receive", "ใกล้หมด": "Low stock",
   "ประเภท": "Type", "ทุกประเภท": "All types", "หมวด": "Category", "ทุกหมวด": "All categories", "ชนิด": "Kind", "ทุกชนิด": "All kinds", "กรองตาม": "Filter by", "เลือกคอลัมน์": "Select column", "ค่า": "Value", "ล้างตัวกรอง": "Clear filters", "เลือกอยู่": "Selected", "ประเภทงาน": "Work type", "สถานะงาน": "Work status", "สถานะสต็อก": "Stock status", "หมวดสินค้า": "Product category", "กรองตามคอลัมน์": "Filter by column", "ชนิดของที่รอเก็บ": "Kind of item to put away", "สินค้าวางพื้น": "Loose items", "ชนิดพาเลท": "Pallet type", "ชนิดทรัพย์สิน": "Asset type", "ค้างนาน": "Overdue", "ร่าง": "Draft",
   "ไม่พบที่ตรง ลองล้างตัวกรอง": "No match. Try clearing the filters", "ไม่พบงานที่ตรง ลองล้างตัวกรอง": "No matching work. Try clearing the filters", "ไม่พบ ลองล้างตัวกรอง": "Not found. Try clearing the filters", "ไม่มีที่ตรงตัวกรอง": "Nothing matches the filters"});
 EN_PAT.push(
@@ -5447,11 +5449,14 @@ async function dockScreen() {
   S.reload = async () => { S.d = await Repo.listDock({ day: dayOf(S.off) }, App.ctx); }; await S.reload();
   const dayName = () => ({ '-1': 'เมื่อวาน', 0: 'วันนี้', 1: 'พรุ่งนี้' }[S.off] || '') + ' ' + new Date(S.d.day + 'T00:00:00').toLocaleDateString('th-TH', { weekday: 'short', day: 'numeric', month: 'short' });
   const lateTxt = a => a.late_min != null ? (a.late_min > 5 ? `ช้า ${fmt(a.late_min)} นาที` : a.late_min < -15 ? `ก่อนเวลา ${fmt(-a.late_min)} นาที` : 'ตรงเวลา') : a.overdue ? 'เลยเวลานัด' : '';
+  Find.on(S, 'dock');
+  const DF = DocFilter(S, { key: 'dock', types: [], statuses: Object.entries(ST).map(([k, v]) => [k, v[0], a => a.status === k]), unit: 'นัด' }, () => S.d.rows);
+  const found = () => DF.apply(S.d.rows).filter(a => Find.hit(S.q, a.supplier_name, a.po_no, a.vehicle_no, a.driver_name, a.dock));
   const card = a => `<button class="card ${a.overdue ? 'late' : ''} ${['DONE', 'NO_SHOW', 'CANCELLED'].includes(a.status) ? 'off' : ''}" data-act="open" data-id="${a.appt_id}"><div class="row"><b class="mid num grow">${hm(a.slot_at)}–${hm(a.end_at)}</b>${a.dock ? `<span class="pill">${esc(a.dock)}</span>` : ''}<span class="pill ${ST[a.status][1]}">${ST[a.status][0]}</span></div><div class="wrap"><b>${esc(a.supplier_name)}</b></div><div class="mute small">${[a.po_no, a.vehicle_no, a.driver_name, lateTxt(a)].filter(Boolean).map(esc).join(' · ')}</div></button>`;
   S.html = () => { const r = S.d.rows, live = r.filter(a => !['CANCELLED'].includes(a.status));
     return `<div class="pane">${top_('นัดรถเข้าส่ง', dayName(), 'back1')}<div class="btns two"><button class="btn thin" data-act="day" data-n="-1">${ic('back')}วันก่อน</button><button class="btn thin" data-act="day" data-n="1">วันถัดไป${ic('next')}</button></div>${S.off ? `<button class="btn thin" data-act="day" data-n="0">${ic('clock')}กลับวันนี้</button>` : ''}
       ${live.length ? `<div class="kpi">${[['นัด', live.length], ['ถึงแล้ว', live.filter(a => ['ARRIVED', 'DONE'].includes(a.status)).length], ['ยังไม่มา', live.filter(a => a.status === 'BOOKED').length]].map(([l, v]) => `<div><b class="mid" style="--n:${Math.max(3, fmt(v).length)}">${fmt(v)}</b><span>${l}</span></div>`).join('')}</div>` : ''}
-      <div class="cards">${r.map(card).join('') || empty('truck', 'ไม่มีนัดรถวันนี้')}</div>${App.can('doc') ? `<button class="fab" data-act="edit" aria-label="นัดรถ">${ic('plus')}</button>` : ''}</div>`; };
+      ${Find.box(S.q, found().length, 'ค้นผู้จำหน่าย / PO / ทะเบียนรถ')}${DF.bar(r)}<div class="cards" data-list>${found().map(card).join('') || empty('truck', r.length ? 'ไม่พบนัดที่ตรง' : 'ไม่มีนัดรถวันนี้')}</div>${App.can('doc') ? `<button class="fab" data-act="edit" aria-label="นัดรถ">${ic('plus')}</button>` : ''}</div>`; };
   const form = async a => {
     const F = await Repo.dockForm(App.ctx), key = newKey('DOCK'), h = new Date(); h.setMinutes(0, 0, 0); h.setHours(S.off ? 9 : h.getHours() + 1); if (S.off) h.setDate(h.getDate() + S.off);
     const v = a || { slot_at: dt(h), duration_min: 60, dock: F.docks[0] || '' }, opt = (x, l, cur) => `<option value="${esc(x)}" ${String(x) === String(cur == null ? '' : cur) ? 'selected' : ''}>${esc(l)}</option>`;
@@ -5468,6 +5473,7 @@ async function dockScreen() {
   const sure = async (a, to, q, yes) => { if (await Sheet.confirm(q, `<p><b>${hm(a.slot_at)} ${esc(a.supplier_name)}</b></p><p>ยืนยันแล้วเปลี่ยนกลับไม่ได้ ถ้ารถมาทีหลังต้องนัดใหม่</p>`, yes, 'x', true)) return set(a, to); };
   const set = async (a, to, d) => { const r = await Repo.dockStatus(a.appt_id, to, d, App.ctx, newKey('DOCKS')); Sheet.close(); Feedback.ok(`${a.supplier_name}: ${ST[to][0]}${to === 'ARRIVED' && r.late_min > 5 ? ` (ช้า ${fmt(r.late_min)} นาที)` : ''}`); await S.reload(); App.render(false); return r; };
   S.act = {
+    ...DF.act,
     day: d => { S.off = +d.n === 0 ? 0 : S.off + +d.n; return S.reload().then(() => App.render(false)); },
     edit: () => form(null),
     open(d) {
@@ -5483,21 +5489,40 @@ async function dockScreen() {
   };
   return S;
 }
+/** ช่องค้นหามาตรฐานของหน้ารายการ: พิมพ์แล้ววาดใหม่เฉพาะกล่อง [data-list] (โฟกัสไม่หลุด) คำค้นและตัวกรองจำไว้จนออกจากแอป */
+const KEEP = {};
+const keepOf = k => KEEP[k] || (KEEP[k] = {});
+const Find = {
+  box: (q, n, ph = 'ค้นหา') => `<label class="fld fsearch lsearch">${ic('search')}<input type="search" data-find inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="${ph}" aria-label="${ph}" value="${esc(q || '')}"><span class="mute small fcount">${q ? fmt(n) : ''}</span></label>`,
+  hit: (q, ...v) => !q || norm(v.filter(Boolean).join(' ')).includes(norm(q)),
+  redraw() {
+    const d = document.createElement('div'); d.innerHTML = App.screen.html();
+    ['[data-list]', '.fcount'].forEach(sel => { const to = d.querySelectorAll(sel); mainEl.querySelectorAll(sel).forEach((e, i) => { if (to[i]) e.innerHTML = to[i].innerHTML; }); });
+    Dial.sync();
+  },
+  /** ผูก S.q กับความจำของหน้านี้ */
+  on(S, key, load) { const k = keepOf(key); S.q = k.q || ''; let t; S.find = v => { S.q = k.q = v; clearTimeout(t); t = setTimeout(async () => { if (load && await load() === false) return; if (App.screen === S || (App.screen && App.screen.find === S.find)) Find.redraw(); }, load ? 200 : 0); }; }
+};
+document.addEventListener('input', e => { if (e.target.hasAttribute && e.target.hasAttribute('data-find') && App.screen && App.screen.find) App.screen.find(e.target.value); });
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.hasAttribute && e.target.hasAttribute('data-find')) { e.preventDefault(); e.target.blur(); } });
+const DAYS = [['', 'ทุกช่วง'], ['1', 'วันนี้'], ['7', '7 วันล่าสุด'], ['30', '30 วันล่าสุด'], ['365', '1 ปีล่าสุด']];
+const sinceDay = n => { const d = new Date(); d.setDate(d.getDate() - Number(n) + 1); return dt(d).slice(0, 10); };
 /** ตัวกรองหน้ารายการเอกสาร (ใบเบิก/รับเข้า): ประเภท + สถานะ เป็นปุ่มเปิดรายการเลือก
  *  cfg = { typeOf(row), types: [[key, ชื่อ]], statuses: [[key, ชื่อ, row => bool]] }
  *  v.421: ลิสต์ที่เซิร์ฟเวอร์กรองให้ ใส่ cfg.count = { t: key => n, s: key => n } และ cfg.change = async () => โหลดใหม่ · bar รับจำนวนแทนลิสต์ได้ */
 const DocFilter = (S, cfg, rows) => {
-  const F = { t: '', s: '' }, on = () => !!(F.t || F.s), stN = k => (cfg.statuses.find(x => x[0] === k) || [0, 'ทั้งหมด'])[1], tN = k => (cfg.types.find(x => x[0] === k) || [0, 'ทุกประเภท'])[1], stOpts = () => cfg.statuses || [];
-  const pass = r => (!F.t || cfg.typeOf(r) === F.t) && (!F.s || cfg.statuses.find(x => x[0] === F.s)[2](r)), tall = cfg.tall || 'ทุกประเภท', tl = cfg.tl || 'ประเภท';
+  const F = cfg.key ? keepOf(cfg.key).f || (keepOf(cfg.key).f = { t: '', s: '', d: '' }) : { t: '', s: '', d: '' }, on = () => !!(F.t || F.s || F.d), stN = k => (cfg.statuses.find(x => x[0] === k) || [0, 'ทั้งหมด'])[1], tN = k => (cfg.types.find(x => x[0] === k) || [0, 'ทุกประเภท'])[1], stOpts = () => cfg.statuses || [];
+  const pass = r => (!F.t || cfg.typeOf(r) === F.t) && (!F.s || cfg.statuses.find(x => x[0] === F.s)[2](r)) && (!F.d || !cfg.date || String(cfg.date(r) || '').slice(0, 10) >= sinceDay(F.d)), tall = cfg.tall || 'ทุกประเภท', tl = cfg.tl || 'ประเภท';
   const changed = async () => { if (cfg.change) await cfg.change(); App.render(false); };
   const btn_ = (act, label, val, hot) => `<button class="fbtn ${hot ? 'on' : ''}" data-act="${act}"><span class="mute small">${label}</span><b class="cut">${esc(val)}</b>${ic('down')}</button>`;
   return {
     F, on, apply: list => list.filter(pass),
-    bar: list => (!(typeof list === 'number' ? list : list.length) && !on()) || (!cfg.statuses && !cfg.types.length) ? '' : `<div class="fbar"><div class="frow">${cfg.types.length || F.t ? btn_('dft', tl, F.t ? tN(F.t) : tall, !!F.t) : ''}${cfg.statuses ? btn_('dfs', 'สถานะ', F.s ? stN(F.s) : 'ทั้งหมด', !!F.s) : ''}${on() ? `<button class="fclr" data-act="dfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`,
+    bar: list => (!(typeof list === 'number' ? list : list.length) && !on()) || (!cfg.statuses && !cfg.types.length && !cfg.date) ? '' : `<div class="fbar"><div class="frow">${cfg.types.length || F.t ? btn_('dft', tl, F.t ? tN(F.t) : tall, !!F.t) : ''}${cfg.statuses ? btn_('dfs', 'สถานะ', F.s ? stN(F.s) : 'ทั้งหมด', !!F.s) : ''}${cfg.date ? btn_('dfd', 'ช่วงวันที่', DAYS.find(x => x[0] === F.d)[1], !!F.d) : ''}${on() ? `<button class="fclr" data-act="dfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`,
     act: {
       async dft() { const all = rows(), v = await Sheet.choose(cfg.tt || 'ประเภทใบ', [{ label: tall, sub: F.t ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.types.map(([k, n]) => ({ label: n, sub: `${fmt(cfg.count ? cfg.count.t(k) : all.filter(r => cfg.typeOf(r) === k).length)} ${cfg.unit || 'ใบ'}${F.t === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.t = v.k; await changed(); } },
       async dfs() { const all = rows(), v = await Sheet.choose('สถานะใบ', [{ label: 'ทั้งหมด', sub: F.s ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' } }, ...cfg.statuses.map(([k, n, f]) => ({ label: n, sub: `${fmt(cfg.count ? cfg.count.s(k) : all.filter(f).length)} ${cfg.count ? cfg.unit || 'ใบ' : 'ใบ'}${F.s === k ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k } }))]); if (v) { F.s = v.k; await changed(); } },
-      async dfx() { F.t = ''; F.s = ''; await changed(); }
+      async dfd() { const v = await Sheet.choose('ช่วงวันที่', DAYS.map(([k, n]) => ({ label: n, sub: F.d === k ? 'เลือกอยู่' : '', icon: 'clock', value: { k } })), { search: false }); if (v) { F.d = v.k; await changed(); } },
+      async dfx() { F.t = ''; F.s = ''; F.d = ''; await changed(); }
     }
   };
 };
@@ -5515,10 +5540,12 @@ async function receiveScreen([id]) {
   const S = { parent: App.up('#/receive'), R: {}, lastLot: {}, stack: ['scan'], fab: () => poId ? [] : [App.can('doc') && { l: 'สร้าง PO', i: 'clipboard', run: newDoc('purchase_order') }, ...RETURN_FAB()] };
   S.reload = async () => { S.d = poId ? await Repo.getPO(poId, App.ctx) : null; S.key = newKey('RCV'); };
   await S.reload();
-  const DF = DocFilter(S, { typeOf: p => p.po_type || 'PO', types: [['PO', 'ซื้อ (PO)'], ['RETURN', 'รับคืน'], ['TRANSFER', 'รับโอน'], ['NOPO', 'ไม่มี PO']], statuses: [['OPEN', 'ยังไม่รับ', p => p.po_status === 'OPEN'], ['PARTIAL', 'รับบางส่วน', p => p.po_status === 'PARTIAL'], ['DRAFT', 'มีร่างค้าง', p => p.has_draft]] }, () => list);
+  Find.on(S, 'rcv');
+  const found = () => DF.apply(list).filter(p => Find.hit(S.q, p.po_no, p.supplier_name));
+  const DF = DocFilter(S, { key: 'rcv', date: p => p.ordered_at, typeOf: p => p.po_type || 'PO', types: [['PO', 'ซื้อ (PO)'], ['RETURN', 'รับคืน'], ['TRANSFER', 'รับโอน'], ['NOPO', 'ไม่มี PO']], statuses: [['OPEN', 'ยังไม่รับ', p => p.po_status === 'OPEN'], ['PARTIAL', 'รับบางส่วน', p => p.po_status === 'PARTIAL'], ['DRAFT', 'มีร่างค้าง', p => p.has_draft]] }, () => list);
   const poCard = p => `<a class="card ${p.po_id === poId ? 'on' : ''}" href="#/receive/${p.po_id}"><div class="row"><b class="mono grow cut" style="font-size:20px">${esc(p.po_no)}</b>${typePill(p)}${p.has_draft ? `<span class="pill warn">${ic('edit')}ร่าง</span>` : ''}${ic('next')}</div><div class="mute cut">${esc(p.supplier_name)}</div><div class="row" style="margin-top:8px"><div class="bar"><i style="width:${p.pct}%"></i></div><b class="num">${p.pct}%</b></div></a>`;
   const typePill = p => p.po_type === 'PO' ? '' : `<span class="pill warn">${{ NOPO: 'ไม่มี PO', RETURN: 'รับคืน', TRANSFER: 'รับโอน' }[p.po_type]}</span>`;
-  const listHtml = () => `${top_('รับเข้า')}${poId ? '' : Scanner.box('ยิงเลข PO')}${DF.bar(list)}<div class="cards">${docGroups(DF.apply(list), p => p.po_type || 'PO', [['PO', 'ซื้อ (PO)'], ['RETURN', 'รับคืน'], ['TRANSFER', 'รับโอน'], ['NOPO', 'ไม่มี PO']], poCard, `po|${DF.F.t}|${DF.F.s}`) || empty('inbox', DF.on() ? 'ไม่พบใบที่ตรง ลองล้างตัวกรอง' : 'ไม่มี PO ค้างรับ')}<a class="card" href="#/receive/extra"><span class="row">${ic('dots')}<span class="grow"><b>งานอื่น</b><br><span class="mute small">นัดรถ · ใบที่ยืนยันแล้ว</span></span></span></a></div>`;
+  const listHtml = () => `${top_('รับเข้า')}${poId ? '' : Scanner.box('ยิงเลข PO')}${Find.box(S.q, found().length, 'ค้นเลข PO / ผู้จำหน่าย')}${DF.bar(list)}<div class="cards" data-list>${docGroups(found(), p => p.po_type || 'PO', [['PO', 'ซื้อ (PO)'], ['RETURN', 'รับคืน'], ['TRANSFER', 'รับโอน'], ['NOPO', 'ไม่มี PO']], poCard, `po|${DF.F.t}|${DF.F.s}|${DF.F.d}|${S.q}`) || empty('inbox', DF.on() || S.q ? 'ไม่พบใบที่ตรง ลองล้างตัวกรอง' : 'ไม่มี PO ค้างรับ')}<a class="card" href="#/receive/extra"><span class="row">${ic('dots')}<span class="grow"><b>งานอื่น</b><br><span class="mute small">นัดรถ · ใบที่ยืนยันแล้ว</span></span></span></a></div>`;
   const order = p => ['scan', ...(p.is_serial_tracked ? [] : ['qty']), ...(p.is_lot_tracked && !S.R.lotFixed ? ['lot'] : []), ...(p.is_serial_tracked ? ['serial'] : []), 'loc'];
   const adhoc = () => S.d && S.d.po.adhoc, fromIssue = () => S.d && S.d.po.ref_issue_id, isTr = () => S.d && S.d.po.po_type === 'TRANSFER';
   const nextStep = async () => { const o = order(S.R.product), n = o[o.indexOf(App.cur) + 1]; if (n === 'loc') { if (S.R.disposition !== 'DAMAGE' && !S.R.loc) { S.R.loc = await Repo.suggestLocation(S.R.product.product_id, App.ctx); S.R.suggested = !!S.R.loc; } S.key = newKey('RCVL'); } App.step(n); };
@@ -5772,10 +5799,12 @@ async function issueScreen([id, mode]) {
   const S = { parent: App.up('#/issue'), fab: () => oid ? [] : [App.can('doc') && { l: 'สร้างใบงาน เบิก / ขาย / โอน', i: 'outbox', run: newDoc('issue_order') }] };
   S.reload = async () => { S.list = await Repo.listIssue(App.ctx); S.d = oid ? await Repo.getIssue(oid, App.ctx) : null; S.key = newKey('ISS'); };
   await S.reload();
-  const DF = DocFilter(S, { typeOf: o => o.order_type, types: [['SALES', 'ขาย (SALES)'], ['WITHDRAW', 'เบิก (WITHDRAW)'], ['TRANSFER', 'โอน (TRANSFER)']], statuses: [['late', 'เลยกำหนด', o => o.overdue], ...Object.entries(ISSUE_ST).filter(([k]) => !['SHIPPED', 'CANCELLED'].includes(k)).map(([k, v]) => [k, v[0], o => o.issue_status === k])] }, () => S.list);
+  Find.on(S, 'iss');
+  const found = () => DF.apply(S.list).filter(o => Find.hit(S.q, o.issue_no, o.customer_name, o._sub, o.to_wh_name));
+  const DF = DocFilter(S, { key: 'iss', date: o => o.required_at, typeOf: o => o.order_type, types: [['SALES', 'ขาย (SALES)'], ['WITHDRAW', 'เบิก (WITHDRAW)'], ['TRANSFER', 'โอน (TRANSFER)']], statuses: [['late', 'เลยกำหนด', o => o.overdue], ...Object.entries(ISSUE_ST).filter(([k]) => !['SHIPPED', 'CANCELLED'].includes(k)).map(([k, v]) => [k, v[0], o => o.issue_status === k])] }, () => S.list);
   const type = t => t === 'SALES' ? `<span class="pill">${ic('truck')}SALES</span>` : t === 'TRANSFER' ? `<span class="pill warn">${ic('move')}TRANSFER</span>` : `<span class="pill">${ic('hand')}WITHDRAW</span>`;
   const card = o => `<a class="card ${o.issue_order_id === oid ? 'on' : ''} ${o.overdue ? 'late' : ''}" href="#/issue/${o.issue_order_id}"><div class="row"><b class="mono grow cut" style="font-size:20px">${esc(o.issue_no)}</b>${stPill(o.issue_status)}</div><div class="cut">${esc(o.customer_name || 'เบิกภายใน')}</div><div class="pills">${type(o.order_type)}<span class="pill ${o.overdue ? 'bad' : ''}">${ic(o.overdue ? 'alert' : 'clock')}${o.overdue ? 'เลยกำหนด ' : ''}${when(o.required_at)}</span></div></a>`;
-  const listHtml = () => `${top_('เบิก/ขาย')}${oid ? '' : Scanner.box('ยิงเลขใบงาน')}${DF.bar(S.list)}<div class="cards">${docGroups(DF.apply(S.list), o => o.order_type, [['SALES', 'ขาย (SALES)'], ['WITHDRAW', 'เบิก (WITHDRAW)'], ['TRANSFER', 'โอน (TRANSFER)']], card, `iss|${DF.F.t}|${DF.F.s}`) || empty('outbox', DF.on() ? 'ไม่พบใบที่ตรง ลองล้างตัวกรอง' : 'ไม่มีใบงานค้าง')}${moreCard('#/issue/extra', 'หยิบรวมหลายใบ')}</div>`;
+  const listHtml = () => `${top_('เบิก/ขาย')}${oid ? '' : Scanner.box('ยิงเลขใบงาน')}${Find.box(S.q, found().length, 'ค้นเลขใบ / ลูกค้า')}${DF.bar(S.list)}<div class="cards" data-list>${docGroups(found(), o => o.order_type, [['SALES', 'ขาย (SALES)'], ['WITHDRAW', 'เบิก (WITHDRAW)'], ['TRANSFER', 'โอน (TRANSFER)']], card, `iss|${DF.F.t}|${DF.F.s}|${DF.F.d}|${S.q}`) || empty('outbox', DF.on() || S.q ? 'ไม่พบใบที่ตรง ลองล้างตัวกรอง' : 'ไม่มีใบงานค้าง')}${moreCard('#/issue/extra', 'หยิบรวมหลายใบ')}</div>`;
   const detail = () => {
     const { order: o, lines } = S.d, st = o.issue_status, short = lines.some(l => l.short_base > 0), more = short && lines.some(l => l.short_base > 0 && l.available_base > 0), b = [];
     if (App.can('doc') && !['SHIPPED', 'CANCELLED'].includes(st)) b.push(btn('assign', 'user', o.assigned_name ? 'มอบให้ ' + o.assigned_name : 'มอบหมายงาน', { main: false }));
@@ -6105,36 +6134,38 @@ const goScan = async code => { const t = await Repo.whereTo(code, App.ctx); Feed
 /** ตัวกรองหน้างาน/ติดตาม: ประเภทงาน + สถานะ (ค้างนาน/ร่าง) เป็นปุ่มเปิดรายการเลือก */
 const WF_ST = { '': 'ทั้งหมด', late: 'ค้างนาน', draft: 'ร่าง' };
 const WF = {
-  pass: (S, x, t) => (!S.wt || t === S.wt) && (!S.ws || (S.ws === 'late' ? x.late : x.draft || x.k === 'draft')),
+  pass: (S, x, t) => Find.hit(S.q, x.title, x.sub, t) && (!S.wt || t === S.wt) && (!S.ws || (S.ws === 'late' ? x.late : x.draft || x.k === 'draft')),
   list(S, list) { return workGroups(list).map(([t, g]) => [t, g.filter(x => this.pass(S, x, t))]).filter(([, g]) => g.length); },
   html(S, list, k = 'w') { return Paged.groups(`work|${k}|${S.wt}|${S.ws}`, this.list(S, list), (t, g) => `<div class="cathd">${esc(t)} · ${g.length}</div>`, workCard); },
   bar(S, all) {
-    if (all.length < 3 && !S.wt && !S.ws) return '';
+    if (!all.length && !S.wt && !S.ws) return '';
     const f = (act, label, val, on) => `<button class="fbtn ${on ? 'on' : ''}" data-act="${act}"><span class="mute small">${label}</span><b class="cut">${esc(val)}</b>${ic('down')}</button>`;
     return `<div class="fbar"><div class="frow">${f('wft', 'ประเภท', S.wt || 'ทุกประเภท', !!S.wt)}${f('wfs', 'สถานะ', WF_ST[S.ws], !!S.ws)}${S.wt || S.ws ? `<button class="fclr" data-act="wfx" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`;
   },
   act(S, all) {
     return {
-      async wft() { const gs = workGroups(all(S)); const v = await Sheet.choose('ประเภทงาน', [{ label: 'ทุกประเภท', sub: S.wt ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' }, always: true }, ...gs.map(([t, g]) => ({ label: t, sub: `${fmt(g.length)} งาน${S.wt === t ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k: t } }))], { search: true }); if (v) { S.wt = v.k; App.render(false); } },
-      async wfs() { const v = await Sheet.choose('สถานะงาน', Object.entries(WF_ST).map(([k, l]) => ({ label: l, sub: S.ws === k ? 'เลือกอยู่' : '', icon: 'search', value: { k } })), { search: true }); if (v) { S.ws = v.k; App.render(false); } },
-      wfx() { S.wt = ''; S.ws = ''; App.render(false); }
+      async wft() { const gs = workGroups(all(S)); const v = await Sheet.choose('ประเภทงาน', [{ label: 'ทุกประเภท', sub: S.wt ? '' : 'เลือกอยู่', icon: 'search', value: { k: '' }, always: true }, ...gs.map(([t, g]) => ({ label: t, sub: `${fmt(g.length)} งาน${S.wt === t ? ' · เลือกอยู่' : ''}`, icon: 'clipboard', value: { k: t } }))], { search: true }); if (v) { S.wt = v.k; keepOf(location.hash.slice(2)).wt = v.k; App.render(false); } },
+      async wfs() { const v = await Sheet.choose('สถานะงาน', Object.entries(WF_ST).map(([k, l]) => ({ label: l, sub: S.ws === k ? 'เลือกอยู่' : '', icon: 'search', value: { k } })), { search: true }); if (v) { S.ws = v.k; keepOf(location.hash.slice(2)).ws = v.k; App.render(false); } },
+      wfx() { S.wt = ''; S.ws = ''; const k = keepOf(location.hash.slice(2)); k.wt = k.ws = ''; App.render(false); }
     };
   }
 };
 async function workScreen() {
   const S = { parent: App.home(), wt: '', ws: '' };
+  const K = keepOf('work'); S.wt = K.wt || ''; S.ws = K.ws || ''; Find.on(S, 'work');
   S.reload = async () => { S.w = await Repo.work(App.ctx); }; await S.reload();
   S.act = WF.act(S, s => s.w.mine);
-  S.html = () => `<div class="pane">${top_('งานของฉัน')}${Scanner.box('ยิงอะไรก็ได้')}${WF.bar(S, S.w.mine)}<div class="cards">${WF.html(S, S.w.mine) || empty('check', S.wt || S.ws ? 'ไม่พบงานที่ตรง ลองล้างตัวกรอง' : 'ไม่มีงานค้าง')}</div></div>`;
+  S.html = () => `<div class="pane">${top_('งานของฉัน')}${Scanner.box('ยิงอะไรก็ได้')}${Find.box(S.q, WF.list(S, S.w.mine).reduce((n, g) => n + g[1].length, 0))}${WF.bar(S, S.w.mine)}<div class="cards" data-list>${WF.html(S, S.w.mine) || empty('check', S.q || S.wt || S.ws ? 'ไม่พบงานที่ตรง ลองล้างคำค้นหรือตัวกรอง' : 'ไม่มีงานค้าง')}</div></div>`;
   S.scan = goScan;
   return S;
 }
 async function todoScreen() {
   const S = { parent: App.home(), wt: '', ws: '' };
+  const K = keepOf('todo'); S.wt = K.wt || ''; S.ws = K.ws || ''; Find.on(S, 'todo');
   S.reload = async () => { S.w = await Repo.work(App.ctx); }; await S.reload();
   S.act = { ...WF.act(S, s => s.w.boss), wreorder: d => reorderSheet(+d.id, { sku: d.sku, name: d.name }, async () => { await S.reload(); App.render(false); }) };
-  S.html = () => { const n = S.w.mine.length, isAp = x => x.k === 'approve' || (x.k === 'adjreq' && x.icon !== 'x'), ap = S.w.boss.filter(isAp), rest = S.w.boss.filter(x => !isAp(x)); return `<div class="pane">${top_('ติดตาม')}${Scanner.box('ยิงอะไรก็ได้')}${WF.bar(S, S.w.boss)}${ap.length ? `<h2>รออนุมัติ · ${ap.length}</h2><div class="cards">${WF.html(S, ap, 'ap') || '<p class="mute">ไม่มีที่ตรงตัวกรอง</p>'}</div>` : `<div class="notice ok">${ic('check')}<span>ไม่มีเรื่องรออนุมัติ</span></div><div class="card"><b>งานที่ต้องให้ผู้จัดการอนุมัติ</b><ul class="mute small"><li>ปรับยอดเกินวงเงิน 100 หน่วยต่อรายการ เช่น ปรับสติ๊กเกอร์ Label จาก 200 เป็น 80 (ต่าง 120)</li><li>ผลนับต่างจากระบบเกินวงเงิน เช่น นับช่อง OPEN-01 ได้ 40 ระบบมี 100 (ต่าง 60) รอผู้จัดการกดบันทึก</li></ul><span class="mute small">ต่างไม่เกิน 100 หน่วย ทำเอง/บันทึกเองได้ ไม่เข้าคิวนี้</span></div>`}${rest.length ? `<h2>งานที่ต้องติดตาม · ${rest.length}</h2>` : ''}<div class="cards">${WF.html(S, rest, 'rest') || (ap.length ? '' : empty('check', 'ไม่มีเรื่องต้องตามต่อ'))}</div>
-    <a class="card" href="#/work"><div class="row"><span class="wk">${ic('clipboard')}</span><div class="grow"><b>งานปฏิบัติการคลัง</b><div class="mute small">${n ? `${n} รายการรอดำเนินการ` : 'ไม่มีงานค้าง'}</div></div>${ic('next')}</div></a></div>`; };
+  S.html = () => { const n = S.w.mine.length, isAp = x => x.k === 'approve' || (x.k === 'adjreq' && x.icon !== 'x'), ap = S.w.boss.filter(isAp), rest = S.w.boss.filter(x => !isAp(x)); return `<div class="pane">${top_('ติดตาม')}${Scanner.box('ยิงอะไรก็ได้')}${Find.box(S.q, WF.list(S, S.w.boss).reduce((n, g) => n + g[1].length, 0))}${WF.bar(S, S.w.boss)}<div data-list>${ap.length ? `<h2>รออนุมัติ · ${ap.length}</h2><div class="cards">${WF.html(S, ap, 'ap') || '<p class="mute">ไม่มีที่ตรงตัวกรอง</p>'}</div>` : `<div class="notice ok">${ic('check')}<span>ไม่มีเรื่องรออนุมัติ</span></div><div class="card"><b>งานที่ต้องให้ผู้จัดการอนุมัติ</b><ul class="mute small"><li>ปรับยอดเกินวงเงิน 100 หน่วยต่อรายการ เช่น ปรับสติ๊กเกอร์ Label จาก 200 เป็น 80 (ต่าง 120)</li><li>ผลนับต่างจากระบบเกินวงเงิน เช่น นับช่อง OPEN-01 ได้ 40 ระบบมี 100 (ต่าง 60) รอผู้จัดการกดบันทึก</li></ul><span class="mute small">ต่างไม่เกิน 100 หน่วย ทำเอง/บันทึกเองได้ ไม่เข้าคิวนี้</span></div>`}${rest.length ? `<h2>งานที่ต้องติดตาม · ${rest.length}</h2>` : ''}<div class="cards">${WF.html(S, rest, 'rest') || (ap.length ? '' : empty('check', 'ไม่มีเรื่องต้องตามต่อ'))}</div>
+    </div><a class="card" href="#/work"><div class="row"><span class="wk">${ic('clipboard')}</span><div class="grow"><b>งานปฏิบัติการคลัง</b><div class="mute small">${n ? `${n} รายการรอดำเนินการ` : 'ไม่มีงานค้าง'}</div></div>${ic('next')}</div></a></div>`; };
   /* v.318: ยิงสินค้าในหน้าติดตาม → เปิดสต็อกการ์ด (ประวัติทั้งหมดของสินค้านั้น) ส่วนรหัสอื่นทำงานเหมือนเดิม */
   S.scan = async code => { const t = await Repo.whereTo(code, App.ctx); const m = /^#\/stock\/p\/(\d+)$/.exec(t.href); Feedback.tick(); back_ = location.hash; App.go(m ? '#/report/card/' + m[1] : t.href); };
   S.fab = () => [App.can('doc') && { l: 'สร้าง PO', i: 'clipboard', run: newDoc('purchase_order') }, App.can('doc') && { l: 'สร้างใบงาน เบิก / ขาย / โอน', i: 'outbox', run: newDoc('issue_order') },
@@ -6149,16 +6180,17 @@ async function auditScreen() {
   const fmtDay = at => { const d = at.slice(0, 10); return d === now().slice(0, 10) ? 'วันนี้' : `${+d.slice(8, 10)}/${+d.slice(5, 7)}/${d.slice(0, 4)}`; };
   S.reload = async () => { S.d = await Repo.listAudit({ days: S.days, user_id: S.user_id, log: S.first }, App.ctx); S.first = false; };
   await S.reload();
-  const rows = () => { const g = GROUPS.find(x => x[0] === S.grp); return g[2] ? S.d.rows.filter(r => g[2].includes(r.action)) : S.d.rows; };
+  Find.on(S, 'audit');
+  const rows = () => { const g = GROUPS.find(x => x[0] === S.grp); return (g[2] ? S.d.rows.filter(r => g[2].includes(r.action)) : S.d.rows).filter(r => Find.hit(S.q, r.actor, r.summary, AUDIT_ACTIONS[r.action], r.entity)); };
   const cnt = g => g[2] ? S.d.rows.filter(r => g[2].includes(r.action)).length : S.d.rows.length;
   const dayBtns = [[1, 'วันนี้'], [7, '7 วัน'], [30, '30 วัน'], [365, '1 ปี']];
   S.html = () => {
     const list = rows(), groups = []; list.forEach(r => { const k = fmtDay(r.at); const last = groups[groups.length - 1]; if (last && last.k === k) last.items.push(r); else groups.push({ k, items: [r] }); });
     return `<div class="pane">${top_('ประวัติการใช้งาน', `${fmt(list.length)} รายการ${S.d.total > 500 ? ' · แสดง 500 ล่าสุด' : ''} · เก็บ ${S.d.keep_days ? S.d.keep_days + ' วัน' : 'ตลอด'}`, 'back1')}
-    <div class="fbar"><div class="seg" role="group" aria-label="ช่วงเวลา" style="flex-wrap:nowrap;gap:6px">${dayBtns.map(([v, l]) => `<button data-act="days" data-v="${v}" aria-pressed="${S.days === v}" style="white-space:nowrap;padding:0 4px;font-size:17px;min-width:0">${l}</button>`).join('')}</div>
+    ${Find.box(S.q, list.length, 'ค้นชื่อ / เรื่อง')}<div class="fbar"><div class="seg" role="group" aria-label="ช่วงเวลา" style="flex-wrap:nowrap;gap:6px">${dayBtns.map(([v, l]) => `<button data-act="days" data-v="${v}" aria-pressed="${S.days === v}" style="white-space:nowrap;padding:0 4px;font-size:17px;min-width:0">${l}</button>`).join('')}</div>
     <div role="group" aria-label="เหตุการณ์" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px">${GROUPS.map(g => `<button data-act="grp" data-v="${g[0]}" aria-pressed="${S.grp === g[0]}" style="min-height:52px;border:2px solid var(--line);border-radius:var(--r);background:${S.grp === g[0] ? 'var(--soft)' : '#fff'};border-color:${S.grp === g[0] ? 'var(--c)' : 'var(--line)'};font-weight:600;display:flex;justify-content:space-between;align-items:center;padding:0 12px"><span style="white-space:nowrap;font-size:17px">${g[1]}</span><span class="mute">${cnt(g)}</span></button>`).join('')}</div>
     <label class="fld" style="margin-top:8px"><span>ผู้ใช้</span><select data-f="user_id"><option value="">ทุกคน</option>${roleGroups(S.d.users.map(u => ({ ...u, full_name: u.name }))).map(([role, us]) => `<optgroup label="${esc(roleName(role))}">${us.map(u => `<option value="${u.user_id}" ${String(u.user_id) === String(S.user_id) ? 'selected' : ''}>${esc(nm(u, 'full_name'))}</option>`).join('')}</optgroup>`).join('')}</select></label></div>
-    <div class="cards">${groups.map(g => `<div class="mute small" style="margin:10px 2px 4px">${g.k}</div>` + g.items.map(r => `<button class="card" data-act="open" data-id="${r.log_id}" style="border-left:6px solid ${r.result === 'DENIED' ? 'var(--warn)' : r.result === 'FAIL' ? 'var(--bad)' : 'var(--line)'}"><div class="row"><div class="grow"><b class="wrap">${esc(AUDIT_ACTIONS[r.action] || r.action)}</b><div class="wrap">${esc(r.actor || '-')}</div><div class="mute small wrap">${esc(r.at.slice(11, 16))} · ${esc(r.summary)}</div></div></div></button>`).join('')).join('') || empty('check', 'ไม่มีรายการในช่วงนี้')}</div>
+    <div class="cards" data-list>${groups.map(g => `<div class="mute small" style="margin:10px 2px 4px">${g.k}</div>` + g.items.map(r => `<button class="card" data-act="open" data-id="${r.log_id}" style="border-left:6px solid ${r.result === 'DENIED' ? 'var(--warn)' : r.result === 'FAIL' ? 'var(--bad)' : 'var(--line)'}"><div class="row"><div class="grow"><b class="wrap">${esc(AUDIT_ACTIONS[r.action] || r.action)}</b><div class="wrap">${esc(r.actor || '-')}</div><div class="mute small wrap">${esc(r.at.slice(11, 16))} · ${esc(r.summary)}</div></div></div></button>`).join('')).join('') || empty('check', 'ไม่มีรายการในช่วงนี้')}</div>
     ${xact(btn('csv', 'download', 'ส่งออก Excel'))}</div>`; };
   S.act = {
     async days(d) { S.days = +d.v; await S.reload(); App.render(false); },
@@ -6187,8 +6219,12 @@ async function problemsScreen() {
   const S = { parent: '#/master/extra', all: false }, CAT = Object.fromEntries(PROBLEM_CATS), cls = { NEW: 'bad', DOING: 'warn', CLOSED: 'ok' };
   S.reload = async () => { S.d = await Repo.listProblems({ all: S.all }, App.ctx); }; await S.reload();
   const card = r => `<button class="card ${r.status === 'CLOSED' ? 'off' : ''}" data-act="open" data-id="${r.report_id}"><div class="row"><div class="grow"><b class="wrap">${r.no} · ${esc(CAT[r.category] || r.category)}</b><div class="mute small wrap">${esc(r.by)} · ${esc(r.created_at.slice(5, 16))} · ${esc(r.message.slice(0, 60))}</div></div><span class="pill ${cls[r.status]}">${PROBLEM_ST[r.status]}</span></div></button>`;
-  S.html = () => `<div class="pane">${top_('แจ้งปัญหาจากผู้ใช้', `${fmt(S.d.open)} เรื่องยังไม่ปิด`, 'back1')}<div class="seg"><button data-act="flt" data-v="0" aria-pressed="${!S.all}">ยังไม่ปิด</button><button data-act="flt" data-v="1" aria-pressed="${S.all}">ทั้งหมด</button></div><div class="cards">${S.d.rows.map(card).join('') || empty('check', 'ไม่มีเรื่องที่แจ้งมา')}</div></div>`;
+  Find.on(S, 'problems');
+  const DF = DocFilter(S, { key: 'problems', tl: 'เรื่อง', tall: 'ทุกเรื่อง', tt: 'เรื่อง', unit: 'เรื่อง', typeOf: r => r.category, types: PROBLEM_CATS, date: r => r.created_at }, () => S.d.rows);
+  const found = () => DF.apply(S.d.rows).filter(r => Find.hit(S.q, r.no, r.by, r.message, CAT[r.category]));
+  S.html = () => `<div class="pane">${top_('แจ้งปัญหาจากผู้ใช้', `${fmt(S.d.open)} เรื่องยังไม่ปิด`, 'back1')}<div class="seg"><button data-act="flt" data-v="0" aria-pressed="${!S.all}">ยังไม่ปิด</button><button data-act="flt" data-v="1" aria-pressed="${S.all}">ทั้งหมด</button></div>${Find.box(S.q, found().length)}${DF.bar(S.d.rows)}<div class="cards" data-list>${found().map(card).join('') || empty('check', S.d.rows.length ? 'ไม่พบเรื่องที่ตรง' : 'ไม่มีเรื่องที่แจ้งมา')}</div></div>`;
   S.act = {
+    ...DF.act,
     flt: d => { S.all = d.v === '1'; return S.reload().then(() => App.render(false)); },
     open(d) {
       const r = S.d.rows.find(x => x.report_id === +d.id), key = newKey('PRS'), row = (l, v) => v ? `<div class="mute small"><b>${l}</b> ${esc(v)}</div>` : '';
@@ -6655,7 +6691,7 @@ const catRows = (products, cats) => {
 async function stockScreen([k, id]) {
   if (k === 'extra') return stockExtra();
   id = Number(id); if (k === 'adj') return adjustScreen(id);
-  const S = { parent: k ? '#/stock' : App.home(), tab: 'now', sel: null, q: lastQuery, st: '', cat: '' };
+  const K = keepOf('stock'), S = { parent: k ? '#/stock' : App.home(), tab: 'now', sel: null, q: lastQuery || K.q || '', st: K.st || '', cat: K.cat || '' };
   /* v.421: สินค้าโหลดจากเซิร์ฟเวอร์ทีละหน้า กรองสถานะ/หมวด/หมวดที่ยุบที่เซิร์ฟเวอร์ S.r.products = ที่โหลดแล้ว S.r.total = ทั้งหมด */
   let sn = 0; const pgOf = (more, keep) => ({ st: S.st, cat: S.cat, fold: [...(S.cfold || [])], off: more ? S.r.products.length : 0, lim: keep ? Math.max(PAGE, S.r.products.length) : PAGE });
   S.load = async (more, q = S.q, keep) => { const t = ++sn, r = await Repo.search(q, App.ctx, pgOf(more, keep)); if (t !== sn) return false; S.q = q; S.r = more ? { ...r, products: S.r.products.concat(r.products), locations: S.r.locations, pallets: S.r.pallets, serials: S.r.serials } : r; return true; };
@@ -6691,10 +6727,10 @@ async function stockScreen([k, id]) {
   };
   const ST_NAME = { '': 'ทั้งหมด', LOW: 'ใกล้หมด', OUT: 'หมด' };
   /* ตัวกรองแบบปุ่มเปิดรายการเลือก: หมวดกี่ร้อยหมวดก็ไม่ล้นจอ ข้อความไม่บีบ */
-  const chips = () => { if ((S.r.all || 0) < 3 && !S.st && !S.cat) return '';
+  const chips = () => { if (!(S.r.all || 0) && !S.st && !S.cat) return '';
     const f = (act, label, val, on) => `<button class="fbtn ${on ? 'on' : ''}" data-act="${act}"><span class="mute small">${label}</span><b class="cut">${esc(val)}</b>${ic('down')}</button>`;
     return `<div class="fbar"><div class="frow">${f('fst', 'สถานะ', ST_NAME[S.st], !!S.st)}${f('fcat', 'หมวด', S.cat || 'ทุกหมวด', !!S.cat)}${S.st || S.cat ? `<button class="fclr" data-act="fclr" aria-label="ล้างตัวกรอง">${ic('x')}</button>` : ''}</div></div>`; };
-  const listHtml = () => `${top_('สต็อก')}${methodSeg('stock', false)}${Scanner.box('ยิงหรือค้นหา', { icon: 'search', value: S.q, id: 'q' })}<div id="chips">${chips()}</div><div class="cards" id="res">${results()}</div>${App.can('count') ? moreCard('#/stock/extra', Rfid.ready ? 'นับสต็อก · เขียนแท็ก · เรดาร์' : 'นับสต็อก') : ''}`;
+  const listHtml = () => `${top_('สต็อก')}${methodSeg('stock', false)}${Scanner.box('ยิงหรือค้นหา', { icon: 'search', value: S.q, id: 'q' })}${Find.box(S.q, S.r.total, 'ค้น SKU / ชื่อ / ช่อง / LPN')}<div id="chips">${chips()}</div><div class="cards" id="res">${results()}</div>${App.can('count') ? moreCard('#/stock/extra', Rfid.ready ? 'นับสต็อก · เขียนแท็ก · เรดาร์' : 'นับสต็อก') : ''}`;
   const rowCard = i => `<button class="card ${S.sel === i.stock_id ? 'on' : ''} ${i.on_hand_qty ? '' : 'off'}" data-act="sel" data-id="${i.stock_id}" aria-pressed="${S.sel === i.stock_id}"><div class="row"><div class="grow">${k === 'p' || k === 's' ? `${locBig(i.location)}<div class="mute small">${esc(locWords(i.location))}</div>` : prod(i.product)}</div><div style="text-align:right"><span class="mid">${fmt(i.on_hand_qty)}</span> <span class="unit">${esc(baseName(i.product))}</span></div></div><div class="pills">${i.usable_qty < i.available_qty ? `<span class="pill bad">${ic('alert')}ใช้ไม่ได้ ${fmt(i.available_qty)}</span>` : `<span class="stk-st ok">พร้อมใช้ ${fmt(i.available_qty)}</span>`}${i.allocated_qty ? `<span class="pill warn">${ic('mark')}จอง ${fmt(i.allocated_qty)}</span>` : ''}${holdPill(i.location)}${expPill(i.lot)}${packTxt(i.on_hand_qty, i.product)}${k === 't' ? '' : i.pallet ? palTxt(i.pallet) : noPal}${lotTxt(i.lot)}${k === 'l' || k === 'p' || k === 's' ? '' : locPill(i.location)}${i.src ? `<div class="mute small" style="width:100%">รับจาก ${esc(i.src.supplier || '-')} · PO ${esc(i.src.po_no || '-')} · ${esc(i.src.gr_no || '')}</div>` : ''}</div></button>`;
   const detail = () => {
     const v = S.v, title = v.serial ? v.serial.serial_no : v.product ? v.product.product_name : v.pallet ? v.pallet.lpn : v.location.loc_code, sub = v.serial ? v.product.product_name : v.product ? v.product.sku + (v.owner_name ? ' · ของ ' + v.owner_name : '') : v.pallet ? (v.location ? v.location.loc_code : '') + ' · ' + v.pallet.status : locWords(v.location);
@@ -6710,7 +6746,8 @@ async function stockScreen([k, id]) {
   S.html = () => split(listHtml(), k ? detail() : empty('box', 'เลือกสินค้า'), !!k);
   let timer;
   S.after = () => { const i = $('#q'); if (i) i.dataset.keep = 1; };
-  const find = async q => { if (!await S.load(false, q) || App.screen !== S) return; lastQuery = q; $('#chips').innerHTML = chips(); $('#res').innerHTML = results(); };
+  const find = async q => { if (!await S.load(false, q) || App.screen !== S) return; lastQuery = K.q = q; $('#chips').innerHTML = chips(); $('#res').innerHTML = results(); const c = mainEl.querySelector('.fcount'); if (c) c.textContent = q ? fmt(S.r.total) : ''; };
+  S.find = v => { clearTimeout(timer); timer = setTimeout(() => find(v.trim()), 200); };
   S.live = e => { if (e && e.target.id === 'q') { clearTimeout(timer); timer = setTimeout(() => find(e.target.value.trim()), 120); } };
   S.scan = async code => {
     clearTimeout(timer); const r = await Repo.resolve(code, App.ctx);
@@ -6720,9 +6757,9 @@ async function stockScreen([k, id]) {
   S.act = {
     /* v.364: หัวหมวดยุบ/ขยายได้ เริ่มต้นแสดงทั้งหมด */
     async cfold(d) { S.cfold = S.cfold || new Set(); S.cfold.has(d.c) ? S.cfold.delete(d.c) : S.cfold.add(d.c); if (await S.load(false, S.q, true)) keepScroll(() => App.render(false)); },
-    async fst() { const v = await Sheet.choose('สถานะสต็อก', Object.entries(ST_NAME).map(([k, l]) => ({ label: l, sub: `${k ? fmt((S.r.sts || {})[k] || 0) + ' รายการ' : ''}${S.st === k ? (k ? ' · ' : '') + 'เลือกอยู่' : ''}`, icon: 'search', value: { k } })), { search: true }); if (v) { S.st = v.k; if (await S.load()) App.render(false); } },
-    async fcat() { const cn = S.r.cats || {}, cs = Object.keys(cn).sort((a, b) => String(a).localeCompare(String(b), 'th')); const v = await Sheet.choose('หมวดสินค้า', [{ label: 'ทุกหมวด', sub: S.cat ? '' : 'เลือกอยู่', icon: 'grid', value: { k: '' } }, ...cs.map(c => ({ label: c, sub: `${fmt(cn[c])} รายการ${S.cat === c ? ' · เลือกอยู่' : ''}`, icon: 'box', img: ((S.cats || []).find(k => nm(k, 'category_name') === c) || {}).photo_key || '', value: { k: c } }))], { search: true }); if (v) { S.cat = v.k; if (await S.load()) App.render(false); } },
-    async fclr() { S.st = ''; S.cat = ''; if (await S.load()) App.render(false); },
+    async fst() { const v = await Sheet.choose('สถานะสต็อก', Object.entries(ST_NAME).map(([k, l]) => ({ label: l, sub: `${k ? fmt((S.r.sts || {})[k] || 0) + ' รายการ' : ''}${S.st === k ? (k ? ' · ' : '') + 'เลือกอยู่' : ''}`, icon: 'search', value: { k } })), { search: true }); if (v) { S.st = K.st = v.k; if (await S.load()) App.render(false); } },
+    async fcat() { const cn = S.r.cats || {}, cs = Object.keys(cn).sort((a, b) => String(a).localeCompare(String(b), 'th')); const v = await Sheet.choose('หมวดสินค้า', [{ label: 'ทุกหมวด', sub: S.cat ? '' : 'เลือกอยู่', icon: 'grid', value: { k: '' } }, ...cs.map(c => ({ label: c, sub: `${fmt(cn[c])} รายการ${S.cat === c ? ' · เลือกอยู่' : ''}`, icon: 'box', img: ((S.cats || []).find(k => nm(k, 'category_name') === c) || {}).photo_key || '', value: { k: c } }))], { search: true }); if (v) { S.cat = K.cat = v.k; if (await S.load()) App.render(false); } },
+    async fclr() { S.st = K.st = ''; S.cat = K.cat = ''; if (await S.load()) App.render(false); },
     async pmore() { if (await S.load(true)) keepScroll(() => App.render(false)); },
     tab: d => { S.tab = d.t; App.render(); }, sel: d => { S.sel = +d.id === S.sel ? null : +d.id; const p = [mainEl, mainEl.querySelector('.detail')], y = p.map(x => x.scrollTop); App.render(false); [mainEl, mainEl.querySelector('.detail')].forEach((x, i) => { x.scrollTop = y[i]; }); },
     move: () => { back_ = location.hash; App.go(k === 's' ? '#/move/s/' + id : '#/move/r/' + S.sel); }, pal: () => { back_ = location.hash; App.go('#/move/t/' + id); },
@@ -7273,7 +7310,8 @@ async function masterScreen(p) {
   if (ent === 'extra') return masterExtra();
   /* v.421: รายการมาจากเซิร์ฟเวอร์ทีละหน้า (pageMaster) S.pg.rows = แถวที่โหลดแล้ว · S.all = ทั้งชุด โหลดเฉพาะงานที่ต้องเห็นครบ (แร็ค/นำเข้า) */
   const E = ENT[ent], S = { parent: E ? '#/master' : App.home(), pg: { rows: [], total: 0, count: 0, types: {}, sts: {}, groups: {} }, qn: 0 };
-  S.load = async more => { if (!E) return false; const t = ++S.qn, r = await Repo.pageMaster(ent, { q: S.q || '', t: DF.F.t, s: DF.F.s, off: more ? S.pg.rows.length : 0, lim: PAGE }, App.ctx); if (t !== S.qn) return false; S.pg = more ? { ...r, rows: S.pg.rows.concat(r.rows) } : r; return true; };
+  S.q = keepOf('mst|' + ent).q || '';
+  S.load = async more => { if (!E) return false; const t = ++S.qn, r = await Repo.pageMaster(ent, { q: S.q || '', t: DF.F.t, s: DF.F.s, d: DF.F.d, off: more ? S.pg.rows.length : 0, lim: PAGE }, App.ctx); if (t !== S.qn) return false; S.pg = more ? { ...r, rows: S.pg.rows.concat(r.rows) } : r; return true; };
   S.reload = async () => { S.all = null; await S.load(); if (ent === 'app_user') S.whs = (await Repo.session()).warehouses; };
   const allRows = async () => S.all || (S.all = await Repo.listMaster(ent, App.ctx));
   /** ผังคลังแบบต้นไม้ในแผงซ้าย (สไตล์หน้าจัดการโครงสร้างคลัง): โซน → แร็ค พร้อมจำนวนช่องและช่องที่มีของ แตะเพื่อเปิด */
@@ -7286,17 +7324,17 @@ async function masterScreen(p) {
   /** สถิติของขอบเขตที่เลือก: ช่องทั้งหมด / มีของ / ว่าง ตรงกับสต็อกจริง (_items) */
   const statsOf = xs => { const n = xs.length, u = xs.filter(x => x.r._items).length; return `<div class="lstats"><div><b>${fmt(n)}</b><span>ช่องทั้งหมด</span></div><div><b>${fmt(u)}</b><span>มีของ</span></div><div><b>${fmt(n - u)}</b><span>ว่าง</span></div></div>`; };
   const crumbs = (z, k, lvl) => `<nav class="crumb" aria-label="ตำแหน่ง"><button data-act="lz" data-z="">ทุกโซน</button>${z ? ` / ${k ? `<button data-act="back">โซน ${esc(z)}</button>` : `<b>${z === LP_FLOOR ? 'พื้น / จุดพัก' : 'โซน ' + esc(z)}</b>`}` : ''}${k ? (lvl ? ` / <button data-act="lv" data-v="">แร็ค ${esc(k)}</button> / <b>ชั้น ${Number(lvl)}</b>` : ` / <b>แร็ค ${esc(k)}</b>`) : ''}</nav>`;
-  const menu = () => `${top_('ข้อมูลหลัก')}<div class="grid">${menuEnts().map(([k, e]) => `<a class="card tile ${k === ent ? 'on' : ''}" href="#/master/${k}">${ic(e.icon)}${e.title}</a>`).join('')}<a class="card tile" href="#/pallets">${ic('pallet')}พาเลท (LPN)</a><a class="card tile" href="#/assets">${ic('truck')}ทรัพย์สิน</a></div>${moreCard('#/master/extra', 'ป้าย · ตั้งค่า · สำรองข้อมูล')}`;
+  const menu = () => masterMenuHtml(ent);
   const tName = t => ent === 'product' ? (t === '-' ? 'ไม่ระบุหมวด' : t) : ent === 'location' ? (t === LP_FLOOR ? 'พื้น / จุดพัก' : 'โซน ' + t) : ent === 'app_user' ? roleName(t) : t;
   const ST_TH = { used: 'มีของ', empty: 'ว่าง', on: 'ใช้งาน', off: 'ปิดอยู่' };
-  const DF = DocFilter(S, { tl: ent === 'product' ? 'หมวด' : ent === 'location' ? 'โซน' : 'บทบาท', tall: ent === 'product' ? 'ทุกหมวด' : ent === 'location' ? 'ทุกโซน' : 'ทุกบทบาท', tt: 'เลือก', unit: 'รายการ', typeOf: r => masterType(ent, r),
+  const DF = DocFilter(S, { key: 'mst|' + ent, get date() { return MASTER_DATE[ent] ? r => r[MASTER_DATE[ent]] : undefined; }, tl: ent === 'product' ? 'หมวด' : ent === 'location' ? 'โซน' : 'บทบาท', tall: ent === 'product' ? 'ทุกหมวด' : ent === 'location' ? 'ทุกโซน' : 'ทุกบทบาท', tt: 'เลือก', unit: 'รายการ', typeOf: r => masterType(ent, r),
     get types() { return ['product', 'location', 'app_user'].includes(ent) ? Object.keys(S.pg.types).map(t => [t, tName(t)]).sort((a, b) => a[1].localeCompare(b[1], 'th', { numeric: true })) : []; },
     get statuses() { const a = !E ? [] : E.doc ? Object.keys(S.pg.sts).map(k => [k, r => r[E.doc] === k]) : masterSts(ent, E, []); return a.length ? a.map(([k, f]) => [k, E.doc ? (DOC_ST[k] || [k])[0] || k : ST_TH[k] || k, f]) : undefined; },
     count: { t: k => S.pg.types[k] || 0, s: k => S.pg.sts[k] || 0 }, change: () => S.load() }, () => S.pg.rows);
   await S.reload();
   const shown = () => S.pg.rows;
-  const tools = () => App.cur === 'rack' ? '' : `${DF.bar(S.pg.count)}${ent === 'location' ? `<a class="btn thin" href="#/labels">${ic('printer')}พิมพ์ป้าย</a>${App.can('master') ? '<button class="btn thin" data-act="rack">＋ แร็ค / โซน</button>' : ''}` : ''}${IMPORT_KEY[ent] && App.can('master') ? `<div class="btns two"><button class="btn thin" data-act="xin">${ic('inbox')}นำเข้า Excel/CSV</button><button class="btn thin" data-act="xtpl">${ic('clipboard')}แบบฟอร์ม</button></div>` : ''}${S.pg.count > 12 ? Scanner.box('ค้นหา', { icon: 'search', value: S.q || '', id: 'mq' }) : ''}`;
-  const mk = () => `mst|${ent}|${S.q || ''}|${DF.F.t}|${DF.F.s}`;
+  const tools = () => App.cur === 'rack' ? '' : `${Find.box(S.q, S.pg.total)}${DF.bar(S.pg.count)}${ent === 'location' ? `<a class="btn thin" href="#/labels">${ic('printer')}พิมพ์ป้าย</a>${App.can('master') ? '<button class="btn thin" data-act="rack">＋ แร็ค / โซน</button>' : ''}` : ''}${IMPORT_KEY[ent] && App.can('master') ? `<div class="btns two"><button class="btn thin" data-act="xin">${ic('inbox')}นำเข้า Excel/CSV</button><button class="btn thin" data-act="xtpl">${ic('clipboard')}แบบฟอร์ม</button></div>` : ''}`;
+  const mk = () => `mst|${ent}|${S.q || ''}|${DF.F.t}|${DF.F.s}|${DF.F.d}`;
   const more = () => Paged.btn(mk(), S.pg.rows.length, S.pg.total), gN = k => fmt(S.pg.groups[k] || 0);
   const grpCards = rows => { if (ent !== 'product') return rows.map(r => card(r)).join(''); let last = null; return rows.map(r => { const c = masterType(ent, r); return (c !== last ? (last = c, `<div class="cathd">${esc(tName(c))} · ${gN(c)}</div>`) : '') + card(r); }).join(''); };
   /** ช่องเก็บแบบละเอียด: โซน (กางได้) > แร็ค > ช่องเรียงตามรหัส; พื้น/จุดพักแยกเป็นกลุ่มของตัวเอง */
@@ -7307,9 +7345,10 @@ async function masterScreen(p) {
     if (ent === 'location') return locList(l) + more();
     if (ent === 'app_user') return nest(l, r => r.role).map(([role, us]) => `<details class="grp" open><summary><b class="grow cut">${esc(roleName(role))}</b><span class="mute small">${gN(role)} คน</span>${ic('next')}</summary><div class="cards">${us.map(r => card(r)).join('')}</div></details>`).join('') + more();
     return grpCards(l) + more(); };
-  const refresh = () => { const m = $('#mlist'); if (m) m.innerHTML = listOf(); };
-  const liveQ = q => { S.q = q; clearTimeout(S.qt); S.qt = setTimeout(async () => { if (await S.load() && App.screen === S) refresh(); }, 200); };
-  S.after = () => { const i = $('#mq'); if (i) i.dataset.keep = 1; const t = $('#tq'); if (t) t.dataset.keep = 1; }; S.live = e => { if (e && e.target.id === 'mq') liveQ(e.target.value); if (e && e.target.id === 'tq') { S.tq = e.target.value; const t = $('.navtree'); if (t) t.innerHTML = treeInner(); } }; S.scan = async c => { S.q = c; clearTimeout(S.qt); if (await S.load()) refresh(); const i = $('#mq'); if (i) i.select(); };
+  const refresh = () => { const m = $('#mlist'); if (m) m.innerHTML = listOf(); const c = mainEl.querySelector('.fcount'); if (c) c.textContent = S.q ? fmt(S.pg.total) : ''; };
+  const liveQ = q => { S.q = keepOf('mst|' + ent).q = q; clearTimeout(S.qt); S.qt = setTimeout(async () => { if (await S.load() && App.screen === S) refresh(); }, 200); };
+  S.find = liveQ;
+  S.after = () => { const t = $('#tq'); if (t) t.dataset.keep = 1; }; S.live = e => { if (e && e.target.id === 'tq') { S.tq = e.target.value; const t = $('.navtree'); if (t) t.innerHTML = treeInner(); } }; S.scan = async c => { S.q = keepOf('mst|' + ent).q = c; clearTimeout(S.qt); if (await S.load()) refresh(); const i = mainEl.querySelector('[data-find]'); if (i) { i.value = c; i.select(); } };
   const card = (r, sub) => `<button class="card ${E.active && !r.is_active ? 'off' : ''}${ent === 'location' ? (r.zone === 'DMG' ? ' t-bad' : r.is_hold ? ' t-warn' : isRcv(r) ? ' t-info' : '') : ''}" data-act="edit" data-id="${r[E.pk]}"><div class="row">${(ent === 'product' || mphOf(ent)) && r.photo_key ? `<img class="pth" data-pimg="${esc(r.photo_key)}" alt="" style="width:48px;height:48px;flex:none">` : ''}<div class="grow"><b class="wrap ${E.doc || ent === 'location' ? 'mono' : ''}">${esc(E.name(r))}</b><div class="mute small cut">${esc(sub == null ? E.sub(r) : sub)}</div>${ent === 'location' && r._lpns && r._lpns.length ? `<div class="mono small wrap">${r._lpns.map(esc).join(' · ')}</div>` : ''}</div>${E.doc ? `<span class="pill ${DOC_ST[r[E.doc]][1]}">${DOC_ST[r[E.doc]][0]}</span>` : E.active && !r.is_active ? '<span class="pill">ปิดอยู่</span>' : ''}${ic(E.doc && r[E.doc] !== 'OPEN' ? 'next' : 'edit')}</div></button>`;
   S.html = () => split(menu(), E ? `${top_(E.title, E.wh ? nm(App.wh, 'wh_name') : `${fmt(S.pg.count)} รายการ`, 'back1')}${tools()}${navTree()}<div class="cards" id="mlist">${listOf()}</div><button class="fab" data-act="edit" aria-label="เพิ่ม${E.title}">${ic('plus')}</button>` : empty('gear', 'เลือกหมวด'), !!E);
   S.fab = () => ent === 'location' && App.can('master') && App.cur !== 'rack' ? [{ l: 'สร้างแร็ค', i: 'rack', run: () => S.act.rack() }] : [];
@@ -7744,7 +7783,9 @@ async function mkLpn(reload) {
 /** เมนูข้อมูลหลักแผงซ้าย ให้พาเลท/ทรัพย์สินเปิดเมนูค้างไว้เหมือนหน้าอื่นในข้อมูลหลัก (จอกว้าง) */
 /** เมนูข้อมูลหลัก: ไม่โชว์ "ผู้ใช้" ให้คนที่เปิดไม่ได้ (เดิมกดแล้วเด้งกลับเงียบ ๆ) */
 const menuEnts = () => Object.entries(ENT).filter(([k]) => k !== 'app_user' || App.can('users'));
-const masterMenuHtml = active => `${top_('ข้อมูลหลัก')}<div class="grid">${menuEnts().map(([k, e]) => `<a class="card tile" href="#/master/${k}">${ic(e.icon)}${e.title}</a>`).join('')}<a class="card tile ${active === 'pallets' ? 'on' : ''}" href="#/pallets">${ic('pallet')}พาเลท (LPN)</a><a class="card tile ${active === 'assets' ? 'on' : ''}" href="#/assets">${ic('truck')}ทรัพย์สิน</a></div>${moreCard('#/master/extra', 'ป้าย · ตั้งค่า · สำรองข้อมูล')}`;
+const masterMenuHtml = active => { const q = keepOf('menu').q || '', all = [...menuEnts().map(([k, e]) => [k, e.icon, e.title, '#/master/' + k]), ['pallets', 'pallet', 'พาเลท (LPN)', '#/pallets'], ['assets', 'truck', 'ทรัพย์สิน', '#/assets']].filter(x => Find.hit(q, x[2]));
+  return `${top_('ข้อมูลหลัก')}<label class="fld fsearch lsearch">${ic('search')}<input type="search" data-menuq autocomplete="off" placeholder="ค้นเมนู" aria-label="ค้นเมนู" value="${esc(q)}"></label><div class="grid" data-menu>${all.map(([k, i, t, h]) => `<a class="card tile ${k === active ? 'on' : ''}" href="${h}">${ic(i)}${t}</a>`).join('') || '<p class="mute">ไม่พบเมนู</p>'}</div>${moreCard('#/master/extra', 'ป้าย · ตั้งค่า · สำรองข้อมูล')}`; };
+document.addEventListener('input', e => { if (!e.target.hasAttribute || !e.target.hasAttribute('data-menuq')) return; keepOf('menu').q = e.target.value; const d = document.createElement('div'); d.innerHTML = masterMenuHtml(location.hash.split('/')[2] || location.hash.slice(2)); const to = mainEl.querySelector('[data-menu]'); if (to) to.innerHTML = d.querySelector('[data-menu]').innerHTML; });
 async function inventoryScreen(kind) {
   const isP = kind === 'PALLET', S = { parent: '#/master' };
   S.load = async () => {
@@ -7754,13 +7795,15 @@ async function inventoryScreen(kind) {
   const reload = async () => { await S.load(); App.render(false); };
   await S.load();
   const tk = r => (isP ? r.ptype : r.type) || 'ไม่ระบุ';
-  const DF = DocFilter(S, { tl: 'ชนิด', tall: 'ทุกชนิด', tt: isP ? 'ชนิดพาเลท' : 'ชนิดทรัพย์สิน', unit: isP ? 'ใบ' : 'รายการ', typeOf: tk, get types() { return [...new Set(S.rows.map(tk))].sort((a, b) => a.localeCompare(b, 'th')).map(t => [t, t]); },
+  Find.on(S, 'inv|' + kind);
+  const found = () => DF.apply(S.rows).filter(r => Find.hit(S.q, r.code, r.type, r.ptype, r.name, r.where, r.loan && r.loan.borrower));
+  const DF = DocFilter(S, { key: 'inv|' + kind, tl: 'ชนิด', tall: 'ทุกชนิด', tt: isP ? 'ชนิดพาเลท' : 'ชนิดทรัพย์สิน', unit: isP ? 'ใบ' : 'รายการ', typeOf: tk, get types() { return [...new Set(S.rows.map(tk))].sort((a, b) => a.localeCompare(b, 'th')).map(t => [t, t]); },
     statuses: [['in', 'อยู่คลัง', r => !r.loan], ['loan', 'ถูกยืม', r => !!r.loan], ...(isP ? [['full', 'มีของ', r => r.items > 0], ['empty', 'ว่าง', r => !r.items]] : [])] }, () => S.rows);
   const sub = r => [esc(r.type), r.ptype && `ชนิด ${esc(r.ptype)}`, r.name && esc(r.name), r.where && esc(r.where), r.stacked_on && 'ซ้อนบน ' + esc(r.stacked_on), isP && r.items ? `${fmt(r.items)} รายการของ` : ''].filter(Boolean).join(' · ');
   const card = r => `<button class="card${r.loan ? ' t-warn' : ''}" data-act="open" data-id="${r.ref_id}" style="text-align:left;width:100%"><div class="row"><b class="mono grow cut">${esc(r.code)}</b>${r.loan ? '<span class="pill warn">ถูกยืม</span>' : '<span class="pill ok">อยู่คลัง</span>'}</div><div class="mute small">${sub(r)}</div>${r.loan ? `<div class="small">ยืมโดย <b>${esc(r.loan.borrower)}</b> · ${esc(r.loan.out_at.slice(0, 10))}${r.loan.due_date ? ' · กำหนดคืน ' + esc(r.loan.due_date) : ''}</div>` : ''}</button>`;
   S.html = () => split(masterMenuHtml(isP ? 'pallets' : 'assets'), `<div>${top_(isP ? 'พาเลท (LPN)' : 'ทรัพย์สิน', `${fmt(S.rows.length)} ${isP ? 'ใบ' : 'รายการ'} · ถูกยืม ${fmt(S.rows.filter(r => r.loan).length)}`, 'back1')}</div>
     ${isP ? act(btn('mk', 'pallet', 'สร้างเลข LPN')) : act(btn('add', 'plus', 'เพิ่มอุปกรณ์'))}${isP ? `<div class="btns">${btn('types', 'box', 'ชนิดพาเลท', { main: false })}${App.can('master') && S.rows.some(r => !/^LPN-[A-Z0-9]+-\d+$/.test(r.code)) ? btn('renum', 'pallet', 'แปลงเลข LPN เก่า', { main: false }) : ''}</div>` : ''}
-    ${DF.bar(S.rows)}<div class="cards">${Paged.rows(`inv|${kind}|${DF.F.t}|${DF.F.s}`, DF.apply(S.rows), card) || empty(isP ? 'pallet' : 'truck', DF.on() ? 'ไม่พบที่ตรง ลองล้างตัวกรอง' : 'ยังไม่มีรายการ')}</div>`, true);
+    ${Find.box(S.q, found().length, 'ค้นรหัส / ชื่อ / ช่อง')}${DF.bar(S.rows)}<div class="cards" data-list>${Paged.rows(`inv|${kind}|${DF.F.t}|${DF.F.s}|${S.q}`, found(), card) || empty(isP ? 'pallet' : 'truck', DF.on() || S.q ? 'ไม่พบที่ตรง ลองล้างตัวกรอง' : 'ยังไม่มีรายการ')}</div>`, true);
   S.act = {
     add: () => itemForm(null, reload),
     mk: () => mkLpn(reload),
@@ -9314,8 +9357,11 @@ async function settingsScreen() {
 }
 async function grlistScreen() {
   const S = { parent: '#/receive' }; S.reload = async () => { S.list = await Repo.listGR(App.ctx); }; await S.reload();
-  S.html = () => `<div class="pane">${top_('ใบรับที่ยืนยันแล้ว', '50 ใบล่าสุด')}<div class="cards">${S.list.map(g => `<button class="card" data-act="g" data-id="${g.gr_id}"><div class="row"><b class="mono grow">${esc(g.gr_no)}</b><span class="pill">${esc(g.po_no)}</span></div><div class="mute small">${esc(g.label)} · ${when(g.received_at)} · ${esc(g.by || '')}</div><div class="small">${g.lines.map(l => `${esc(l.product.sku)} ${fmt(l.qty)} ${esc(l.uom_code)} @${esc(l.loc)}`).join(', ')}</div></button>`).join('') || empty('inbox', 'ยังไม่มีใบรับ')}</div></div>`;
-  S.act = { async g(d) { const g = S.list.find(x => x.gr_id === +d.id);
+  Find.on(S, 'grlist');
+  const DF = DocFilter(S, { key: 'grlist', types: [], date: g => g.received_at }, () => S.list);
+  const found = () => DF.apply(S.list).filter(g => Find.hit(S.q, g.gr_no, g.po_no, g.label, g.by, ...g.lines.map(l => l.product.sku)));
+  S.html = () => `<div class="pane">${top_('ใบรับที่ยืนยันแล้ว', '50 ใบล่าสุด')}${Find.box(S.q, found().length, 'ค้นเลขใบรับ / PO / SKU')}${DF.bar(S.list)}<div class="cards" data-list>${found().map(g => `<button class="card" data-act="g" data-id="${g.gr_id}"><div class="row"><b class="mono grow">${esc(g.gr_no)}</b><span class="pill">${esc(g.po_no)}</span></div><div class="mute small">${esc(g.label)} · ${when(g.received_at)} · ${esc(g.by || '')}</div><div class="small">${g.lines.map(l => `${esc(l.product.sku)} ${fmt(l.qty)} ${esc(l.uom_code)} @${esc(l.loc)}`).join(', ')}</div></button>`).join('') || empty('inbox', S.list.length ? 'ไม่พบใบที่ตรง' : 'ยังไม่มีใบรับ')}</div></div>`;
+  S.act = { ...DF.act, async g(d) { const g = S.list.find(x => x.gr_id === +d.id);
     if (!await Sheet.confirm(`ยกเลิก ${g.gr_no}?`, `<div class="card">${kv(g.lines.map(l => [esc(l.product.sku), `−${fmt(l.qty_base)} ${esc(baseName(l.product))} @${esc(l.loc)}`]))}</div><div class="notice">${ic('alert')}ระบบตัดของออกจากช่องที่รับ (ทำได้เมื่อของยังอยู่ครบและยังไม่ถูกจอง) และคืนยอดค้างรับให้ PO</div>`, 'ยกเลิกใบรับ', 'x', true)) return;
     const o = await Repo.reverseGR(g.gr_id, App.ctx, newKey('GRREV')); Feedback.ok(`ยกเลิก ${o.gr_no} แล้ว`); await S.reload(); App.render(); } };
   return S;
