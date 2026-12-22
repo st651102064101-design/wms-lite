@@ -221,6 +221,9 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 #sheet .shead h2{flex:1;min-width:0;margin:0;font-size:20px;font-weight:800;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #sheet .sbody{overflow:auto;padding:8px 16px 16px;display:flex;flex-direction:column;gap:14px}#sheet .sbody>*{flex:none}
 #sheet .sfoot{padding:12px 16px calc(12px + env(safe-area-inset-bottom));border-top:1px solid var(--line);flex:none}
+/* localhost: ป้ายเวอร์ชัน+พอร์ต ให้เทียบ 4173 กับ 8790 ได้ทันที */
+#devVer{position:fixed;left:6px;bottom:calc(var(--nav,64px) + 6px + var(--sab,0px));z-index:45;padding:4px 7px;border-radius:8px;background:rgba(17,24,32,.72);color:#fff;font:11px/1.2 var(--mono);pointer-events:none}
+body.gate #devVer{bottom:calc(6px + var(--sab,0px))}
 
 @media (max-width:767px){nav a[data-k=master]{display:none}}
 @media (max-width:360px){.btns.two .btn>svg.i,.btns.more .btn>svg.i{display:none}.btns.more>[data-act=more]{padding:8px 12px}}
@@ -1017,7 +1020,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.426';
+const APP_VER = '2026.12.10.429';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -4913,11 +4916,20 @@ const App = {
       DB.onWarn = u => Feedback.bad(`พื้นที่เก็บข้อมูลในเครื่อง${usageTxt(u)} เต็มแล้วจะบันทึกไม่ได้ ดูที่หน้าฉัน`);
       DB.load(); if (DB.fresh) { DB.fresh = false; try { DB.save(await demoDb()); } catch (e) { console.error(e); } }   // เปิดครั้งแรก: ข้อมูลตัวอย่างครบทุกรายงาน
     }
-    window.addEventListener('hashchange', () => this.route()); window.addEventListener('popstate', () => this.pop()); await this.enter();
+    window.addEventListener('hashchange', () => { if (!this._entering) this.route(); }); window.addEventListener('popstate', () => this.pop()); await this.enter();
     if (!API) DB.check(); if (window.indexedDB) Repo.fileKeys().then(k => Files.prune(k)).catch(() => {}); Update.start();
   },
   /** อ่านผู้ใช้/คลัง แล้วเข้าหน้าปัจจุบัน ถ้ายังไม่มีให้ไปหน้าตั้งค่าเริ่มต้นก่อน */
-  async enter(h) { const s = await Repo.session(); document.body.classList.toggle('practice', !!s.practice); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; LOC_PAT = this.settings.loc_pattern || 'ZRLS'; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; this.hasExpiry = !!s.has_expiry; const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header(); if (h) this.go(h); else await this.route(); },
+  async enter(h) {
+    this._entering = true;
+    try {
+      const s = await Repo.session(); document.body.classList.toggle('practice', !!s.practice); this.user = s.user; this.wh = s.wh; this.logged = s.logged; this.perms = s.perms || {}; this.settings = s.settings || {}; LOC_PAT = this.settings.loc_pattern || 'ZRLS'; this.whs = s.my_whs || []; this.hasOwner = !!s.has_owner; this.hasExpiry = !!s.has_expiry;
+      const inApp = this.ready && this.logged; $('#nav').style.display = $('header').style.display = inApp ? '' : 'none'; document.body.classList.toggle('gate', !inApp); if (!inApp) Menu.set(false); document.body.classList.toggle('role-lite', this.lite); this.nav(); if (this.ready) this.header();
+      if (h && location.hash !== h) location.hash = h;
+      await this.route();
+      await DevLocal.afterEnter();
+    } finally { this._entering = false; }
+  },
   get ready() { return !!(this.user && this.wh); },
   can(k) { return !!this.perms[k]; },
   header() { $('#btnWh').innerHTML = `${ic('warehouse')}<span class="cut">${esc(nm(this.wh, 'wh_name'))}</span>${ic('down')}`; $('#btnUser').innerHTML = `<span>${esc(nm(this.user, 'full_name'))}</span>${ic('user')}`; Bell.paint(); },
@@ -5383,7 +5395,7 @@ async function receiveScreen([id]) {
     },
     qty() {
       const us = S.d.uoms.filter(u => u.product_id === S.R.product.product_id);
-      return `${head('qty')}<div class="qwrap">${photoBtn(S.R.product)}<div class="ask">รับกี่ ${esc(S.R.uom)}?</div>${S.d.po.ref_issue_id ? `<div class="seg">${[['GOOD', 'พร้อมใช้'], ['DAMAGE', 'เสียหาย']].map(([k, l]) => `<button data-act="disp" data-k="${k}" aria-pressed="${(S.R.disposition || 'GOOD') === k}">${l}</button>`).join('')}</div>` : ''}${us.length > 1 ? `<div class="seg">${us.map(u => `<button data-act="uom" data-u="${esc(u.uom_code)}" aria-pressed="${u.uom_code === S.R.uom}" ${!adhoc() && u.qty_per_base > remain() ? 'disabled' : ''}>${esc(u.uom_code)}</button>`).join('')}</div>` : ''}<div class="qlow">${stepper(S.R.qty, { max: maxQty() })}
+      return `${head('qty')}<div class="qwrap">${photoBtn(S.R.product)}<div class="ask">รับกี่ ${esc(S.R.uom)}?${uom() && !uom().is_base ? `<div class="mute small" style="font-weight:500">1 ${esc(S.R.uom)} = ${fmt(uom().qty_per_base)} ${esc(S.R.product.base_uom)} · เปลี่ยนหน่วยได้ด้านล่าง</div>` : ''}</div>${S.d.po.ref_issue_id ? `<div class="seg">${[['GOOD', 'พร้อมใช้'], ['DAMAGE', 'เสียหาย']].map(([k, l]) => `<button data-act="disp" data-k="${k}" aria-pressed="${(S.R.disposition || 'GOOD') === k}">${l}</button>`).join('')}</div>` : ''}${us.length > 1 ? `<div class="seg">${us.map(u => `<button data-act="uom" data-u="${esc(u.uom_code)}" aria-pressed="${u.uom_code === S.R.uom}" ${!adhoc() && u.qty_per_base > remain() ? 'disabled' : ''}>${esc(u.uom_code)}</button>`).join('')}</div>` : ''}<div class="qlow">${stepper(S.R.qty, { max: maxQty() })}
         <div class="row"><span id="base" class="mute grow"></span>${adhoc() && !fromIssue() ? '' : `<span class="mute">ค้าง${fromIssue() ? 'คืน' : 'รับ'} ${fmt(S.R.line.remain_base)} ${esc(S.R.product.base_uom)}${S.R.line.tol_base ? ` (เกินได้อีก ${fmt(S.R.line.tol_base)})` : ''}</span>`}</div></div></div>${act(btn('qtyOk', 'check', 'ถัดไป', { id: 'ok' }))}`;
     },
     exp() { return `${head('exp')}<div class="ask">วันหมดอายุ</div><label class="fld"><span>Lot ${esc(S.R.lot_no || '')}</span><input id="expd" type="date" value="${esc(S.R.expiry || '')}"></label>${act(btn('expOk', 'check', 'ถัดไป'))}`; },
@@ -5406,7 +5418,7 @@ async function receiveScreen([id]) {
   S.html = () => split(listHtml(), poId ? view[App.cur]() : empty('inbox', 'เลือก PO'), !!poId);
   S.live = () => {
     if (!poId || App.cur !== 'qty') return; const q = readQty(), b = r3(q * uom().qty_per_base), bad = !(q > 0) || b > remain() || S.R.product.is_serial_tracked && !Number.isInteger(b); if (!Number.isNaN(q)) S.R.qty = q;
-    $('#ok').disabled = bad; $('#base').innerHTML = b > remain() ? `<b style="color:var(--bad)">${fromIssue() ? 'เกินที่เบิก' : 'เกินยอด PO'}</b>` : Number.isNaN(q) ? '' : `= ${fmt(b)} ${esc(S.R.product.base_uom)}`;
+    $('#ok').disabled = bad; $('#base').innerHTML = b > remain() ? `<b style="color:var(--bad)">${fromIssue() ? 'เกินที่เบิก' : 'เกินยอด PO'} · รับได้ไม่เกิน ${fmt(maxQty())} ${esc(S.R.uom)}${uom() && !uom().is_base ? ' (หรือเปลี่ยนเป็น ' + esc(S.R.product.base_uom) + ')' : ''}</b>` : Number.isNaN(q) ? '' : `= ${fmt(b)} ${esc(S.R.product.base_uom)}`;
   };
   S.after = () => {
     S.live();
@@ -5772,8 +5784,8 @@ async function pickScreen(ids) {
   const headr = () => `${top_(S.d.order.issue_no, `หยิบ ${S.done + 1} จาก ${S.done + S.d.allocs.length}`)}${steps_(S.done + S.d.allocs.length, S.done)}`;
   const view = {
     loc: () => `${headr()}<div class="ask">ไปที่</div>${plate(S.a.stock.location.loc_code)}${Scanner.box('ยิงป้ายช่อง')}${info()}${storeNote(p())}${shortNote()}${palNote()}`,
-    prod: () => `${headr()}<div class="ask">ยิงสินค้า</div>${Scanner.box('ยิงสินค้า')}${info()}${storeNote(p())}${shortNote()}<span class="plate dim loc-pill" role="link" tabindex="0" data-href="#/stock/l/${S.a.stock.location.location_id}" title="${esc(locWords(S.a.stock.location))}">${ic('pin')}<b>${esc(S.a.stock.location.loc_code)}</b></span>${act(btn('none', 'x', 'ไม่พบของ', { main: false, red: true }))}`,
-    serial: () => { const n = S.serials.length; return `${headr()}<div class="row"><div class="ask grow">ยิง S/N</div><div class="big num">${n} <span class="mute">/ ${fmt(S.a.remain)}</span></div></div>${Scanner.box('S/N เครื่องไหนก็ได้ในช่องนี้', { keep: true })}<div class="sn">${S.serials.slice().reverse().map(s => `<div><span class="grow">${esc(s)}</span><button class="ico" style="border:0;padding:0;justify-content:center;background:none" data-act="snDel" data-s="${esc(s)}" aria-label="ลบ ${esc(s)}">${ic('trash')}</button></div>`).join('')}</div>${act(btn('few', 'hand', 'หยิบได้แค่นี้', { main: false }))}`; },
+    prod: () => `${headr()}<div class="ask">ยิงสินค้า</div>${Scanner.box('ยิงสินค้า')}${shortNote()}${info()}${storeNote(p())}<span class="plate dim loc-pill" role="link" tabindex="0" data-href="#/stock/l/${S.a.stock.location.location_id}" title="${esc(locWords(S.a.stock.location))}">${ic('pin')}<b>${esc(S.a.stock.location.loc_code)}</b></span>${act(btn('none', 'x', 'ไม่พบของ', { main: false, red: true }))}`,
+    serial: () => { const n = S.serials.length; return `${headr()}<div class="row"><div class="ask grow">ยิง S/N</div><div class="big num">${n} <span class="mute">/ ${fmt(S.a.remain)}</span></div></div>${Scanner.box('S/N เครื่องไหนก็ได้ในช่องนี้', { keep: true })}<div class="sn">${S.serials.slice().reverse().map(s => `<div><span class="grow">${esc(s)}</span><button class="ico" style="border:0;padding:0;justify-content:center;background:none" data-act="snDel" data-s="${esc(s)}" aria-label="ลบ ${esc(s)}">${ic('trash')}</button></div>`).join('')}</div>${act(btn('few', 'hand', n ? 'หยิบได้แค่นี้' : 'ยิง S/N อย่างน้อย 1 ตัวก่อน', { main: false, dis: !n }))}`; },
     sum: () => {
       const st = S.a.stock, sn = p().is_serial_tracked;
       const us = p().uoms.slice().sort((a, b) => a.qty_per_base - b.qty_per_base);
@@ -5784,7 +5796,7 @@ async function pickScreen(ids) {
   S.html = () => `<div class="pane">${view[App.cur]()}</div>`;
   S.live = () => {
     if (App.cur !== 'sum') return; let bad = false; let over = false; if (!p().is_serial_tracked) { const q = readQty(); over = r3(extraSum() + q * uom().qty_per_base) > S.a.remain; bad = Number.isNaN(q) || over; if (!bad) S.qty = q; $('#base').textContent = bad || uom().is_base ? '' : `= ${fmt(qty())} ${p().base_uom}`; }
-    const rest = r3(S.a.remain - qty()); $('#ok').disabled = bad; $('#ok').innerHTML = rest > 0 && !bad ? ic('hand') + '<span>หยิบได้แค่นี้</span>' : ic('check') + '<span>ยืนยัน</span>';
+    const rest = r3(S.a.remain - qty()); $('#ok').disabled = bad || qty() <= 0; $('#ok').innerHTML = rest > 0 && !bad ? ic('hand') + '<span>หยิบได้แค่นี้</span>' : ic('check') + '<span>ยืนยัน</span>';
     $('#rest').innerHTML = over ? `<div class="notice bad">${ic('alert')}เกินที่จอง ${fmt(S.a.remain)}</div>` : rest > 0 && !bad ? `<div class="notice bad">${ic('alert')}ขาด ${fmt(rest)} ${esc(p().base_uom)} จะปลดจองส่วนนี้</div>` : '';
   };
   S.after = () => { S.live(); if (App.cur === 'serial' && S.typing) { const f = mainEl.querySelector('[data-scanform]'); if (f) Scanner.show(f, true); } };
@@ -6478,7 +6490,7 @@ async function stockScreen([k, id]) {
     let i = 0, list = ''; for (const [c, n] of r.heads || []) { const mine = []; while (i < P.length && P[i].cat === c) mine.push(P[i++]); if (!folded(c) && !mine.length) break; list += head(c, n) + (folded(c) ? '' : mine.map(pcard).join('')); }
     const html = sec('ช่องเก็บ', r.locations.map(l => mini('#/stock/l/' + l.location_id, 'pin', l.loc_code, locWords(l))).join('')) + sec('พาเลท (LPN)', r.pallets.map(p => mini('#/stock/t/' + p.pallet_id, 'pallet', p.lpn, p.status)).join('')) + sec('S/N', r.serials.map(s => mini('#/stock/s/' + s.serial_id, 'tag', s.serial_no, s.product.product_name + ' · ' + SN_ST[s.status][0])).join(''))
       + sec('', list + Paged.btn(`stk|${S.q}|${S.st}|${S.cat}`, P.length, r.total) + (more ? '' : catRows(Object.keys(r.cats || {}).map(cat => ({ cat })), S.cats || [])));
-    return html || (S.q || S.st || S.cat ? empty('search', 'ไม่พบ ลองล้างตัวกรอง') : empty('box', 'ยังไม่มีสินค้า') + link_('product', 'เพิ่มสินค้า'));
+    return html || (S.q || S.st || S.cat ? empty('search', S.q && !S.st && !S.cat ? 'ไม่พบสินค้าที่ตรงกับคำที่พิมพ์ ลองพิมพ์คำอื่น หรือลบคำค้นหาออก' : 'ไม่พบ ลองล้างตัวกรอง') : empty('box', 'ยังไม่มีสินค้า') + link_('product', 'เพิ่มสินค้า'));
   };
   const ST_NAME = { '': 'ทั้งหมด', LOW: 'ใกล้หมด', OUT: 'หมด' };
   /* ตัวกรองแบบปุ่มเปิดรายการเลือก: หมวดกี่ร้อยหมวดก็ไม่ล้นจอ ข้อความไม่บีบ */
@@ -9318,7 +9330,33 @@ const Bars = {
   }
 };
 document.addEventListener('scroll', e => Bars.scroll(e), true);
+/** localhost: ป้ายเวอร์ชัน · ?toastPreview=warn เปิดชีตแจ้งเตือนหลังเข้าระบบ (ใช้ทด UI บน :8790) */
+const DevLocal = {
+  toastPreview: '',
+  init() {
+    if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return;
+    const q = new URLSearchParams(location.search);
+    const tp = q.get('toastPreview') || '';
+    if (tp) { this.toastPreview = tp; try { sessionStorage.setItem('wms_toastPreview', tp); } catch (e) { /* */ } }
+    else { try { this.toastPreview = sessionStorage.getItem('wms_toastPreview') || ''; } catch (e) { /* */ } }
+    if (q.toString()) history.replaceState(null, '', location.pathname + location.hash);
+    if (document.getElementById('devVer')) return;
+    const el = document.createElement('div'); el.id = 'devVer';
+    el.textContent = APP_VER + ' :' + (location.port || '80');
+    el.title = location.port === '4173' && !API ? 'พอร์ต 4173 = ดู UI อย่างเดียว · ข้อมูลจริงและเซิร์ฟเวอร์ใช้ http://127.0.0.1:8790/' : '';
+    document.body.appendChild(el);
+  },
+  async afterEnter() {
+    if (!this.toastPreview || !App.logged) return;
+    if (this.toastPreview !== 'warn' && this.toastPreview !== 'bells') return;
+    await GLOBAL.bells();
+    this.toastPreview = '';
+    try { sessionStorage.removeItem('wms_toastPreview'); } catch (e) { /* */ }
+  }
+};
+Object.assign(EN, {'ไม่พบสินค้าที่ตรงกับคำที่พิมพ์ ลองพิมพ์คำอื่น หรือลบคำค้นหาออก': 'No product matches. Try another word or clear the search', 'ยิง S/N อย่างน้อย 1 ตัวก่อน': 'Scan at least 1 S/N first'});
 I18N.init();
+DevLocal.init();
 App.start();
 </script>
 </body>
