@@ -1023,7 +1023,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.431';
+const APP_VER = '2026.12.10.432';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5041,17 +5041,26 @@ const Dots = {
 };
 /** รายการกระดิ่ง: พนักงาน = mine · หัวหน้า = mine+boss · ข้ามของต่ำกว่าจุดสั่ง */
 const bellList = (w, role) => [...(w.mine || []), ...(BOSS_ROLES.includes(role) ? (w.boss || []) : [])].filter(x => x.k !== 'low' && x.href);
-const bellKey = x => x.href + '|' + x.title;
-/** v.431: ปิดแต่ละแถวในแจ้งเตือน — ซ่อนจากกระดิ่ง (งานยังอยู่ในรายการหน้าติดตาม/งาน) */
+/** v.432: คีย์รวมสถานะ (ชนิด+โทนสี+ชื่อ) สถานะเปลี่ยนเมื่อไร (เช่น หยิบ → เลยกำหนด) คีย์เปลี่ยน แจ้งเตือนขึ้นใหม่ทันที */
+const bellKey = x => x.href + '|' + (x.k || '') + '|' + workTone(x) + '|' + x.title;
+/** v.432: กด X = เลื่อนแจ้งเตือน ไม่ใช่ลบ · งานด่วน/เลยกำหนดซ่อน 4 ชั่วโมง · งานปกติซ่อนถึง 08:00 ของวันทำการถัดไป (จ.–ศ.) แล้วขึ้นใหม่ถ้ายังค้าง · งานยังอยู่ในหน้าติดตาม/งานเสมอ */
 const BellOff = {
   max: 2000,
-  key() { return 'wms.bellOff.' + ((typeof App !== 'undefined' && App.user && App.user.user_id) || 0); },
-  load() { try { return new Set(JSON.parse(localStorage.getItem(this.key()) || '[]')); } catch (e) { return new Set(); } },
-  save(set) { try { localStorage.setItem(this.key(), JSON.stringify([...set].slice(-this.max))); } catch (e) { /* */ } },
-  has(x) { return this.load().has(bellKey(x)); },
-  add(x) { const s = this.load(); s.add(bellKey(x)); this.save(s); }
+  key() { return 'wms.bellOff2.' + ((typeof App !== 'undefined' && App.user && App.user.user_id) || 0); },
+  load() { try { const o = JSON.parse(localStorage.getItem(this.key()) || '{}'), n = Date.now(), r = {}; for (const k in o) if (o[k] > n) r[k] = o[k]; return r; } catch (e) { return {}; } },
+  save(o) { try { const ks = Object.keys(o).slice(-this.max), r = {}; ks.forEach(k => { r[k] = o[k]; }); localStorage.setItem(this.key(), JSON.stringify(r)); } catch (e) { /* */ } },
+  until(x, now = new Date()) {
+    if (workTone(x) === 'bad') return now.getTime() + 4 * 36e5;
+    const d = new Date(now); d.setDate(d.getDate() + 1); d.setHours(8, 0, 0, 0);
+    while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+    return d.getTime();
+  },
+  has(x) { return !!this.load()[bellKey(x)]; },
+  add(x) { const o = this.load(); o[bellKey(x)] = this.until(x); this.save(o); },
+  clear(keys) { const o = this.load(); keys.forEach(k => { delete o[k]; }); this.save(o); }
 };
 const bellsVisible = (w, role) => bellList(w, role).filter(x => !BellOff.has(x));
+const bellsHidden = (w, role) => bellList(w, role).filter(x => BellOff.has(x));
 const Bell = {
   n: 0,
   set(n) { this.n = Math.max(0, n | 0); this.paint(); },
@@ -5111,19 +5120,20 @@ const GLOBAL = {
   async pickUser() { const v = await Sheet.choose(nm(App.user, 'full_name'), [{ value: 'me', icon: 'user', label: 'ข้อมูลของฉัน', sub: 'ดู / แก้ชื่อและ PIN' }, { value: 'help', icon: 'clipboard', label: 'วิธีใช้', sub: 'อ่านขั้นตอนการใช้งาน' }, { value: 'report', icon: 'alert', label: 'แจ้งปัญหา', sub: 'ส่งเรื่องให้หัวหน้า ระบบแนบข้อมูลเครื่องให้' }, { value: 'out', icon: 'logout', label: 'ออกจากระบบ', sub: `${App.user.username} · ${roleName(App.user.role)}` }]); if (v === 'me') return App.go('#/me'); if (v === 'help') return App.go('#/help'); if (v === 'report') return reportForm(); if (v !== 'out') return; await Repo.logout(); await App.enter(); },
   async bells() {
     const w = await Repo.work(App.ctx);
-    let list = bellsVisible(w, App.user.role);
+    let list = bellsVisible(w, App.user.role), hid = bellsHidden(w, App.user.role);
     Bell.set(list.length);
-    if (!list.length) return Feedback.bar('ok', 'bell', 'ไม่มีงานค้าง', 2500);
+    if (!list.length && !hid.length) return Feedback.bar('ok', 'bell', 'ไม่มีงานค้าง', 2500);
     let q = '';
     const row = x => { const tn = workTone(x), k = esc(bellKey(x)); return `<div class="card row bellx${tn ? ' t-' + tn : ''}" data-nodot><button type="button" class="bell-hit" data-act="bellGo" data-k="${k}"><span class="wk">${ic(x.icon || 'bell')}</span><span class="grow"><b class="wrap">${esc(x.title)}</b><br><span class="mute small cut">${esc(x.sub || '')}</span></span></button><button type="button" class="ico bell-x" data-act="bellOff" data-k="${k}" aria-label="ปิดรายการนี้">${ic('x')}</button></div>`; };
     const paint = () => {
       const c = sheetEl.querySelector('.bellx-list'); if (!c) return;
       const hit = list.filter(x => !q || norm(x.title + ' ' + (x.sub || '')).includes(q));
-      c.innerHTML = hit.length ? hit.map(row).join('') : '<p class="mute">ไม่พบรายการ</p>';
+      c.innerHTML = hit.length ? hit.map(row).join('') : `<p class="mute">${list.length ? 'ไม่พบรายการ' : 'ไม่มีงานค้าง'}</p>`;
+      const sb = sheetEl.querySelector('.bell-show'); if (sb) { sb.hidden = !hid.length; sb.querySelector('span').textContent = `แสดงที่ปิดไว้ (${hid.length})`; }
     };
     Sheet.open({
       title: 'แจ้งเตือน',
-      body: `${list.length > 4 ? '<input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา">' : ''}<div class="cards bellx-list">${list.map(row).join('')}</div>`,
+      body: `${list.length > 4 ? '<input type="search" class="sxq" placeholder="พิมพ์เพื่อค้นหา" autocomplete="off" aria-label="ค้นหา">' : ''}<div class="cards bellx-list">${list.map(row).join('')}</div><button type="button" class="btn thin bell-show" data-act="bellShow" ${hid.length ? '' : 'hidden'}>${ic('bell')}<span>แสดงที่ปิดไว้ (${hid.length})</span></button><p class="mute small">กด X = เลื่อนแจ้งเตือน งานยังอยู่ในหน้าติดตาม/งาน</p>`,
       act: {
         bellGo: d => {
           const x = list.find(x => bellKey(x) === d.k); if (!x) return;
@@ -5131,12 +5141,10 @@ const GLOBAL = {
         },
         bellOff: d => {
           const x = list.find(x => bellKey(x) === d.k);
-          if (x) { BellOff.add(x); const seen = Dots.load(); seen.add(x.href); Dots.save(seen); list = list.filter(y => bellKey(y) !== d.k); }
-          Bell.set(list.length);
-          if (!list.length) { Sheet.close(); Bell.set(0); Dots.nav(false); return Feedback.bar('ok', 'bell', 'ไม่มีงานค้าง', 2500); }
-          paint();
-          Dots.nav(false);
-        }
+          if (x) { BellOff.add(x); hid.push(x); list = list.filter(y => bellKey(y) !== d.k); }
+          Bell.set(list.length); paint(); Dots.nav(false);
+        },
+        bellShow: () => { BellOff.clear(hid.map(bellKey)); list = list.concat(hid); hid = []; Bell.set(list.length); paint(); Dots.nav(false); }
       }
     });
     const i = sheetEl.querySelector('.sxq');
@@ -9393,7 +9401,7 @@ const DevLocal = {
     try { sessionStorage.removeItem('wms_toastPreview'); } catch (e) { /* */ }
   }
 };
-Object.assign(EN, {'ใส่ได้เฉพาะตัวเลข 0 ขึ้นไป (ห้ามติดลบ ห้ามมีตัวอักษร)': 'Numbers only, 0 or more', 'ใส่ได้เฉพาะตัวเลข': 'Numbers only', 'ยอดสูงมาก ตรวจอีกครั้ง': 'Very high number, check again', 'ไม่พบสินค้าที่ตรงกับคำที่พิมพ์ ลองพิมพ์คำอื่น หรือลบคำค้นหาออก': 'No product matches. Try another word or clear the search', 'ยิง S/N อย่างน้อย 1 ตัวก่อน': 'Scan at least 1 S/N first'});
+Object.assign(EN, {'กด X = เลื่อนแจ้งเตือน งานยังอยู่ในหน้าติดตาม/งาน': 'X snoozes the alert; the task stays in Follow-up/Work', 'ไม่มีงานค้าง': 'Nothing pending', 'ใส่ได้เฉพาะตัวเลข 0 ขึ้นไป (ห้ามติดลบ ห้ามมีตัวอักษร)': 'Numbers only, 0 or more', 'ใส่ได้เฉพาะตัวเลข': 'Numbers only', 'ยอดสูงมาก ตรวจอีกครั้ง': 'Very high number, check again', 'ไม่พบสินค้าที่ตรงกับคำที่พิมพ์ ลองพิมพ์คำอื่น หรือลบคำค้นหาออก': 'No product matches. Try another word or clear the search', 'ยิง S/N อย่างน้อย 1 ตัวก่อน': 'Scan at least 1 S/N first'});
 I18N.init();
 DevLocal.init();
 App.start();
