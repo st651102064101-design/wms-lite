@@ -1054,7 +1054,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.444';
+const APP_VER = '2026.12.10.445';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1536,6 +1536,8 @@ function delBlock(db, ent, row, ctx) {
   const R = DEL_RULES[ent], pk = ENT[ent].pk, id = row[pk], off = ENT[ent].active ? ' ใช้ "ปิดใช้งาน" แทน' : '';
   if (ent === 'warehouse' && id === ctx.wh_id) return 'ลบคลังที่กำลังใช้อยู่ไม่ได้';
   if (ent === 'app_user' && id === ctx.user_id) return 'ลบบัญชีของตัวเองไม่ได้';
+  /* จุดพักรับจุดสุดท้าย: ลบได้เฉพาะตอนคลังไม่เหลือช่องอื่น (กำลังลบทั้งคลัง) */
+  if (ent === 'location' && row.is_active && isRcv(row)) { const o = db.location.filter(l => l !== row && l.wh_id === row.wh_id && l.is_active); if (o.length && !o.some(isRcv)) return `${row.loc_code} เป็นจุดพักรับจุดเดียวของคลัง ลบไม่ได้`; }
   const skip = new Set([ent, 'audit_log', ...R.own]), person = ent === 'app_user';
   const points = (k, v) => R.cols.includes(k) && v === id || person && (/_by$/.test(k) && v === id || k === 'assigned_ids' && String(v || '').split(',').includes(String(id)));
   const used = TABLES.filter(t => !skip.has(t) && (db[t] || []).some(r => Object.keys(r).some(k => points(k, r[k]))));
@@ -3457,6 +3459,7 @@ function createRepo(store) {
         const row = old || { [E.pk]: nextId(db, ent, E.pk) };
         if (!old && E.wh) row.wh_id = ctx.wh_id;
         if (E.active) { const on = d.is_active === undefined ? 1 : d.is_active ? 1 : 0; if (old && old.is_active && !on) guardClose(db, ent, old, ctx); v.is_active = on; }
+        if (ent === 'location' && old && old.is_active && isRcv(old) && !(v.is_active && isRcv(v))) keepRcv(db, old);
         const label = n => (E.fields.find(f => f.n === n) || { l: n }).l;
         (UNIQUE[ent] || []).filter(c => c[0] !== E.pk && c.every(k => k in v || k === 'wh_id')).forEach(c => dup(c, label(c[c.length - 1])));
         if (ent === 'issue_order' && v.order_type === 'SALES' && !v.customer_id) fail('REQUIRED', 'ใบขายต้องเลือกลูกค้า');
@@ -4224,6 +4227,8 @@ function createRepo(store) {
     if (s.status === 'ISSUED' && !s.issue_order_id) return s;
     return fail('DUP_SERIAL', s.stock_id ? `S/N ${s.serial_no} อยู่ในสต็อกแล้ว` : `S/N ${s.serial_no} ส่งออกไปแล้ว`);
   }
+  /** จุดพักรับจุดสุดท้ายของคลัง ปิด/ย้ายโซนไม่ได้ (ของรับเข้าจะไม่มีที่วาง) */
+  function keepRcv(db, l) { if (!db.location.some(x => x !== l && x.wh_id === l.wh_id && x.is_active && isRcv(x))) fail('LAST_RCV', `${l.loc_code} เป็นจุดพักรับจุดเดียวของคลัง สร้างจุดพักใหม่ในโซน RCV ก่อน`); }
   function guardClose(db, ent, r, ctx) {
     const has = f => db.inventory.some(i => i.on_hand_qty > 0 && f(i));
     if (ent === 'product' && has(i => i.product_id === r.product_id)) fail('IN_USE', 'ยังมีสต็อกอยู่ ปิดใช้งานไม่ได้');
@@ -8495,6 +8500,15 @@ async function runSelfTest() {
     is([SnKeep.get(A), SnKeep.get(B).s], [{ s: ['X1', 'X2'], d: 'DAMAGE' }, []], 'แยกคน');
     const o = SnKeep.all(); o[A].t -= SnKeep.MAX + 1; localStorage.setItem(SnKeep.KEY, JSON.stringify(o)); is(SnKeep.get(A).s, [], 'หมดอายุ');
     SnKeep.put(A, ['X1']); SnKeep.put(A, []); is(A in SnKeep.all(), false, 'ล้าง'); });
+  await T('Master', 'v445 ปิดจุดพักรับจุดสุดท้ายของคลังไม่ได้ (ปิดใช้ หรือเปลี่ยนโซน)', async t => {
+    const A = { user_id: 1, wh_id: 1 }, save = (o, k) => t.R.saveMaster('location', o, A, k), d = t.db(), r = d.location.find(l => l.wh_id === 1 && l.loc_code === 'RCV-01');
+    d.inventory.filter(i => i.location_id === r.location_id).forEach(i => { i.on_hand_qty = i.allocated_qty = 0; }); t.store.save(d);
+    is(d.location.filter(l => l.wh_id === 1 && l.is_active && isRcv(l)).length, 1, 'ตัวอย่างมีจุดพักเดียว');
+    await t.no('LAST_RCV', () => save({ ...r, is_active: 0 }, 'A')); await t.no('LAST_RCV', () => save({ ...r, zone: 'A' }, 'B'));
+    await save({ ...r, max_pallet: 9 }, 'C'); await save({ loc_code: 'RCV-02', zone: 'RCV', storage_mode: 'FLOOR', is_active: 1 }, 'D');
+    await save({ ...r, is_active: 0 }, 'E'); is(t.db().location.find(l => l.location_id === r.location_id).is_active, 0, 'มีจุดอื่นแล้วปิดได้');
+    const n = t.db().location.find(l => l.loc_code === 'RCV-02'); await t.no('IN_USE', () => t.R.deleteMaster('location', n.location_id, A, 'F'));
+    await t.R.saveMaster('location', { ...r, is_active: 1 }, A, 'G'); await t.R.deleteMaster('location', n.location_id, A, 'H'); });
   await T('Report', 'v444 รายงานสต็อกคงเหลือ: พร้อมใช้ไม่นับ lot หมดอายุและช่องกักกัน เหมือนหน้าสต็อก', async t => {
     const A = { user_id: 1, wh_id: 1 }, d = t.db(), hold = d.inventory.find(i => i.product_id === 1003 && i.on_hand_qty > i.allocated_qty && i.location_id); d.location.find(l => l.location_id === hold.location_id).is_hold = 1; t.store.save(d);
     const rows = (await t.R.report('stock', { lim: 0 }, A)).rows, av = sku => r3(rows.filter(x => x.sku === sku).reduce((n, x) => n + x.av, 0));
@@ -9721,6 +9735,8 @@ Object.assign(EN, { 'เลือกผู้จำหน่าย': 'Choose a s
 Object.assign(EN, { 'เลขที่ PO (ตามใบจริง)': 'PO number (from your document)' });
 EN_PAT.unshift([/^บันทึกแล้ว ([A-Za-z0-9][\w./-]*)$/, 'Saved $1'], [/^จำนวนที่สั่ง \((.+)\)$/, (m, u) => 'Quantity to order (' + (UNIT_EN[u] || u) + ')']);
 EN_PAT.push([/^([^()]+) \((\d+)\)$/, (m, a, n) => I18N.tr(a) + ' (' + n + ')'], [/^อยู่ที่ (\S+) (.+)$/, 'at $1, $2']);
+EN_PAT.unshift([/^(\S+) เป็นจุดพักรับจุดเดียวของคลัง สร้างจุดพักใหม่ในโซน RCV ก่อน$/, '$1 is the only receiving area in this warehouse. Create another one in zone RCV first'],
+  [/^(\S+) เป็นจุดพักรับจุดเดียวของคลัง ลบไม่ได้$/, '$1 is the only receiving area in this warehouse, so it cannot be deleted']);
 I18N.init();
 DevLocal.init();
 App.start();
