@@ -388,6 +388,8 @@ header svg.i{color:var(--ink)}
   #nav a:not([aria-current]) svg.i{width:28px;height:28px}
   #nav{height:auto;min-height:0}#nav a{min-height:56px;padding:0 6px}#nav a[aria-current]{padding:0 14px}
 }
+/* v.435: มือถือ navbar เป็นแคปซูลดำ ตอนซ่อน (bars-off) แถวกริดเหลือ 0 แต่แคปซูลยังสูง 12px+เงา โผล่เป็นเส้นดำที่ขอบล่าง → ซ่อนจริง */
+@media (max-width:767px) and (min-height:621px){#nav{transition:opacity .25s ease,visibility 0s linear 0s}body.bars-off:not(.gate) #nav{opacity:0;visibility:hidden;box-shadow:none;margin:0;padding:0;height:0;min-height:0;overflow:hidden;pointer-events:none;transition:opacity .25s ease,visibility 0s linear .25s}}
 @media (max-width:400px) and (min-height:621px){#nav a{font-size:0;gap:0}#nav a svg.i{width:26px;height:26px}}
 /* ===== Minimalism ช่วง 2 (v.204): แถบยิงเป็นแคปซูลขาวชิ้นเดียว ไอคอนงานเป็นวงกลม กล่องแจ้งไร้ขอบ หัวข้อเบาลง ===== */
 .scanwrap:not(:has(.scanbox:not([hidden]))){background:#fff;border-radius:999px;padding:6px 6px 6px 18px;box-shadow:var(--sh1)}
@@ -1023,7 +1025,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.434';
+const APP_VER = '2026.12.10.435';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
