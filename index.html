@@ -1020,7 +1020,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.429';
+const APP_VER = '2026.12.10.430';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -6920,7 +6920,8 @@ async function countScreen([id]) {
         const serials = serial ? [...sheetEl.querySelectorAll('#sns button.on')].map(b => b.dataset.sn) : null;
         const payload = { task_id: id, ...(line ? { line_no: line.line_no } : { product_id: product.product_id, lot_no: lot ? sheetEl.querySelector('#lotno').value : null }) };
         if (serial) payload.serials = serials; else payload.counted_qty = countTotal();
-        if (!serial && Number.isNaN(payload.counted_qty)) { sheetEl.querySelector('#msg').innerHTML = `<div class="notice bad">${ic('alert')}<span>ยังไม่ได้ใส่จำนวน ถ้านับแล้วไม่มีของให้กด "นับได้ 0"</span></div>`; Feedback.bad('ยังไม่ได้ใส่จำนวน'); return; }
+        if (!serial && Number.isNaN(payload.counted_qty)) { const typed = [...sheetEl.querySelectorAll('#qty,[data-uq]')].some(i => i.value.trim()), t = typed ? 'ใส่ได้เฉพาะตัวเลข 0 ขึ้นไป (ห้ามติดลบ ห้ามมีตัวอักษร)' : 'ยังไม่ได้ใส่จำนวน ถ้านับแล้วไม่มีของให้กด "นับได้ 0"'; sheetEl.querySelector('#msg').innerHTML = `<div class="notice bad">${ic('alert')}<span>${t}</span></div>`; Feedback.bad(typed ? 'ใส่ได้เฉพาะตัวเลข' : 'ยังไม่ได้ใส่จำนวน'); return; }
+        if (!serial && payload.counted_qty >= 10000 && sheetEl.dataset.bigOk !== String(payload.counted_qty)) { sheetEl.dataset.bigOk = String(payload.counted_qty); sheetEl.querySelector('#msg').innerHTML = `<div class="notice bad">${ic('alert')}<span>ยอดที่ใส่ ${fmt(payload.counted_qty)} สูงมาก ตรวจว่าไม่ได้พิมพ์เลขเกิน ถ้าถูกต้องแล้วกดบันทึกอีกครั้ง</span></div>`; Feedback.bad('ยอดสูงมาก ตรวจอีกครั้ง'); return; }
         await Repo.saveCount(payload, App.ctx, newKey('CC')); Sheet.close(); await S.reload(); if (task().status === 'POSTED') Feedback.done('นับครบ ยอดอยู่ในวงเงิน บันทึกผลเข้าสต็อกแล้ว'); else if (task().status === 'COUNTED') Feedback.done('นับครบแล้ว ส่วนต่างเกินวงเงิน ส่งให้ผู้จัดการอนุมัติ'); else Feedback.ok('บันทึกจำนวนแล้ว'); App.render(false);
       } } });
     if (!serial) showTotal(base);
@@ -9354,7 +9355,7 @@ const DevLocal = {
     try { sessionStorage.removeItem('wms_toastPreview'); } catch (e) { /* */ }
   }
 };
-Object.assign(EN, {'ไม่พบสินค้าที่ตรงกับคำที่พิมพ์ ลองพิมพ์คำอื่น หรือลบคำค้นหาออก': 'No product matches. Try another word or clear the search', 'ยิง S/N อย่างน้อย 1 ตัวก่อน': 'Scan at least 1 S/N first'});
+Object.assign(EN, {'ใส่ได้เฉพาะตัวเลข 0 ขึ้นไป (ห้ามติดลบ ห้ามมีตัวอักษร)': 'Numbers only, 0 or more', 'ใส่ได้เฉพาะตัวเลข': 'Numbers only', 'ยอดสูงมาก ตรวจอีกครั้ง': 'Very high number, check again', 'ไม่พบสินค้าที่ตรงกับคำที่พิมพ์ ลองพิมพ์คำอื่น หรือลบคำค้นหาออก': 'No product matches. Try another word or clear the search', 'ยิง S/N อย่างน้อย 1 ตัวก่อน': 'Scan at least 1 S/N first'});
 I18N.init();
 DevLocal.init();
 App.start();
