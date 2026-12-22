@@ -1025,7 +1025,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.438';
+const APP_VER = '2026.12.10.439';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -3113,7 +3113,7 @@ function createRepo(store) {
     _applyAdjust(db, d, ctx, user, key, o = {}) {
       {
         const rc = String(d.reason_code || '');
-        if (!REASONS[rc] && !(rc.startsWith('C:') && reasonList(setting(db, 'reasons', ctx.wh_id)).includes(rc.slice(2)))) fail('NO_REASON', 'ต้องเลือกเหตุผล');
+        if (!REASONS[rc] && !(rc.startsWith('O:') && rc.length > 2 && rc.length <= 62) && !(rc.startsWith('C:') && reasonList(setting(db, 'reasons', ctx.wh_id)).includes(rc.slice(2)))) fail('NO_REASON', 'ต้องเลือกเหตุผล');
         const row = stockRow(db, d.stock_id, ctx), p = productOf(db, row.product_id), inv = invWriter(db, d.versions); locOf(db, row.location_id, ctx); notLocked(db, row.location_id); const log = txnWriter(db, key, user.user_id);
         const base = { product_id: row.product_id, lot_id: row.lot_id, from_location_id: row.location_id, to_location_id: row.location_id, from_pallet_id: row.pallet_id, to_pallet_id: row.pallet_id, reason_code: d.reason_code, ...(o.ref || {}) };
         let delta;
@@ -4184,7 +4184,7 @@ const TXN_NAME = { RECEIVE: 'รับเข้า', PICK: 'หยิบออ�
 const REASONS = { COUNT: ['นับสต็อก', 'count'], DAMAGE: ['เสียหาย', 'broken'], LOST: ['สูญหาย', 'lost'], OTHER: ['อื่นๆ', 'dots'] };
 /** เหตุผลที่คลังตั้งเอง เก็บใน ledger เป็น "C:ข้อความ" ลบออกจากรายการแล้วประวัติยังอ่านได้ */
 const reasonList = s => String(s || '').split('\n').map(x => x.trim()).filter(Boolean);
-const reasonTxt = c => c === 'GR_REV' ? 'ยกเลิกใบรับ' : c === 'ISS_CANCEL' ? 'ยกเลิกใบงาน คืนเข้าช่อง' : String(c || '').startsWith('C:') ? c.slice(2) : (REASONS[c] || [c || ''])[0];
+const reasonTxt = c => c === 'GR_REV' ? 'ยกเลิกใบรับ' : c === 'ISS_CANCEL' ? 'ยกเลิกใบงาน คืนเข้าช่อง' : String(c || '').startsWith('O:') ? 'อื่นๆ: ' + c.slice(2) : String(c || '').startsWith('C:') ? c.slice(2) : (REASONS[c] || [c || ''])[0];
 /** SGTIN-96 (หัว 0x30, 24 หลัก) และ SGTIN-198 (หัว 0x36, 50 หลักขึ้นไป) → GTIN-14 ตามตาราง partition ของ GS1 EPC TDS: [บิตรหัสบริษัท, หลักรหัสบริษัท]
  *  58 บิตแรกเหมือนกันทั้งสองแบบ (หัว 8, filter 3, partition 3, บริษัท+สินค้า 44) ต่างกันแค่ serial; ไม่ใช่ SGTIN คืน '' */
 const SGTIN_PART = [[40, 12], [37, 11], [34, 10], [30, 9], [27, 8], [24, 7], [20, 6]];
@@ -6722,11 +6722,15 @@ async function adjustScreen(id) {
     sum: () => `${head(2)}<div class="ask">สรุปปรับยอด</div>${limitNote('adjust')}<div class="card">${kv([['ส่วนต่าง', `<span class="big" style="color:${col(delta())}">${sign(delta())}</span> ${u()}`], ['เดิม → นับได้', `<span class="mid">${fmt(S.r.on_hand_qty)} → ${fmt(counted())}</span>`], ['เหตุผล', esc(reasonTxt(S.why))], ['ช่อง', locPill(S.r.location)], S.r.lot.lot_no !== 'NO-LOT' && ['Lot', `<span class="mono">${esc(S.r.lot.lot_no)}</span>`], S.r.pallet && ['LPN', `<span class="mono">${esc(S.r.pallet.lpn)}</span>`], S.gone.length && ['S/N ที่หาย', `<span class="mono small">${S.gone.map(esc).join(', ')}</span>`], S.add.length && ['S/N ที่พบ', `<span class="mono small">${S.add.map(esc).join(', ')}</span>`]])}</div><div class="notice">${ic('alert')}ยืนยันแล้วแก้ไม่ได้</div>${act(btn('ok', 'check', 'ยืนยันปรับ'))}`
   };
   S.html = () => `<div class="pane">${view[App.cur]()}</div>`;
-  S.live = () => { if (App.cur !== 'qty') return; let bad = false; if (!S.sn) { const q = readQty(); bad = Number.isNaN(q); if (!bad) S.qty = q; } const low = counted() < S.r.allocated_qty, same = !delta() && !S.gone.length; $('#ok').disabled = bad || low || same; $('#msg').innerHTML = bad ? '' : low ? `<div class="notice bad">${ic('alert')}ต่ำกว่ายอดจอง ${fmt(S.r.allocated_qty)}</div>` : S.sn ? '' : `<div class="row" style="justify-content:center"><span class="mute">ส่วนต่าง</span><span class="mid" style="color:${col(delta())}">${sign(delta())}</span></div>`; };
+  S.live = () => { if (App.cur !== 'qty') return; let bad = false, typed = false; if (!S.sn) { const q = readQty(); bad = Number.isNaN(q); typed = bad && !!($('#qty') && $('#qty').value.trim()); if (!bad) S.qty = q; } const low = counted() < S.r.allocated_qty, same = !delta() && !S.gone.length; $('#ok').disabled = bad || low || same; $('#msg').innerHTML = bad ? (typed ? `<div class="notice bad">${ic('alert')}ใส่ได้เฉพาะตัวเลข 0 ขึ้นไป (ห้ามติดลบ ห้ามมีตัวอักษร)</div>` : '') : low ? `<div class="notice bad">${ic('alert')}ต่ำกว่ายอดจอง ${fmt(S.r.allocated_qty)}</div>` : S.sn ? '' : `<div class="row" style="justify-content:center"><span class="mute">ส่วนต่าง</span><span class="mid" style="color:${col(delta())}">${sign(delta())}</span></div>`; };
   S.after = S.live;
   const toggle = s => { if (S.add.includes(s)) S.add = S.add.filter(x => x !== s); else if (S.gone.includes(s)) S.gone = S.gone.filter(x => x !== s); else S.gone.push(s); const y = mainEl.scrollTop; App.render(false); mainEl.scrollTop = y; };
   S.scan = async code => { if (App.cur !== 'qty' || !S.sn) return; const s = S.v.serials.find(x => eq(x, code)); if (s && !S.gone.includes(s)) { Feedback.tick(); return toggle(s); } if (s || S.add.some(x => eq(x, code))) fail('DUP_SERIAL', `S/N ${code} ยิงไปแล้ว`); S.add.push(await Repo.checkFoundSerial(S.r.product_id, code, App.ctx)); Feedback.tick(); App.render(false); };
-  S.act = { sn: d => toggle(d.s), next: () => App.step('why'), why: d => { S.why = d.k; App.step('sum'); },
+  S.act = { sn: d => toggle(d.s), next: () => App.step('why'), why: d => {
+      if (d.k !== 'OTHER') { S.why = d.k; return App.step('sum'); }
+      Sheet.open({ title: 'อื่น ๆ · เพราะอะไร?', body: `<label class="fld"><span>บอกสั้น ๆ ให้ผู้อนุมัติเข้าใจ</span><input name="note" maxlength="60" autocomplete="off" placeholder="เช่น ของแถมให้ลูกค้า"></label>`, foot: btn('send', 'check', 'ตกลง'),
+        act: { send() { const n = sheetEl.querySelector('[name=note]').value.trim(); if (!n) fail('REQUIRED', 'พิมพ์เหตุผลสั้น ๆ ก่อน'); Sheet.close(); S.why = 'O:' + n; App.step('sum'); } } });
+    },
     async ok() {
       const d = { stock_id: id, counted_qty: S.qty, remove_serials: S.gone, add_serials: S.add, reason_code: S.why, versions: S.v.versions };
       try { const o = await Repo.adjust(d, App.ctx, S.key); Feedback.ok(`ปรับแล้ว ${sign(o.delta)} เหลือ ${fmt(o.on_hand)}`); }
@@ -6759,7 +6763,7 @@ async function adjreqScreen([id]) {
     no() {
       if (S.r.mine) return Sheet.confirm('ยกเลิกคำขอ?', '<p>สต็อกจะไม่เปลี่ยน</p>', 'ยกเลิกคำขอ', 'x', true).then(y => y && decide(false));
       Sheet.open({ title: 'ไม่อนุมัติ', body: `<label class="fld"><span>เหตุผล (คนขอจะเห็น)</span><input name="note" maxlength="200" autocomplete="off" placeholder="เช่น นับใหม่อีกรอบ"></label>`, foot: btn('send', 'x', 'ไม่อนุมัติ', { red: true }),
-        act: { async send() { const n = sheetEl.querySelector('[name=note]').value; Sheet.close(); await decide(false, n); } } });
+        act: { async send() { const n = sheetEl.querySelector('[name=note]').value.trim(); if (!n) fail('REQUIRED', 'ใส่เหตุผลสั้น ๆ ก่อน คนขอจะได้รู้ว่าต้องแก้อะไร'); Sheet.close(); await decide(false, n); } } });
     }
   };
   return S;
