@@ -30,6 +30,11 @@ h1.cut,h2.cut{padding-top:.3em;margin-top:-.3em}.wrap{overflow-wrap:anywhere}
 .stk-uom{cursor:pointer;display:inline-block;max-width:100%;border-radius:6px;padding:2px 4px;margin:0 -4px;text-decoration:underline dotted;text-underline-offset:3px;text-decoration-color:var(--mute)}
 @media (hover:hover){.stk-uom:hover,.stk-uom:focus-visible{background:var(--soft);text-decoration-color:var(--ink)}a.card:not(.on):has(.stk-uom:hover),a.card:not(.on):has(.stk-uom:focus-visible){border-color:var(--line);box-shadow:none}a.card.on:hover,button.card.on:hover{background:var(--c-bg);border-color:var(--c)}}
 .stk-uom:focus-visible{outline:2px solid var(--c);outline-offset:1px}
+/* v.449: จุดกดบนการ์ดสต็อก: ใกล้หมด/หมด = สั่งเพิ่ม, ตัวเลข = ปรับยอด */
+.stk-tap{cursor:pointer;display:inline-flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-height:44px;max-width:100%;border-radius:10px}
+.stk-tap .pill{background:#fff;border:1px solid currentColor}.stk-tap .pill .go,.stk-tap .pill .go svg.i{display:inline-flex;width:16px;height:16px;color:inherit}
+.stk-qty .stk-tap{display:block;min-width:56px;padding:2px 6px;margin:-2px -6px}.stk-qty .stk-tap .big{text-decoration:underline dotted;text-decoration-thickness:2px;text-underline-offset:5px;text-decoration-color:var(--mute)}.stk-qty .stk-tap .unit{display:flex;align-items:center;justify-content:flex-end;gap:4px}.stk-qty .stk-tap svg.i{width:16px;height:16px;color:var(--mute)}
+@media (hover:hover){.stk-qty .stk-tap:hover{background:rgba(17,24,32,.07)}.stk-tap:hover .pill{background:var(--soft)}}.stk-tap:focus-visible{outline:2px solid var(--c);outline-offset:1px}
 /* v.410–412: บันไดหน่วย + สัญญาณแตะได้ (เส้นประจาก .stk-uom + ไอคอน next) */
 .uom-lad{display:inline-flex;flex-wrap:wrap;align-items:center;gap:2px 3px;vertical-align:middle;font-size:13px;line-height:1.35}
 .uom-lad-n{font-weight:700;color:var(--ink)}
@@ -1054,7 +1059,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.448';
+const APP_VER = '2026.12.10.449';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -2692,7 +2697,7 @@ function createRepo(store) {
       const suppliers = db.supplier.filter(x => x.is_active == null || x.is_active).map(x => ({ supplier_id: x.supplier_id, name: nm(x, 'supplier_name') }));
       const last = mine.find(o => suppliers.some(x => x.supplier_id === o.supplier_id));
       const needQty = min == null ? 0 : r3(min - av - coming);
-      return { min, available: av, coming, need: needQty > 0 ? needQty : 0, low: min != null && av < min, base_uom: pr.base_uom, supplier_id: last ? last.supplier_id : null, suppliers };
+      return { min, available: av, coming, need: needQty > 0 ? needQty : 0, low: min != null && av < min, base_uom: pr.base_uom, base_label: pr.base_label, uoms: db.product_uom.filter(u => u.product_id === pr.product_id), reorder_id: ((db.reorder_wh || []).find(x => x.wh_id === ctx.wh_id && x.product_id === pr.product_id) || {}).reorder_id || null, supplier_id: last ? last.supplier_id : null, suppliers };
     },
     /** สั่งเพิ่มแตะเดียว: สร้าง PO ใหม่ (เลขที่ถัดไป วันนี้ ผู้สั่งคือผู้ใช้) 1 บรรทัดเป็นหน่วยฐาน */
     async reorderCreate(d, ctx, key) {
@@ -5318,8 +5323,8 @@ const pimgOpen = async (k, name) => { const u = await Files.url(k).catch(() => '
 document.addEventListener('click', e => { const z = e.target.closest && e.target.closest('.pth-w'); if (!z) return; e.preventDefault(); e.stopPropagation(); pimgOpen(z.dataset.pz, z.dataset.pn); }, true);
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('.loc-pill[data-href]'); if (!a) return; e.preventDefault(); e.stopPropagation(); App.go(a.getAttribute('data-href')); }, true);
 document.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const a = e.target.closest && e.target.closest('.loc-pill[data-href]'); if (!a) return; e.preventDefault(); e.stopPropagation(); App.go(a.getAttribute('data-href')); }, true);
-document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('.stk-uom[data-act=uominfo]'); if (!el) return; e.preventDefault(); e.stopPropagation(); App.click(el, e); }, true);
-document.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const el = e.target.closest && e.target.closest('.stk-uom[data-act=uominfo]'); if (!el) return; e.preventDefault(); e.stopPropagation(); App.click(el, e); }, true);
+document.addEventListener('click', e => { const el = e.target.closest && e.target.closest('.stk-uom[data-act=uominfo], .stk-tap'); if (!el) return; e.preventDefault(); e.stopPropagation(); App.click(el, e); }, true);
+document.addEventListener('keydown', e => { if (e.key !== 'Enter' && e.key !== ' ') return; const el = e.target.closest && e.target.closest('.stk-uom[data-act=uominfo], .stk-tap'); if (!el) return; e.preventDefault(); e.stopPropagation(); App.click(el, e); }, true);
 const kv = list => `<dl class="kv">${list.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
 /** แถบปุ่มล่าง: เกิน 2 ปุ่มแสดงเฉพาะปุ่มหลัก (main ตัวแรก) ที่เหลือเก็บใน "เพิ่มเติม" ซึ่งเปิดเป็นแผ่นล่างจอ */
 /** แถบปุ่มส่งออก: จอกว้างตอนเมนูล่างลอยแสดง ปุ่มเล็กพอดีข้อความ อยู่แถวเดียวกับเมนู ชิดขวา (v.351) */
@@ -6695,14 +6700,15 @@ async function stockScreen([k, id]) {
   /* v.421: สินค้าโหลดจากเซิร์ฟเวอร์ทีละหน้า กรองสถานะ/หมวด/หมวดที่ยุบที่เซิร์ฟเวอร์ S.r.products = ที่โหลดแล้ว S.r.total = ทั้งหมด */
   let sn = 0; const pgOf = (more, keep) => ({ st: S.st, cat: S.cat, fold: [...(S.cfold || [])], off: more ? S.r.products.length : 0, lim: keep ? Math.max(PAGE, S.r.products.length) : PAGE });
   S.load = async (more, q = S.q, keep) => { const t = ++sn, r = await Repo.search(q, App.ctx, pgOf(more, keep)); if (t !== sn) return false; S.q = q; S.r = more ? { ...r, products: S.r.products.concat(r.products), locations: S.r.locations, pallets: S.r.pallets, serials: S.r.serials } : r; return true; };
-  S.reload = async () => { await S.load(); S.cats = S.q ? [] : await Repo.listMaster('category', App.ctx); if (k) { S.v = await Repo.stockView(k, id, App.ctx); S.h = await Repo.history(k, id, App.ctx); S.ro = k === 'p' ? await Repo.reorderInfo({ product_id: id }, App.ctx).catch(() => null) : null; const on = S.v.rows.filter(r => r.on_hand_qty > 0); S.sel = on.length === 1 ? on[0].stock_id : null; } };
+  S.reload = async keep => { await S.load(false, S.q, keep === true); S.cats = S.q ? [] : await Repo.listMaster('category', App.ctx); if (k) { S.v = await Repo.stockView(k, id, App.ctx); S.h = await Repo.history(k, id, App.ctx); S.ro = k === 'p' ? await Repo.reorderInfo({ product_id: id }, App.ctx).catch(() => null) : null; const on = S.v.rows.filter(r => r.on_hand_qty > 0); S.sel = on.length === 1 ? on[0].stock_id : null; } };
   await S.reload();
   const results = () => {
     const r = S.r, P = r.products, mini = (href, icon, t, sub) => `<a class="card" href="${href}"><div class="row">${ic(icon)}<div class="grow"><b class="mono wrap">${esc(t)}</b><div class="mute small cut">${esc(sub)}</div></div>${ic('next')}</div></a>`;
     const sec = (t, h) => h ? (t ? `<div class="cathd">${t}</div>` : '') + h : '';
     const stLine = x => {
-      if (x.stock_state === 'OUT') return `<span class="pill bad">${ic('x')}หมด</span>`;
-      if (x.stock_state === 'LOW') return `<span class="pill warn">${ic('alert')}ใกล้หมด</span><span class="mute small">เหลือ ${fmt(x.available)} · สั่งเมื่อต่ำกว่า ${fmt(x.reorder)}</span>`;
+      const tap = h => stkTaps(x).order ? `<span class="stk-tap" role="button" tabindex="0" data-act="stord" data-id="${x.product.product_id}" aria-label="สั่งเพิ่ม ${esc(x.product.product_name)}">${h}</span>` : h, go = stkTaps(x).order ? `<span class="go" aria-hidden="true">${ic('next')}</span>` : '';
+      if (x.stock_state === 'OUT') return tap(`<span class="pill bad">${ic('x')}หมด${go}</span>`);
+      if (x.stock_state === 'LOW') return tap(`<span class="pill warn">${ic('alert')}ใกล้หมด${go}</span><span class="mute small">พร้อมใช้ ${fmt(x.available)} · สั่งเมื่อต่ำกว่า ${fmt(x.reorder)}</span>`);
       return `<span class="stk-st ok">พร้อมใช้</span>${x.allocated ? `<span class="pill warn">${ic('mark')}จอง ${fmt(x.allocated)}</span>` : ''}`;
     };
     /* v.329: บรรทัดเล็กใต้ยอดในการ์ดสต็อก: จำนวนลังที่เหลือตอนนี้ (เฉพาะสินค้าที่ตั้งหน่วยลังไว้และมีลังเต็มอย่างน้อย 1) */
@@ -6718,7 +6724,8 @@ async function stockScreen([k, id]) {
     };
     const folded = c => !!(S.cfold && S.cfold.has(c)), more = P.length < r.total;
     const head = (c, n) => `<button type="button" class="cathd cfold${folded(c) ? ' shut' : ''}" data-act="cfold" data-c="${esc(c)}" aria-expanded="${!folded(c)}" style="background:none;font-size:13px;color:#64748b;padding:8px 2px 2px;width:100%;display:flex;align-items:center;gap:6px;min-height:44px;text-align:left">${esc(c)} · ${fmt(n)}<span style="margin-left:auto;display:grid;place-items:center">${ic('down')}</span></button>`;
-    const pcard = x => `<a class="card ${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div class="stk-qty"><div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(baseName(x.product))}</div></div></div>${ctnLine(x) || unitLegend(x) ? `<div class="stk-note">${ctnLine(x)}${unitLegend(x)}</div>` : ''}<div class="pills" style="margin-top:8px">${stLine(x)}</div>${locLine(x)}</a>`;
+    const qtyBox = x => { const on = stkTaps(x).qty, n = `<div class="big">${fmt(x.on_hand)}</div><div class="unit">${esc(baseName(x.product))}${on ? ic('edit') : ''}</div>`; return on ? `<div class="stk-tap" role="button" tabindex="0" data-act="stadj" data-id="${x.product.product_id}" aria-label="ปรับยอด ${esc(x.product.product_name)}">${n}</div>` : n; };
+    const pcard = x => `<a class="card ${x.stock_state === 'OUT' ? 'stk-out' : x.stock_state === 'LOW' ? 'stk-low' : ''} ${k === 'p' && id === x.product.product_id ? 'on' : ''}" href="#/stock/p/${x.product.product_id}"><div class="row"><div class="grow">${prod(x.product)}</div><div class="stk-qty">${qtyBox(x)}</div></div>${ctnLine(x) || unitLegend(x) ? `<div class="stk-note">${ctnLine(x)}${unitLegend(x)}</div>` : ''}<div class="pills" style="margin-top:8px">${stLine(x)}</div>${locLine(x)}</a>`;
     /* หัวหมวดเรียงตามเซิร์ฟเวอร์ หมวดที่ยุบโชว์แค่หัว หยุดที่หมวดแรกที่ยังไม่ได้โหลดสินค้า */
     let i = 0, list = ''; for (const [c, n] of r.heads || []) { const mine = []; while (i < P.length && P[i].cat === c) mine.push(P[i++]); if (!folded(c) && !mine.length) break; list += head(c, n) + (folded(c) ? '' : mine.map(pcard).join('')); }
     const html = sec('ช่องเก็บ', r.locations.map(l => mini('#/stock/l/' + l.location_id, 'pin', l.loc_code, locWords(l))).join('')) + sec('พาเลท (LPN)', r.pallets.map(p => mini('#/stock/t/' + p.pallet_id, 'pallet', p.lpn, p.status)).join('')) + sec('S/N', r.serials.map(s => mini('#/stock/s/' + s.serial_id, 'tag', s.serial_no, s.product.product_name + ' · ' + SN_ST[s.status][0])).join(''))
@@ -6766,6 +6773,8 @@ async function stockScreen([k, id]) {
     adj: () => { if (!App.can('adjust')) fail('FORBIDDEN', 'ไม่มีสิทธิ์ปรับยอด'); back_ = location.hash; App.go('#/stock/adj/' + S.sel); },
     /* สั่งเพิ่ม: เปิดแผ่นเดียว จำนวนกับซัพพลายเออร์ใส่ให้แล้ว กดสั่งซื้อครั้งเดียวได้ PO */
     reorder() { return reorderSheet(id, { sku: S.v.product.sku, name: S.v.product.product_name }, async () => { await S.reload(); App.render(false); }); },
+    stord(d) { const x = (S.r.products || []).find(p => p.product.product_id === +d.id); if (x) return reorderSheet(+d.id, { sku: x.product.sku, name: x.product.product_name }, async () => { await S.reload(true); keepScroll(() => App.render(false)); }); },
+    async stadj(d) { const x = (S.r.products || []).find(p => p.product.product_id === +d.id); if (!x) return; const v = await Sheet.choose('ปรับยอดช่องไหน?', adjRows(x)); if (v == null) return; back_ = location.hash; App.go('#/stock/adj/' + v); },
     uominfo(d) { const x = (S.r.products || []).find(p => p.product.product_id === +d.id); if (x) uomInfoOpen(x); }
   };
   return S;
@@ -7725,12 +7734,27 @@ async function typesSheet(reload) {
   Sheet.open({ title: 'ชนิดพาเลท', body: `<div class="cards">${list.map(t => `<button class="card" data-act="ed" data-id="${t.pallet_type_id}" style="text-align:left;width:100%"><div class="row"><b class="mono grow cut">${esc(t.code)} · ${esc(t.name)}</b><span class="pill">${fmt(t.count)} ใบ</span></div><div class="mute small">${[t.length_mm && `${t.length_mm}×${t.width_mm || '?'}×${t.height_mm || '?'} มม.`, t.owner_name || 'ของบริษัท', PALLET_CONDITIONS[t.condition]].filter(Boolean).map(esc).join(' · ')}</div></button>`).join('') || '<p class="mute">ยังไม่มีชนิด</p>'}</div>`,
     foot: btn('new', 'plus', 'เพิ่มชนิด'), act: { new: () => { Sheet.close(); typeForm(null, reload); }, ed: d => { const t = list.find(x => String(x.pallet_type_id) === String(d.id)); Sheet.close(); typeForm(t, reload); } } });
 }
+/** การ์ดสต็อกกดได้ 2 จุด: ใกล้หมด/หมด = สั่งของเพิ่ม · ตัวเลข = ปรับยอดให้ตรงของจริง (คนละเรื่องกัน ห้ามรวม: ของน้อยไม่ใช่เหตุให้แก้ยอด) */
+const stkTaps = (x, can = k => App.can(k)) => ({ order: !!x.stock_state && !!x.product.is_active && !!can('doc'), qty: x.on_hand > 0 && !!can('adjust') });
+const adjRows = x => (x.rows || []).filter(i => i.on_hand_qty > 0).map(i => ({ value: i.stock_id, icon: 'pin', label: i.location.loc_code, sub: [`${fmt(i.on_hand_qty)} ${baseName(x.product)}`, i.lot && i.lot.lot_no !== 'NO-LOT' && 'Lot ' + i.lot.lot_no, i.pallet && i.pallet.lpn].filter(Boolean).join(' · ') }));
+/** จำนวนที่ต้องสั่งถ้าสั่งเป็นลังเต็ม (ไม่มีหน่วยลัง ใช้หน่วยใหญ่ที่เล็กที่สุด) */
+const fullPack = (need, uoms) => { const big = (uoms || []).filter(u => !u.is_base && Number(u.qty_per_base) > 1).sort((a, b) => a.qty_per_base - b.qty_per_base), u = big.find(x => ['CTN', 'CT'].includes(String(x.uom_code).toUpperCase())) || big[0]; if (!u || !(need > 0)) return null; const q = Number(u.qty_per_base), n = Math.ceil(need / q - 1e-9); return { n, code: u.uom_code, total: r3(n * q) }; };
+/** ตั้งจุดสั่งซื้อของคลังนี้ */
+function reorderPoint(product_id, p, ro, after) {
+  const key = newKey('ROP');
+  Sheet.open({ title: 'จุดสั่งซื้อ', body: `<div class="card"><b class="wrap">${esc(p.name)}</b><div class="mono small mute">${esc(p.sku)}</div></div><label class="fld"><span>เตือน "ใกล้หมด" เมื่อพร้อมใช้ต่ำกว่า (${esc(baseName(ro))})</span><input name="min" inputmode="decimal" value="${ro.min == null ? '' : ro.min}" autocomplete="off"></label><p class="mute small">ใช้เฉพาะ${esc(nm(App.wh, 'wh_name'))} · ใส่ 0 = ไม่เตือน</p>`,
+    foot: `<div class="btns">${btn('go', 'check', 'บันทึก')}</div>`,
+    act: { async go() { const t = String(sheetVal('min') || '').replace(/,/g, '').trim(), q = Number(t); if (!t || !(q >= 0)) fail('BAD_VALUE', 'ใส่จำนวนตั้งแต่ 0 ขึ้นไป');
+      await Repo.saveMaster('reorder_wh', { reorder_id: ro.reorder_id, product_id, reorder_qty: q }, App.ctx, key); Sheet.close(); Feedback.ok('บันทึกจุดสั่งซื้อแล้ว'); if (after) await after(); } } });
+}
 /** แผ่นสั่งเพิ่ม (ใช้ทั้งหน้าสินค้าและรายงานถึงจุดสั่งซื้อ): จำนวนที่ควรสั่ง + ซัพพลายเออร์ล่าสุดใส่ให้ กดสั่งซื้อทีเดียวได้ PO */
 async function reorderSheet(product_id, p, after) {
-  const ro = await Repo.reorderInfo({ product_id }, App.ctx), key = newKey('POR');
-  Sheet.open({ title: 'บันทึก PO ที่สั่งแล้ว', body: `<div class="card"><b class="wrap">${esc(p.name)}</b><div class="mono small mute">${esc(p.sku)}</div></div><p class="mute small">ระบบไม่ได้ส่งใบสั่งให้ผู้จำหน่าย สั่งตามปกติก่อน แล้วกรอกตาม PO จริง</p><label class="fld"><span>เลขที่ PO (ตามใบจริง)</span><input name="po_no" maxlength="30" autocomplete="off"></label><label class="fld"><span>จำนวนที่สั่ง (${esc(uomName(ro.base_uom))})</span><input name="qty" inputmode="decimal" value="${ro.need || ''}" autocomplete="off"></label><label class="fld"><span>ผู้จำหน่าย</span><select name="supplier_id">${ro.supplier_id ? '' : '<option value="">เลือกผู้จำหน่าย</option>'}${ro.suppliers.map(x => `<option value="${x.supplier_id}" ${x.supplier_id === ro.supplier_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>`,
+  const ro = await Repo.reorderInfo({ product_id }, App.ctx), key = newKey('POR'), un = esc(baseName(ro)), fp = fullPack(ro.need, ro.uoms);
+  const facts = `<div class="mute small" style="margin-top:6px"><span>พร้อมใช้ ${fmt(ro.available)}</span> · <span>${ro.min == null ? 'ยังไม่ตั้งจุดสั่งซื้อ' : 'จุดสั่ง ' + fmt(ro.min)}</span> · <span>สั่งแล้วรอรับ ${fmt(ro.coming)}</span></div>`
+    + (ro.need > 0 ? `<div style="margin-top:6px"><b>ควรสั่งอีก ${fmt(ro.need)} ${un}</b>${fp ? `<div class="mute small">ถ้าสั่งเต็ม${esc(uomName(fp.code))} = ${fmt(fp.n)} ${esc(uomName(fp.code))} (${fmt(fp.total)} ${un})</div>` : ''}</div>` : '');
+  Sheet.open({ title: 'บันทึก PO ที่สั่งแล้ว', body: `<div class="card"><b class="wrap">${esc(p.name)}</b><div class="mono small mute">${esc(p.sku)}</div>${facts}</div>${ro.coming > 0 && !ro.need ? `<div class="notice info">${ic('clock')}<span>สั่งไว้แล้ว รอรับ ${fmt(ro.coming)} ${un} ดูก่อนว่าต้องสั่งเพิ่มอีกไหม</span></div>` : ''}<p class="mute small">ระบบไม่ได้ส่งใบสั่งให้ผู้จำหน่าย สั่งตามปกติก่อน แล้วกรอกตาม PO จริง</p><label class="fld"><span>เลขที่ PO (ตามใบจริง)</span><input name="po_no" maxlength="30" autocomplete="off"></label><label class="fld"><span>จำนวนที่สั่ง (${un})</span><input name="qty" inputmode="decimal" value="${ro.need || ''}" autocomplete="off"></label><label class="fld"><span>ผู้จำหน่าย</span><select name="supplier_id">${ro.supplier_id ? '' : '<option value="">เลือกผู้จำหน่าย</option>'}${ro.suppliers.map(x => `<option value="${x.supplier_id}" ${x.supplier_id === ro.supplier_id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>${App.can('master') ? `<button class="btn thin" data-act="rop">${ic('edit')}<span>แก้จุดสั่งซื้อ</span></button>` : ''}`,
     foot: `<div class="btns">${btn('go', 'check', 'บันทึก')}</div>`,
-    act: { async go() { const q = Number(String(sheetEl.querySelector('[name=qty]').value).replace(/,/g, '')), sid = Number(sheetEl.querySelector('[name=supplier_id]').value);
+    act: { rop: () => { Sheet.close(); reorderPoint(product_id, p, ro, after); }, async go() { const q = Number(String(sheetEl.querySelector('[name=qty]').value).replace(/,/g, '')), sid = Number(sheetEl.querySelector('[name=supplier_id]').value);
       const po_no = sheetEl.querySelector('[name=po_no]').value.trim(); if (!po_no) fail('REQUIRED', 'ใส่เลขที่ PO ตามใบจริง'); if (!(q > 0)) fail('BAD_QTY', 'ใส่จำนวนที่สั่ง'); if (!sid) fail('REQUIRED', 'เลือกผู้จำหน่าย');
       const o = await Repo.reorderCreate({ product_id, qty: q, supplier_id: sid, po_no }, App.ctx, key); Sheet.close(); Feedback.ok(`บันทึกแล้ว ${o.name}`); if (after) await after(); } } });
 }
@@ -9141,6 +9165,21 @@ async function runSelfTest() {
     const F = await t.R.formData('issue_order', null, OP); is(F.refs.product.every(p => 'photo_key' in p), true, 'ฟอร์มใบเบิกส่ง photo_key ให้ option');
     const rr = await t.R.receiveRead(4, [], OP); is(rr.lines.every(l => 'photo_key' in l), true, 'RFID รับเข้าส่ง photo_key');
   });
+  await T('Stock', 'v449 การ์ดสต็อก: ใกล้หมด/หมด กดสั่งเพิ่มได้ ตัวเลขกดปรับยอดได้ ตามสิทธิ์', async () => {
+    const c = (stock_state, on_hand, ...ps) => { const o = stkTaps({ stock_state, on_hand, product: { is_active: 1 } }, k => ps.includes(k)); return [o.order, o.qty]; };
+    is([c('LOW', 48, 'doc', 'adjust'), c('OUT', 0, 'doc', 'adjust'), c(null, 48, 'doc', 'adjust'), c('LOW', 48), c('LOW', 48, 'doc'), c('LOW', 48, 'adjust')], [[true, true], [true, false], [false, true], [false, false], [true, false], [false, true]], 'จุดที่กดได้');
+    is(stkTaps({ stock_state: 'OUT', on_hand: 0, product: { is_active: 0 } }, () => true).order, false, 'สินค้าเลิกใช้แล้ว ไม่ชวนสั่งเพิ่ม'); });
+  await T('Stock', 'v449 กดตัวเลข: เลือกได้เฉพาะแถวที่มีของ บอกช่อง จำนวน Lot และ LPN', async t => {
+    const x = (await t.R.search('SKU-LBL-100', ADM)).products[0], l = adjRows(x), on = x.rows.filter(i => i.on_hand_qty > 0);
+    is([l.map(o => o.value), l.length > 0], [on.map(i => i.stock_id), true], 'แถว'); is(l.every((o, i) => o.label === on[i].location.loc_code && o.sub.includes(fmt(on[i].on_hand_qty)) && (on[i].lot.lot_no === 'NO-LOT' || o.sub.includes(on[i].lot.lot_no)) && (!on[i].pallet || o.sub.includes(on[i].pallet.lpn))), true, 'รายละเอียดแถว'); });
+  await T('Stock', 'v449 สั่งเพิ่ม: บอกจำนวนลังเต็ม และตั้งจุดสั่งซื้อเฉพาะคลังนี้', async t => {
+    const u = [{ uom_code: 'EA', is_base: 1, qty_per_base: 1 }, { uom_code: 'PAL', qty_per_base: 480 }, { uom_code: 'CTN', qty_per_base: 24 }];
+    is([fullPack(52, u), fullPack(48, u), fullPack(0, u), fullPack(52, [u[0]])].map(o => o && [o.n, o.total]), [[3, 72], [2, 48], null, null], 'ลังเต็ม');
+    const info = wh_id => t.R.reorderInfo({ product_id: 1003 }, { user_id: 1, wh_id }), other = (await info(2)).min, a = await info(1);
+    is([a.uoms.some(x => x.uom_code === 'CTN'), 'reorder_id' in a], [true, true], 'ข้อมูลที่หน้าต่างต้องใช้');
+    await t.R.saveMaster('reorder_wh', { reorder_id: a.reorder_id, product_id: 1003, reorder_qty: 77 }, ADM, 'RO1'); const b = await info(1);
+    await t.R.saveMaster('reorder_wh', { reorder_id: b.reorder_id, product_id: 1003, reorder_qty: 78 }, ADM, 'RO2');
+    is([b.min, (await info(1)).min, (await info(2)).min, t.db().reorder_wh.filter(x => x.wh_id === 1 && x.product_id === 1003).length], [77, 78, other, 1], 'แก้ซ้ำได้ คลังอื่นไม่เปลี่ยน'); });
   await T('Stock', 'สถานะสต็อก: หมด (ใช้ได้ 0), ใกล้หมด (ต่ำกว่าจุดสั่ง), ไม่เตือน (ไม่ได้ตั้งจุดสั่ง)', async t => {
     const ADM = { user_id: 1, wh_id: 1 }, pick = () => t.db().product.find(x => x.is_active && t.db().inventory.some(i => i.product_id === x.product_id && i.on_hand_qty > 0));
     const p = pick(), pid = p.product_id, st = async () => (await t.R.search(p.sku, ADM)).products.find(x => x.product.product_id === pid);
@@ -9829,6 +9868,10 @@ Object.assign(EN, {'ปิดการเข้าระบบด้วย PIN?'
   'รับคืนเพิ่ม': 'Return more', 'เปิดใบใหม่ของลูกค้าเดิม': 'Open a new return for the same customer', 'เสร็จแล้ว': 'Done', 'กลับหน้ารับเข้า': 'Back to Receive', 'ปิด PIN': 'Turn off PIN',
   'ใบนี้ปิดแล้ว ถ้าคืนเพิ่ม ให้เปิดใบรับคืนใหม่': 'This document is closed. If more comes back, open a new return', 'รับครบแล้ว': 'Fully received', 'ประวัติสต็อก': 'Stock history', 'รายการในระบบ': 'other records'});
 EN_PAT.unshift([/^ลบไม่ได้ มีข้อมูลอื่นใช้อยู่แล้ว \((.+?)\)( ใช้ "ปิดใช้งาน" แทน)?$/, (m, a, b) => 'Cannot delete. Already used in: ' + a.split(', ').map(x => I18N.tr(x)).join(', ') + (b ? '. Turn it off instead' : '')]);
+/* v.449: จุดกดบนการ์ดสต็อก */
+Object.assign(EN, {'จุดสั่งซื้อ': 'Reorder point', 'แก้จุดสั่งซื้อ': 'Edit reorder point', 'บันทึกจุดสั่งซื้อแล้ว': 'Reorder point saved', 'ปรับยอดช่องไหน?': 'Adjust which location?', 'ใส่จำนวนตั้งแต่ 0 ขึ้นไป': 'Enter 0 or more', 'ยังไม่ตั้งจุดสั่งซื้อ': 'No reorder point set'});
+EN_PAT.unshift([/^เตือน "ใกล้หมด" เมื่อพร้อมใช้ต่ำกว่า \((.+)\)$/, (m, a) => `Warn "Low" when available is below (${I18N.tr(a)})`], [/^ใช้เฉพาะ(.+) · ใส่ 0 = ไม่เตือน$/, 'Only for $1 · 0 = no warning'], [/^สั่งแล้วรอรับ ([\d,.]+)$/, 'On order $1'], [/^จุดสั่ง ([\d,.]+)$/, 'Reorder at $1'], [/^ควรสั่งอีก ([\d,.]+) (.+)$/, (m, a, b) => `Order ${a} more ${I18N.tr(b)}`],
+  [/^ถ้าสั่งเต็ม(.+) = ([\d,.]+) (.+) \(([\d,.]+) (.+)\)$/, (m, a, b, c, d, e) => `In full ${I18N.tr(a)} = ${b} ${I18N.tr(c)} (${d} ${I18N.tr(e)})`], [/^สั่งไว้แล้ว รอรับ ([\d,.]+) (.+) ดูก่อนว่าต้องสั่งเพิ่มอีกไหม$/, (m, a, b) => `Already on order: ${a} ${I18N.tr(b)}. Check whether you need more`], [/^สั่งเพิ่ม (.+)$/, 'Order more $1'], [/^ปรับยอด (.+)$/, 'Adjust $1']);
 /* v.446: ฟอร์มข้อมูลหลัก */
 Object.assign(EN, {"รหัสคลัง": "Warehouse code", "ชื่อคลัง": "Warehouse name", "ที่อยู่": "Address", "รหัสช่อง": "Location code", "โซน (RCV = จุดพักรับ)": "Zone (RCV = receiving area)", "แบบจัดเก็บ": "Storage type", "วางได้กี่พาเลท": "Max pallets", "รับน้ำหนักได้ (กก.)": "Max weight (kg)", "ปริมาตร (ลิตร)": "Volume (L)", "ยาวช่อง (มม.) ว่าง = ไม่เช็กขนาด": "Length (mm), blank = size not checked", "กว้างช่อง (มม.)": "Width (mm)", "สูงช่องถึงคานบน (มม.)": "Height to upper beam (mm)", "ช่องกักกัน / QC (ห้ามจอง)": "Hold / QC location (cannot be reserved)", "เจ้าของสินค้า (3PL, ว่าง = ของบริษัท)": "Stock owner (3PL, blank = our own)", "หน่วยฐาน": "Base unit", "ชื่อหน่วยฐานที่แสดง (เช่น ขวด, กระป๋อง) ว่างได้": "Displayed base unit name (e.g. bottle, can)", "ติดตาม Lot": "Track lots", "ติดตาม S/N": "Track serial numbers", "รับแล้วเข้าช่อง QC ก่อน": "Receive into QC location first", "ต้นทุนต่อหน่วยฐาน": "Cost per base unit", "จุดสั่งซื้อ (ค่าทั่วไปทุกคลัง; ตั้งแยกคลังที่ ข้อมูลหลัก → จุดสั่งซื้อรายคลัง) เหลือต่ำกว่านี้ให้สั่ง (หน่วยฐาน)": "Reorder point (all warehouses; set per warehouse under Master data → Reorder point per warehouse). Order when below this (base unit)", "น้ำหนักต่อหน่วยฐาน (กก.)": "Weight per base unit (kg)", "ปริมาตรต่อหน่วยฐาน (ลิตร)": "Volume per base unit (L)", "วิธีเก็บ (English)": "Storage note (English)", "ชื่อผู้จำหน่าย": "Supplier name", "โทรศัพท์": "Phone", "รับเกินได้ % (ว่าง = ตามค่าตั้งระบบ)": "Over-receipt allowed % (blank = system setting)", "ชื่อลูกค้า": "Customer name", "ที่อยู่จัดส่ง": "Delivery address", "กฎการหยิบของลูกค้า": "Customer picking rules", "ชื่อเจ้าของสินค้า": "Stock owner name", "ผู้ติดต่อ / โทร": "Contact / phone", "ชื่อ-นามสกุล": "Full name", "ชื่อ-นามสกุล (English)": "Full name (English)", "คลังเริ่มต้น": "Default warehouse", "ดูแลทุกคลัง": "All warehouses", "ทำงานคลังอื่นได้ด้วย": "Can also work in other warehouses", "PIN 4-6 หลัก (ว่าง = ไม่เปลี่ยน)": "PIN, 4-6 digits (blank = no change)", "วันที่ PO": "PO date", "เบิก (WITHDRAW)": "Withdraw (WITHDRAW)", "โอนไปคลังอื่น (TRANSFER)": "Transfer to another warehouse (TRANSFER)", "เลขที่เอกสาร": "Document no.", "ต่ำกว่านี้ให้เติม (หน่วยฐาน)": "Refill when below (base unit)", "เติมจนถึง (หน่วยฐาน)": "Refill up to (base unit)", "บทบาท": "Role", "ไม่บังคับ": "Optional", "ไม่มีของ": "No stock", "รูปสินค้า (ยังไม่มี แตะเพื่อถ่าย/เพิ่ม)": "Product photo (none yet, tap to add)", "รูป (ไม่บังคับ) (ยังไม่มี แตะเพื่อถ่าย/เพิ่ม)": "Photo (optional, none yet, tap to add)", "เพิ่มรายการ": "Add line", "ไม่ระบุ": "Not set", "ผู้ดูข้อมูล (ขาย/บัญชี) / Viewer (Sales/Accounting)": "Viewer (Sales/Accounting)", "ราคา/หน่วย (ไม่บังคับ)": "Price per unit (optional)", "บันทึกก่อน แล้วเปิดแก้ไขเพื่อเพิ่มรูป": "Save first, then open Edit to add a photo", "เพิ่มหน่วย": "Add unit", "แร็ค": "Rack", "ชั้น": "Level", "ยังเลือกไม่ครบ": "Selection not complete", "เลือกสินค้า…": "Choose product…", "ยิงสินค้าอะไรก็ได้ที่ลูกค้าคืนมา": "Scan any product the customer returned"});
 EN_PAT.unshift([new RegExp('^(แก้|เพิ่ม) (' + Object.values(ENT).map(e => e.title.replace(/[/.()]/g, '\\$&')).join('|') + ')$'), (m, a, b) => (a === 'แก้' ? 'Edit ' : 'Add ') + I18N.tr(b)],
