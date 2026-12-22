@@ -1025,7 +1025,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.435';
+const APP_VER = '2026.12.10.436';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -5216,7 +5216,7 @@ const act = (...b) => { if (b.length < 3) return `<div class="actions btns ${b.l
 const btn = (a, icon, label, o = {}) => `<button class="btn ${o.main === false ? '' : 'main'} ${o.red ? 'red' : ''}" data-act="${a}" ${o.id ? `id="${o.id}"` : ''} ${o.dis ? 'disabled' : ''}>${ic(icon)}<span>${label}</span></button>`;
 /** วันหมดอายุ: เลยกำหนด = แดง, เหลือไม่เกิน 30 วัน = เหลือง, อื่น ๆ ปกติ */
 const expTone = d => { const t = Date.parse(String(d).slice(0, 10)); if (Number.isNaN(t)) return ''; const days = Math.floor((t - Date.now()) / 864e5); return days < 0 ? 'bad' : days <= 30 ? 'warn' : ''; };
-const lotTxt = l => !l || l.lot_no === 'NO-LOT' ? '' : `<span class="pill">${ic('tag')}<span class="mono">${esc(l.lot_no)}</span></span>`;
+const lotTxt = l => !l || l.lot_no === 'NO-LOT' ? '' : `<span class="pill">${ic('tag')}<span class="mono">${esc(l.lot_no)}</span></span>${l.expiry_date ? `<span class="pill">${ic('clock')}<span>หมดอายุ ${esc(String(l.expiry_date).slice(0, 10))}</span></span>` : ''}`;
 const holdPill = l => l && l.is_hold ? `<span class="pill warn">${ic('alert')}กักกัน</span>` : '';
 const expPill = l => l && l.expiry_date && l.expiry_date < now().slice(0, 10) ? `<span class="pill bad">${ic('clock')}หมดอายุ</span>` : '';
 const palTxt = p => p ? `<span class="pill">${ic('pallet')}<span class="mono">${esc(p.lpn)}</span></span>` : '';
@@ -5554,6 +5554,7 @@ async function receiveScreen([id]) {
         if (v === 'lpn') return Sheet.open({ title: 'ใส่ LPN', body: Scanner.box('ยิง LPN', { icon: 'pallet' }), scan: async c => { const r = await Repo.resolve(c, App.ctx, 'pallet'); setLpn(c, r); Sheet.close(); } });
         if (v !== 'none') return;
       }
+      { const t = new Date(), td = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`; if (R.expiry && R.expiry < td && R.disposition !== 'DAMAGE') fail('EXPIRED', `Lot ${R.lot_no || ''} หมดอายุแล้ว (${R.expiry}) รับเข้าไม่ได้ แจ้งหัวหน้าเพื่อตรวจสินค้า`); }
       const o = await Repo.addReceiptLine({ po_id: poId, po_line_no: R.line.line_no || null, product_id: R.product.product_id, uom_code: R.uom, qty: R.qty, serials: R.serials, lot_no: R.lot_no, expiry_date: R.expiry || null, location_id: R.disposition === 'DAMAGE' ? null : R.loc.location_id, lpn: R.disposition === 'DAMAGE' ? '' : R.lpn, disposition: R.disposition || 'GOOD' }, App.ctx, S.key);
       if (epc && R.lpn && R.disposition !== 'DAMAGE') { const pal = await Repo.resolve(R.lpn, App.ctx, 'pallet'); if (pal && pal.type === 'pallet') await Repo.bindTag({ pallet_id: pal.pallet.pallet_id, epc }, App.ctx, newKey('TAG')); }
       S.epc = ''; Feedback.ok(`เพิ่มแล้ว ${fmt(o.qty)} ${uomName(o.uom_code)}`); await App.rewind('scan'); await S.reload(); App.render();
@@ -5572,7 +5573,7 @@ async function receiveScreen([id]) {
       const drafted = (S.d.draft || []).slice(), o = await Repo.receive({ gr_id: S.d.gr.gr_id, versions: S.d.versions }, App.ctx, S.key);
       Feedback.ok(`รับเข้าแล้ว ${o.gr_no}`);
       /* v.433: หลังยืนยันรับ โชว์สรุปว่ารับอะไรไปเก็บที่ไหน ให้ตรงกับที่จดมือ แทนการเด้งกลับหน้างานทันที */
-      if (drafted.length) await new Promise(res => Sheet.open({ title: `รับเข้าแล้ว ${o.gr_no}`, body: `<div class="cards">${drafted.map(l => `<div class="card"><div class="row"><div class="grow">${prod(l.product)}</div><div style="text-align:right"><div class="mid">${fmt(l.qty)}</div><div class="unit">${esc(l.uom_code === l.product.base_uom ? baseName(l.product) : uomName(l.uom_code))}</div></div></div><div class="pills">${locPill(l.location, { c: 1 })}${lotTxt(l.lot)}${palTxt(l.pallet)}</div></div>`).join('')}</div><p class="mute small">${esc(S.d.po.po_no)} · ถ้ายังรับไม่ครบ กลับไปรับต่อได้ที่หน้ารับของ</p>`, foot: btn('okSum', 'check', 'ตกลง'), act: { okSum: () => Sheet.close(true) }, onClose: () => res() }));
+      if (drafted.length) await new Promise(res => Sheet.open({ title: `รับเข้าแล้ว ${o.gr_no}`, body: `<div class="cards">${drafted.map(l => `<div class="card"><div class="row"><div class="grow">${prod(l.product)}</div><div style="text-align:right"><div class="mid">${fmt(l.qty)}</div><div class="unit">${esc(l.uom_code === l.product.base_uom ? baseName(l.product) : uomName(l.uom_code))}</div></div></div><div class="pills">${locPill(l.location, { c: 1 })}${lotTxt(l.lot)}${palTxt(l.pallet)}</div></div>`).join('')}</div><p class="mute small"><span class="mono">${esc(S.d.po.po_no)}</span> · <span>ถ้ายังรับไม่ครบ กลับไปรับต่อได้ที่หน้ารับของ</span></p>`, foot: btn('okSum', 'check', 'ตกลง'), act: { okSum: () => Sheet.close(true) }, onClose: () => res() }));
       const goRecv = async () => { await App.rewind('scan'); App.go(App.up('#/receive')); };
       if (!staged || !App.can('move')) return goRecv();
       const v = await Sheet.choose('รับเข้าแล้ว', [
@@ -9406,7 +9407,7 @@ const DevLocal = {
     try { sessionStorage.removeItem('wms_toastPreview'); } catch (e) { /* */ }
   }
 };
-Object.assign(EN, {'ถ้ายังรับไม่ครบ กลับไปรับต่อได้ที่หน้ารับของ': 'If not fully received, continue from the Receive screen', 'ตกลง': 'OK', 'ผลงานตามกะ / รายคน': 'Output by shift / person', 'ผลงานรายคน': 'Output by person', 'ยังไม่ได้ตั้งกะงาน จึงแสดงผลงานรายคนรายวัน ถ้าต้องการแยกตามกะ ไปตั้งที่ ข้อมูลหลัก → กะงาน': 'No shifts set, so output is shown per person per day. To split by shift, add shifts under Master data → Shifts', 'ยังไม่มีกะงาน กดปุ่ม + มุมขวาล่างเพื่อเพิ่มกะ เช่น กะเช้า 08:00–17:00 ถ้าไม่แบ่งกะไม่ต้องเพิ่ม': 'No shifts yet. Tap + at bottom right to add one, e.g. Morning 08:00–17:00. Skip if you do not use shifts', 'กด X = เลื่อนแจ้งเตือน งานยังอยู่ในหน้าติดตาม/งาน': 'X snoozes the alert; the task stays in Follow-up/Work', 'ไม่มีงานค้าง': 'Nothing pending', 'ใส่ได้เฉพาะตัวเลข 0 ขึ้นไป (ห้ามติดลบ ห้ามมีตัวอักษร)': 'Numbers only, 0 or more', 'ใส่ได้เฉพาะตัวเลข': 'Numbers only', 'ยอดสูงมาก ตรวจอีกครั้ง': 'Very high number, check again', 'ไม่พบสินค้าที่ตรงกับคำที่พิมพ์ ลองพิมพ์คำอื่น หรือลบคำค้นหาออก': 'No product matches. Try another word or clear the search', 'ยิง S/N อย่างน้อย 1 ตัวก่อน': 'Scan at least 1 S/N first'});
+Object.assign(EN, {'หมดอายุ': 'Expires', 'ถ้ายังรับไม่ครบ กลับไปรับต่อได้ที่หน้ารับของ': 'If not fully received, continue from the Receive screen', 'ตกลง': 'OK', 'ผลงานตามกะ / รายคน': 'Output by shift / person', 'ผลงานรายคน': 'Output by person', 'ยังไม่ได้ตั้งกะงาน จึงแสดงผลงานรายคนรายวัน ถ้าต้องการแยกตามกะ ไปตั้งที่ ข้อมูลหลัก → กะงาน': 'No shifts set, so output is shown per person per day. To split by shift, add shifts under Master data → Shifts', 'ยังไม่มีกะงาน กดปุ่ม + มุมขวาล่างเพื่อเพิ่มกะ เช่น กะเช้า 08:00–17:00 ถ้าไม่แบ่งกะไม่ต้องเพิ่ม': 'No shifts yet. Tap + at bottom right to add one, e.g. Morning 08:00–17:00. Skip if you do not use shifts', 'กด X = เลื่อนแจ้งเตือน งานยังอยู่ในหน้าติดตาม/งาน': 'X snoozes the alert; the task stays in Follow-up/Work', 'ไม่มีงานค้าง': 'Nothing pending', 'ใส่ได้เฉพาะตัวเลข 0 ขึ้นไป (ห้ามติดลบ ห้ามมีตัวอักษร)': 'Numbers only, 0 or more', 'ใส่ได้เฉพาะตัวเลข': 'Numbers only', 'ยอดสูงมาก ตรวจอีกครั้ง': 'Very high number, check again', 'ไม่พบสินค้าที่ตรงกับคำที่พิมพ์ ลองพิมพ์คำอื่น หรือลบคำค้นหาออก': 'No product matches. Try another word or clear the search', 'ยิง S/N อย่างน้อย 1 ตัวก่อน': 'Scan at least 1 S/N first'});
 I18N.init();
 DevLocal.init();
 App.start();
