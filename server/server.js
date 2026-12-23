@@ -5,6 +5,7 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const zlib = require('node:zlib');
 const { randomBytes, scryptSync, timingSafeEqual, createHash } = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
@@ -328,12 +329,16 @@ function inbound(req, res) {
   });
 }
 
-const page = () => fs.readFileSync(HTML, 'utf8').replace('<script>\n\'use strict\';', '<script>window.WMS_API = \'/api\';</script>\n<script>\n\'use strict\';');
+const pageOf = () => fs.readFileSync(HTML, 'utf8').replace('<script>\n\'use strict\';', '<script>window.WMS_API = \'/api\';</script>\n<script>\n\'use strict\';');
+// หน้าเว็บราว 2 MB: อ่านและบีบไว้ครั้งเดียวจนกว่าไฟล์จะเปลี่ยน
+let pageMem = { k: '' };
+const page = () => { const st = fs.statSync(HTML), k = `${st.mtimeMs}|${st.size}`; if (pageMem.k !== k) { const t = pageOf(); pageMem = { k, t, z: zlib.gzipSync(t) }; } return pageMem; };
+const sendPage = (req, res) => { const p = page(), z = /\bgzip\b/.test(String(req.headers['accept-encoding'] || '')); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', vary: 'accept-encoding', ...(z ? { 'content-encoding': 'gzip' } : {}) }); res.end(z ? p.z : p.t); };
 const send = (res, code, body, type = 'application/json; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(typeof body === 'string' ? body : JSON.stringify(body)); };
 
 const server = http.createServer((req, res) => {
   let url; try { url = new URL(req.url.replace(/^\/+/, '/'), 'http://x'); } catch (e) { return send(res, 400, { error: { code: 'BAD_VALUE', message: 'ที่อยู่ไม่ถูกต้อง' } }); }   // เช่น http://เครื่อง:8790// เดิมทำให้เซิร์ฟเวอร์ล่มทั้งตัว
-  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return send(res, 200, page(), 'text/html; charset=utf-8');
+  if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) return sendPage(req, res);
   if (req.method === 'GET' && url.pathname === '/api/health') return send(res, 200, { ok: true, ver: core.APP_VER, practice: !!practiceMeta() });
   if (url.pathname === '/api/feed' || url.pathname === '/api/inbound') {
     if (!tokenOk(req)) return send(res, 401, { error: { code: 'LOGIN', message: 'รหัส API ไม่ถูกต้องหรือยังไม่ได้เปิดการเชื่อม' } });
