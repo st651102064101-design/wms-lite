@@ -109,26 +109,30 @@ async function seedPractice(ctx) {
 }
 // PDA บอกเซิร์ฟเวอร์ว่ากำลังเปิดหน้าไหน (เฉพาะช่วงซ้อม) เพื่อให้จอ PC โชว์บาร์โค้ดของขั้นที่ PDA อยู่
 const practiceFocus = new Map(), FOCUS_MS = 15 * 60e3;
+let lastStart = { k: '', r: null }, lastEnd = '';   // คำตอบหายกลางทาง แอปส่งซ้ำด้วยคีย์เดิม: ได้ผลเดิม ไม่ขึ้นแดงทั้งที่ทำสำเร็จแล้ว
 async function practice(op, s, ctx, dev, extra) {
   const meta = practiceMeta();
   if (op === 'focus') { if (meta) practiceFocus.set(dev, { hash: String(extra || '').slice(0, 80), at: Date.now() }); return { ok: true }; }
   if (op === 'status') {
-    if (!meta) return { active: false };
+    if (!meta) return { active: false }; delete meta.k;
     let f = null; for (const [d, v] of practiceFocus) if (d !== dev && Date.now() - v.at < FOCUS_MS && (!f || v.at > f.at)) f = v;
     return { active: true, ...meta, focus: f };
   }
-  if (!s.user || s.user.role !== 'ADMIN') throw err('FORBIDDEN', 'เริ่ม/จบโหมดซ้อมได้เฉพาะผู้ดูแลระบบ');
+  if (!s.user || s.user.role !== 'ADMIN' || !s.perms.data) throw err('FORBIDDEN', 'เริ่ม/จบโหมดซ้อมได้เฉพาะผู้ดูแลที่ดูแลทุกคลัง');   // ซ้อมกระทบข้อมูลของทุกคลัง
+  const key = String(extra || '');
   if (op === 'start') {
+    if (meta && key && meta.k === key) { delete meta.k; return lastStart.k === key ? lastStart.r : { active: true, ...meta, notes: [] }; }
     if (meta) throw err('PRACTICE_ON', 'กำลังอยู่ในโหมดซ้อมแล้ว');
     if (text == null) store.load();
     const m = { at: stamp(), by: s.user.full_name, wh_id: ctx.wh_id };
-    sql.exec('BEGIN'); try { putDoc.run(PRACTICE_SNAP, text); putDoc.run(PRACTICE_META, JSON.stringify(m)); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
-    practiceFocus.clear(); return { active: true, ...m, notes: await seedPractice(ctx) };
+    sql.exec('BEGIN'); try { putDoc.run(PRACTICE_SNAP, text); putDoc.run(PRACTICE_META, JSON.stringify({ ...m, k: key })); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
+    practiceFocus.clear(); const r = { active: true, ...m, notes: await seedPractice(ctx) }; lastStart = { k: key, r }; return r;
   }
   if (op === 'end') {
+    if (key && key === lastEnd) return { active: !!meta };   // ส่งซ้ำของรอบที่จบไปแล้ว ห้ามไปจบรอบใหม่ที่คนอื่นเพิ่งเริ่ม
     const snap = getDoc.get(PRACTICE_SNAP); if (!meta || !snap) throw err('PRACTICE_OFF', 'ไม่ได้อยู่ในโหมดซ้อม');
     sql.exec('BEGIN'); try { putDoc.run('db', snap.v); delDoc.run(PRACTICE_SNAP); delDoc.run(PRACTICE_META); sql.exec('COMMIT'); } catch (e) { sql.exec('ROLLBACK'); throw e; }
-    text = snap.v; readIdle(JSON.parse(text)); practiceFocus.clear(); return { active: false };
+    text = snap.v; readIdle(JSON.parse(text)); practiceFocus.clear(); lastEnd = key; return { active: false };
   }
   throw err('BAD_VALUE', 'คำสั่งโหมดซ้อมไม่ถูกต้อง');
 }
@@ -190,17 +194,29 @@ async function call(dev, m, a, q) {
   if (m === 'login') upgradePin(a[0], a[1]);
   if (!PUBLIC.has(m) && !(m === 'reset' && isBlank())) {
     const s = await loggedIn();
-    // q มากับทุกคำสั่งบันทึก: คนที่กดต้องเป็นคนเดียวกับที่เข้าระบบอยู่ (อีกแท็บของเครื่องเดียวกันเปลี่ยนคนแล้ว รายการจะลงชื่อผิดคน)
-    if (q && a.some(v => isCtx(v) && v.user_id !== s.user.user_id)) throw err('OTHER_USER', 'เครื่องนี้เปลี่ยนคนเข้าระบบแล้ว รายการนี้ยังไม่ถูกบันทึก');
-    // ไม่เชื่อ user_id จากเครื่อง: ใช้คนที่เข้าระบบอยู่ในเครื่องนี้ คลังมาจากเครื่องได้ แต่ต้องเป็นคลังที่คนนั้นทำงาน (เมธอดอ่านหลายตัวไม่ผ่าน begin())
-    const mine = new Set((s.my_whs || []).map(w => w.wh_id));
-    a = a.map(v => { if (!isCtx(v)) return v; if (!mine.has(v.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้'); return { user_id: s.user.user_id, wh_id: v.wh_id, lang: v.lang === 'en' ? 'en' : 'th' }; });
-    if (NEED_CTX.has(m) && !a.some(isCtx)) throw err('FORBIDDEN', 'ต้องเข้าระบบด้วยสิทธิ์จัดการข้อมูล');
+    // ไม่เชื่อตัวตนจากเครื่อง: ใส่ user_id ของคนที่เข้าระบบอยู่ลงตรงตำแหน่ง ctx ของคำสั่งเสมอ ไม่ว่าส่งอะไรมา (v.452: เดิมดูแค่หน้าตา ใส่ช่องเกินมา 1 ช่องก็สวมสิทธิ์คนอื่นได้)
+    // คลังมาจากเครื่องได้ แต่ต้องเป็นคลังที่คนนั้นทำงาน (เมธอดอ่านหลายตัวไม่ผ่าน begin())
+    const at = repo[m].ctxAt;
+    if (at >= 0) {
+      const v = a[at] && typeof a[at] === 'object' && !Array.isArray(a[at]) ? a[at] : null;
+      if (!v && NEED_CTX.has(m)) throw err('FORBIDDEN', 'ต้องเข้าระบบด้วยสิทธิ์จัดการข้อมูล');
+      // q มากับทุกคำสั่งบันทึก: คนที่กดต้องเป็นคนเดียวกับที่เข้าระบบอยู่ (อีกแท็บของเครื่องเดียวกันเปลี่ยนคนแล้ว รายการจะลงชื่อผิดคน)
+      if (q && v && v.user_id != null && v.user_id !== s.user.user_id) throw err('OTHER_USER', 'เครื่องนี้เปลี่ยนคนเข้าระบบแล้ว รายการนี้ยังไม่ถูกบันทึก');
+      const wh = v && v.wh_id != null ? v.wh_id : (s.wh || {}).wh_id;
+      // WH_GONE = ผู้ดูแลย้ายคลังให้ระหว่างใช้งาน แอปอ่านคลังใหม่เอง (WRONG_WH = ของที่ยิงอยู่คนละคลัง)
+      if (!(s.my_whs || []).some(w => w.wh_id === wh)) throw err('WH_GONE', `คุณไม่ได้ทำงานที่คลังนี้แล้ว${q ? ' รายการนี้ยังไม่ถูกบันทึก' : ''}`);
+      while (a.length < at) a.push(undefined);
+      a[at] = { user_id: s.user.user_id, wh_id: wh, lang: v && v.lang === 'en' ? 'en' : 'th' };
+    }
     // ผู้ใช้ของเจ้าของสินค้า (3PL) เรียกได้แค่รายงาน (ในรายงานเองตัดเหลือเฉพาะสินค้าของเขา) คำสั่งอ่านอื่นที่ไม่ตรวจสิทธิ์ใน core ถูกกันที่นี่
     if (s.user && s.user.owner_id && !OWNER_API.has(m)) throw err('FORBIDDEN', 'ผู้ใช้ของเจ้าของสินค้าดูได้เฉพาะรายงานของตัวเอง');
   }
   // q = มาจากคิวเน็ตหลุดของเครื่อง (r = งานจริง, p = ทำตอนซ้อม): ห้ามข้ามโหมด งานจริงที่ส่งระหว่างซ้อมจะหายตอนจบซ้อม งานซ้อมที่ส่งทีหลังจะเข้าข้อมูลจริง
-  if (q && (q === 'p') !== !!practiceMeta()) throw err('PRACTICE', 'รายการนี้ทำไว้คนละโหมดกับตอนนี้ (ซ้อม / งานจริง)');
+  if (q && (q === 'p') !== !!practiceMeta()) {
+    // บันทึกไปแล้วก่อนมีคนเริ่มซ้อม แต่คำตอบหายกลางทาง: ตอบผลเดิม ไม่บอกว่า "ยังไม่ถูกบันทึก" ให้คนไปทำซ้ำ
+    if (q === 'r') { const k = a[repo[m].keyAt], snap = typeof k === 'string' && getDoc.get(PRACTICE_SNAP), had = snap && (JSON.parse(snap.v)._idem || {})[k]; if (had && had !== 'X') return had === '1' ? { replayed: true, old: true } : { ...JSON.parse(had), replayed: true }; }
+    throw err('PRACTICE', 'รายการนี้ทำไว้คนละโหมดกับตอนนี้ (ซ้อม / งานจริง)');
+  }
   if (m === 'addAttachment') {
     const d = a[0] && typeof a[0] === 'object' ? a[0] : {}, k = String(d.file_key || '');
     const p = FILE_KEY.test(k) && fileOf(k), st = p ? fs.statSync(p) : null;
@@ -209,8 +225,9 @@ async function call(dev, m, a, q) {
   }
   const r = await repo[m](...a);
   if (m === 'saveMaster' && a[0] === 'app_user' && a[1] && a[1].user_id && !Number(a[1].is_active ?? 1)) outUser.run(Number(a[1].user_id));   // ปิดบัญชีแล้วเปิดใหม่ เครื่องที่ค้างอยู่ต้องใส่ PIN ใหม่
+  if (m === 'deleteMaster' && a[0] === 'app_user') outUser.run(Number(a[1]));   // เลขของคนที่ลบอาจถูกใช้กับคนใหม่
   if (['clear', 'reset', 'importJson'].includes(m)) outOthers.run(dev);   // ผู้ใช้ชุดใหม่อาจได้เลขเดียวกับคนเดิม เครื่องอื่นต้องเข้าระบบใหม่ ไม่ให้สวมสิทธิ์กัน
-  if (m === 'session' && r && typeof r === 'object') r.practice = practiceMeta();
+  if (m === 'session' && r && typeof r === 'object') { r.practice = practiceMeta(); if (r.practice) delete r.practice.k; }
   return r;
 }
 
@@ -226,6 +243,7 @@ function backup() {
   dropDevs.run(new Date(Date.now() - DROP_DEVICE_DAYS * 864e5).toISOString());
 }
 
+const SHARED_REF = new Set(['CATEGORY', 'SUPPLIER', 'CUSTOMER', 'OWNER', 'WAREHOUSE', 'USER']);
 // ไฟล์แนบ: ส่งขึ้นก่อน (PUT) แล้วค่อย addAttachment; เปิดดูได้เฉพาะคนที่เข้าระบบและทำงานในคลังของไฟล์นั้น
 function fileRoute(req, res, key) {
   if (!FILE_KEY.test(key)) return send(res, 400, { error: { code: 'BAD_VALUE', message: 'รหัสไฟล์ไม่ถูกต้อง' } });
@@ -240,6 +258,8 @@ function fileRoute(req, res, key) {
         // รูปสินค้าใช้ร่วมกันทุกคลัง แต่ผู้ใช้ของเจ้าของสินค้า (3PL) ดูได้เฉพาะสินค้าของเจ้าของตัวเอง
         const pr = (JSON.parse(text).product || []).find(x => x.product_id === a.ref_id);
         if (!pr || (s.user && s.user.owner_id && pr.owner_id !== s.user.owner_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ดูรูปของสินค้านี้');
+      } else if (s.user.owner_id) { if (!(a.ref_type === 'OWNER' && a.ref_id === s.user.owner_id || a.ref_type === 'USER' && a.ref_id === s.user.user_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ดูไฟล์นี้');
+      } else if (SHARED_REF.has(a.ref_type)) { /* รูปข้อมูลหลักที่ทุกคลังใช้ร่วมกัน */
       } else if (!(s.my_whs || []).some(w => w.wh_id === a.wh_id)) throw err('WRONG_WH', 'ไม่มีสิทธิ์ในคลังนี้');
       return a;
     }).then(a => { res.writeHead(200, { 'content-type': a.mime, 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' }); fs.createReadStream(filePath(key)).pipe(res); }, e => { if (!e.code) console.error(e); fail(e); });
@@ -267,7 +287,8 @@ const tokenOk = req => {
   if (!want || !got) return false; const a = createHash('sha256').update(want).digest(), b = createHash('sha256').update(got).digest(); return timingSafeEqual(a, b);
 };
 function feed(url) {
-  const db = JSON.parse(text), since = Math.max(0, Number(url.searchParams.get('since')) || 0), lim = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit')) || 200));
+  const snap = getDoc.get(PRACTICE_SNAP);   // ระหว่างซ้อม อ่านข้อมูลก่อนซ้อม: เลขรายการซ้อมจะถูกใช้ซ้ำหลังจบซ้อม ระบบอื่นที่จำเลขไปแล้วจะข้ามงานจริง
+  const db = JSON.parse(snap ? snap.v : text), since = Math.max(0, Number(url.searchParams.get('since')) || 0), lim = Math.min(1000, Math.max(1, Number(url.searchParams.get('limit')) || 200));
   const by = (t, k, v) => (db[t] || []).find(x => x[k] === v) || {}, loc = id => id ? by('location', 'location_id', id).loc_code || null : null;
   const rows = (db.inventory_transaction || []).filter(t => t.txn_id > since).sort((a, b) => a.txn_id - b.txn_id).slice(0, lim).map(t => {
     const p = by('product', 'product_id', t.product_id), l = by('lot', 'lot_id', t.lot_id), sn = t.serial_id ? by('serial', 'serial_id', t.serial_id).serial_no : null;
@@ -277,12 +298,20 @@ function feed(url) {
   return { rows, next: rows.length ? rows[rows.length - 1].txn_id : since };
 }
 const hook = (m, a, result) => {
+  if (m === 'practice' || practiceMeta()) return;   // งานซ้อมไม่ใช่ของจริง ไม่แจ้งออกไป
   const u = settingOf('webhook_url'); if (!u || typeof fetch !== 'function') return;
-  const key = typeof a[a.length - 1] === 'string' ? a[a.length - 1] : null; if (!key || PUBLIC.has(m)) return;   // เฉพาะคำสั่งบันทึก (มี idempotency key)
+  const at = repo[m] ? repo[m].keyAt : -1, key = at >= 0 && typeof a[at] === 'string' ? a[at] : null; if (!key || PUBLIC.has(m) || m === 'cancelKey') return;   // เฉพาะคำสั่งบันทึก (มี idempotency key) ดูจากตำแหน่งจริง คำสั่งอ่านที่ลงท้ายด้วยข้อความ (ยิงดูเฉย ๆ) ไม่แจ้ง
   const body = JSON.stringify({ event: m, at: stamp(), key, result: result && typeof result === 'object' ? Object.fromEntries(Object.entries(result).filter(([, v]) => v == null || ['string', 'number', 'boolean'].includes(typeof v))) : null });
   fetch(u, { method: 'POST', headers: { 'content-type': 'application/json', 'x-wms-event': m }, body, signal: AbortSignal.timeout(5000) }).catch(e => console.error('webhook', e.message));
 };
 const INBOUND = new Set(['product', 'supplier', 'customer', 'location']);
+/** คลังของข้อมูลที่ส่งมา: ช่องเก็บระบุคลังในแถวได้ (wh_code หรือ wh_id) ทั้งชุดต้องเป็นคลังเดียว ไม่ระบุ = คลังแรก */
+function inboundWh(db, b) {
+  const on = db.warehouse.filter(w => w.is_active), said = b.entity === 'location' ? [...new Set(b.rows.map(r => r && (r.wh_code || r.wh_id) ? String(r.wh_code || r.wh_id).trim().toUpperCase() : ''))] : [''];
+  if (said.length > 1) throw err('BAD_VALUE', 'ช่องเก็บส่งได้ครั้งละ 1 คลัง แยกส่งตามคลัง');
+  if (!said[0]) return on[0];
+  return on.find(w => String(w.wh_code).toUpperCase() === said[0]) || on.find(w => String(w.wh_id) === said[0]) || (() => { throw err('NOT_FOUND', `ไม่พบคลัง ${said[0]}`); })();
+}
 function inbound(req, res) {
   let size = 0; const parts = [];
   req.on('data', c => { size += c.length; if (size > MAX_BODY) { send(res, 413, { error: { code: 'TOO_LARGE', message: 'ข้อมูลใหญ่เกิน' } }); req.destroy(); } else parts.push(c); });
@@ -291,10 +320,11 @@ function inbound(req, res) {
     let b; try { b = JSON.parse(Buffer.concat(parts).toString('utf8') || '{}'); } catch (e) { return send(res, 400, { error: { code: 'BAD_JSON', message: 'ข้อมูลไม่ใช่ JSON' } }); }
     if (!b || !INBOUND.has(b.entity) || !Array.isArray(b.rows)) return send(res, 400, { error: { code: 'BAD_VALUE', message: 'ต้องระบุ entity (product/supplier/customer/location) และ rows' } });
     serial(async () => {
-      cur = ''; if (text == null) store.load(); const db = JSON.parse(text), u = db.app_user.find(x => x.role === 'ADMIN' && x.is_active), wh = db.warehouse.find(w => w.is_active);
-      if (!u || !wh) throw err('NOT_FOUND', 'ไม่มีผู้ดูแลระบบ'); const key = String(req.headers['idempotency-key'] || '').slice(0, 40) || 'API-' + createHash('sha256').update(JSON.stringify(b)).digest('hex').slice(0, 32);
+      if (practiceMeta()) throw err('PRACTICE', 'กำลังซ้อมอยู่ ข้อมูลที่ส่งมาจะหายตอนจบซ้อม ให้ส่งใหม่หลังจบซ้อม');
+      cur = ''; if (text == null) store.load(); const db = JSON.parse(text), u = db.app_user.find(x => x.role === 'ADMIN' && x.is_active && x.all_wh) || db.app_user.find(x => x.role === 'ADMIN' && x.is_active), wh = inboundWh(db, b);
+      if (!u || !wh) throw err('NOT_FOUND', 'ไม่มีผู้ดูแลระบบ'); const own = String(req.headers['idempotency-key'] || '').slice(0, 40), key = own ? 'ERP:' + own : 'API-' + randomBytes(16).toString('hex');   // ไม่ส่งคีย์มา = คำขอใหม่เสมอ (ส่งค่าเดิมกลับมาหลังเปลี่ยน ต้องเปลี่ยนตาม) ส่งซ้ำไม่เบิ้ลเพราะแก้ตามรหัส
       return repo.importMaster(b.entity, b.rows, { user_id: u.user_id, wh_id: wh.wh_id }, key);
-    }).then(r => send(res, 200, { result: r }), e => { if (!e.code) console.error(e); send(res, 400, { error: { code: e.code || 'SERVER', message: e.code ? e.message : 'เซิร์ฟเวอร์ทำงานผิดพลาด' } }); });
+    }).then(r => send(res, 200, { result: r }), e => { if (!e.code) console.error(e); send(res, e.code === 'PRACTICE' ? 503 : 400, { error: { code: e.code || 'SERVER', message: e.code ? e.message : 'เซิร์ฟเวอร์ทำงานผิดพลาด' } }); });
   });
 }
 
