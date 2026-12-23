@@ -1164,7 +1164,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.456';
+const APP_VER = '2026.12.10.457';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1180,7 +1180,7 @@ const PAGE_ROWS = 50, pageArgs = o => ({ off: Math.max(0, Math.floor(Number(o &&
 /** v.425: ตัวเลือกอ้างอิงในฟอร์มที่โตได้เรื่อย ๆ · เกิน REF_FULL แถว ฟอร์มเปลี่ยนเป็นช่องค้นหาจากเซิร์ฟเวอร์ (pickRef) */
 const REF_FULL = 200, REF_BIG = ['location', 'app_user', 'supplier', 'customer', 'product', 'owner'];
 function refPool(db, k, ctx, row) {
-  if (k === 'location') return db.location.filter(l => l.wh_id === ctx.wh_id && l.is_active);
+  if (k === 'location') return db.location.filter(l => l.wh_id === ctx.wh_id && (l.is_active || l.location_id === row.location_id));
   if (k === 'app_user') return db.app_user.filter(u => u.is_active || u.user_id === row.ordered_by);
   if (k === 'product') return db.product.filter(p => p.is_active);
   if (k === 'owner') return db.owner.filter(o => o.is_active || o.owner_id === row.owner_id);
@@ -3676,7 +3676,7 @@ function createRepo(store) {
       if (!id) E.fields.forEach(f => { row[f.n] = f.def !== undefined ? f.def : f.bit ? 0 : null; });
       if (row.pin_hash) delete row.pin_hash;
       if (ent === 'app_user') { const me = need(db, 'app_user', 'user_id', ctx.user_id, 'ผู้ใช้'), mine = runs(db, me, 'users'); const uw = id ? db.user_warehouse.filter(x => x.user_id === id) : []; row.perm_extra = extraOf(row); row.wh_ids = uw.map(x => x.wh_id); row.wh_roles = Object.fromEntries(uw.map(x => [x.wh_id, x.role || ''])); if (!id) row.default_wh_id = ctx.wh_id; row._locked = !!(id && row.pin_lock_until && row.pin_lock_until > now()); if (!bossAll(db, me, 'users')) row._scope = mine; }
-      const out = { row, lines: [], uoms: [], extra: ent === 'product' && id ? db.product_barcode.filter(b => b.product_id === id && b.is_active) : [], refs: { ...Object.fromEntries(REF_BIG.map(k => [k, k === 'app_user' ? refPool(db, k, ctx, row).map(u => ({ user_id: u.user_id, username: u.username, full_name: u.full_name, names: u.names, role: u.role, default_wh_id: u.default_wh_id, is_active: u.is_active, photo_key: u.photo_key })) : refPool(db, k, ctx, row)])), warehouse: db.warehouse.filter(w => w.is_active), product_uom: db.product_uom, category: db.category.filter(c => c.is_active || c.category_id === row.category_id) }, big: {} };
+      const out = { row, lines: [], uoms: [], extra: ent === 'product' && id ? db.product_barcode.filter(b => b.product_id === id && b.is_active) : [], refs: { ...Object.fromEntries(REF_BIG.map(k => [k, k === 'app_user' ? refPool(db, k, ctx, row).map(u => ({ user_id: u.user_id, username: u.username, full_name: u.full_name, names: u.names, role: u.role, default_wh_id: u.default_wh_id, is_active: u.is_active, photo_key: u.photo_key })) : refPool(db, k, ctx, row)])), warehouse: db.warehouse.filter(w => w.is_active || [row.default_wh_id, row.to_wh_id, ...(row.wh_ids || [])].includes(w.wh_id)), product_uom: db.product_uom, category: db.category.filter(c => c.is_active || c.category_id === row.category_id) }, big: {} };
       /* v.425: ตัวเลือกที่เกิน REF_FULL แถว ส่งแค่ค่าที่เลือกอยู่ + จำนวนทั้งหมด (big) ที่เหลือค้นทีละหน้าด้วย pickRef */
       REF_BIG.forEach(k => { const L = out.refs[k]; if (L.length <= REF_FULL) return; const pk = ENT[k].pk, cur = new Set(E.fields.filter(f => f.ref === k).map(f => String(row[f.n]))); out.big[k] = L.length; out.refs[k] = L.filter(r => cur.has(String(r[pk]))); });
       if (row._scope) out.refs.warehouse = out.refs.warehouse.filter(w => row._scope.includes(w.wh_id));
@@ -3726,7 +3726,7 @@ function createRepo(store) {
           if (x !== null && f.code) x = codeText(x, f.l, f.max); else if (x !== null && f.max && x.length > f.max) fail('TOO_LONG', `${f.l} ยาวเกิน ${f.max} ตัว`);
           if (f.count && x !== null && !(Number.isInteger(x) && x >= 1 && x <= 999)) fail('BAD_VALUE', `${f.l} ต้องเป็นจำนวนเต็ม 1 ขึ้นไป`);
           if (f.opts && !f.opts.some(o => o[0] === x || (o[0] === '' && x === null))) fail('BAD_VALUE', `${f.l} ไม่ถูกต้อง`);
-          if (f.ref && x !== null) { const r = need(db, f.ref, ENT[f.ref].pk, x, f.l); if (ENT[f.ref].active) active(r, f.l); }
+          if (f.ref && x !== null) { const r = need(db, f.ref, ENT[f.ref].pk, x, f.l); if (ENT[f.ref].active && !(old && String(old[f.n]) === String(x))) active(r, f.l); }   // v.457: ค่าเดิมที่เลิกใช้ทีหลังยังบันทึกต่อได้ เลือกใหม่ไม่ได้
           v[f.n] = x;
         }
         const dup = (cols, label) => { if (cols.some(c => v[c] === null)) return; if (db[ent].some(r => r[E.pk] !== id && cols.every(c => eq(r[c], v[c] !== undefined ? v[c] : row[c])))) { const c = cols[cols.length - 1], f = E.fields.find(x => x.n === c), r = f && f.ref && get(db, f.ref, ENT[f.ref].pk, v[c]); fail('DUPLICATE', `${label} ${r ? r.sku || r.loc_code || ENT[f.ref].name(r) : v[c]} มีอยู่แล้ว`); } };
@@ -3752,7 +3752,8 @@ function createRepo(store) {
           const me = need(db, 'app_user', 'user_id', ctx.user_id, 'ผู้ใช้'), mine = runs(db, me, 'users');
           if (!v.default_wh_id) v.default_wh_id = old ? old.default_wh_id : ctx.wh_id;
           extraWh = [...new Set((d.wh_ids || []).map(Number))].filter(w => w !== v.default_wh_id);
-          extraWh.forEach(w => active(need(db, 'warehouse', 'wh_id', w, 'คลัง'), 'คลัง'));
+          const had = old ? [old.default_wh_id, ...db.user_warehouse.filter(x => x.user_id === old.user_id).map(x => x.wh_id)] : [];
+          extraWh.forEach(w => { const r = need(db, 'warehouse', 'wh_id', w, 'คลัง'); if (!had.includes(w)) active(r, 'คลัง'); });
           Object.values(d.wh_roles || {}).forEach(r => { if (r && !ROLES.includes(r)) fail('BAD_VALUE', 'ตำแหน่งไม่ถูกต้อง: ' + r); });
           if (!v.default_wh_id) fail('REQUIRED', 'ต้องเลือกคลังเริ่มต้น');
           if (!bossAll(db, me, 'users')) {
@@ -4471,20 +4472,32 @@ function createRepo(store) {
     if (a) Object.assign(a, { code, asset_type: type, name, note }); else { a = { asset_id: nextId(db, 'asset', 'asset_id'), wh_id: ctx.wh_id, code, asset_type: type, name, note, is_active: 1, created_at: now() }; db.asset.push(a); }
     return a;
   }
+  /** ดัชนีรหัสสำหรับนำเข้าพาเลท สร้างครั้งเดียวต่อไฟล์ เดิมไล่ทุกพาเลทใหม่ทุกแถว 2,500 ใบใช้หลายวินาที */
+  function palletIndex(db, ctx) {
+    const wh = need(db, 'warehouse', 'wh_id', ctx.wh_id, 'คลัง'), head = `LPN-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`;
+    const lpn = new Map(), old = new Set(), sup = new Map(), other = new Set(), hold = (k, p) => { if (k) sup.set(k, (sup.get(k) || []).concat(p)); }; let seq = 0;
+    db.pallet.forEach(p => { lpn.set(norm(p.lpn), p); if (p.old_lpn) old.add(norm(p.old_lpn)); if (norm(p.lpn).startsWith(head)) seq = Math.max(seq, lpnNo(p.lpn, head)); });
+    palletsOf(db, ctx, wh).forEach(p => hold(norm(p.supplier_code), p));
+    db.product.forEach(x => { other.add(norm(x.sku)); other.add(norm(x.barcode)); }); db.product_uom.forEach(x => other.add(norm(x.barcode))); db.location.forEach(x => other.add(norm(x.loc_code))); other.delete('');
+    return { head, lpn, old, sup, other, hold, seq, id: nextId(db, 'pallet', 'pallet_id') };
+  }
   /** เขียนพาเลทจากไฟล์: เลขที่ไม่ใช่รูปแบบของคลังได้เลขใหม่ เลขเดิมเก็บไว้ให้ป้ายเก่ายังยิงเจอ (กติกาเดียวกับ "แปลงเลข LPN เก่า") */
-  function palletWrite(db, d, old, ctx, out) {
-    const wh = need(db, 'warehouse', 'wh_id', ctx.wh_id, 'คลัง'), head = `LPN-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`, code = d.lpn ? codeText(d.lpn, 'เลข LPN', 40).toUpperCase() : '';
+  function palletWrite(db, d, old, ctx, out, ix) {
+    const head = ix.head, code = d.lpn ? codeText(d.lpn, 'เลข LPN', 40).toUpperCase() : '';
     let type; if (d.ptype) type = db.pallet_type.find(t => t.wh_id === ctx.wh_id && t.is_active !== 0 && (eq(t.code, d.ptype) || eq(t.name, d.ptype))) || old && db.pallet_type.find(t => t.pallet_type_id === old.pallet_type_id && (eq(t.code, d.ptype) || eq(t.name, d.ptype))) || fail('NOT_FOUND', `ไม่พบชนิดพาเลท "${d.ptype}"`);
-    const sup = d.supplier_code ? codeText(d.supplier_code, 'เลขซัพพลายเออร์', 60) : '', all = palletsOf(db, ctx, wh);
-    if (sup && (db.pallet.some(x => x !== old && eq(x.lpn, sup)) || all.some(x => x !== old && eq(x.supplier_code, sup)))) fail('DUP_CODE', `เลขซัพพลายเออร์ ${sup} ซ้ำกับพาเลทอื่น`);
+    const sup = d.supplier_code ? codeText(d.supplier_code, 'เลขซัพพลายเออร์', 60) : '', k = norm(sup);
+    if (sup && ((ix.lpn.get(k) || old) !== old || (ix.sup.get(k) || []).some(x => x !== old))) fail('DUP_CODE', `เลขซัพพลายเออร์ ${sup} ซ้ำกับพาเลทอื่น`);
     let p = old;
     if (!p) {
-      if (code && db.pallet.some(x => eq(x.lpn, code) || eq(x.old_lpn, code))) fail('DUPLICATE', `LPN ${code} มีอยู่แล้วในคลังอื่น`);
-      if (code && (db.product.some(x => eq(x.sku, code) || eq(x.barcode, code)) || db.product_uom.some(x => eq(x.barcode, code)) || db.location.some(x => eq(x.loc_code, code)))) fail('DUPLICATE', `LPN ${code} ซ้ำกับรหัสสินค้าหรือช่อง ยิงแล้วจะสับสน`);
-      let lpn = code; if (!norm(code).startsWith(head)) { let seq = db.pallet.reduce((m, x) => norm(x.lpn).startsWith(head) ? Math.max(m, lpnNo(x.lpn, head)) : m, 0); do { lpn = head + pad(++seq, 6); } while (db.pallet.some(x => eq(x.lpn, lpn))); if (code) out.relpn++; }
-      p = { pallet_id: nextId(db, 'pallet', 'pallet_id'), lpn, location_id: null, parent_pallet_id: null, status: 'EMPTY', is_active: 1, pallet_type_id: null, ...(code && lpn !== code ? { old_lpn: code } : {}) }; db.pallet.push(p);
+      const c = norm(code);
+      if (code && (ix.lpn.has(c) || ix.old.has(c))) fail('DUPLICATE', `LPN ${code} มีอยู่แล้วในคลังอื่น`);
+      if (code && ix.other.has(c)) fail('DUPLICATE', `LPN ${code} ซ้ำกับรหัสสินค้าหรือช่อง ยิงแล้วจะสับสน`);
+      let lpn = code; if (!c.startsWith(head)) { do { lpn = head + pad(++ix.seq, 6); } while (ix.lpn.has(lpn)); if (code) out.relpn++; }
+      p = { pallet_id: ix.id++, lpn, location_id: null, parent_pallet_id: null, status: 'EMPTY', is_active: 1, pallet_type_id: null, ...(code && lpn !== code ? { old_lpn: code } : {}) }; db.pallet.push(p);
+      ix.lpn.set(norm(lpn), p); if (p.old_lpn) ix.old.add(c); if (norm(lpn).startsWith(head)) ix.seq = Math.max(ix.seq, lpnNo(lpn, head));
     }
-    if (type) p.pallet_type_id = type.pallet_type_id; if (sup) p.supplier_code = sup;
+    if (type) p.pallet_type_id = type.pallet_type_id;
+    if (sup) { const was = norm(p.supplier_code); if (was) ix.sup.set(was, (ix.sup.get(was) || []).filter(x => x !== p)); p.supplier_code = sup; ix.hold(k, p); }
   }
   /** นำเข้าแถวจาก Excel ลง db ที่ส่งมา: แถวที่ผิดถูกย้อนกลับเฉพาะแถวนั้นและเก็บเหตุไว้ใน bad (เอกสาร = ทั้งใบ)
    *  rows = [{ ชื่อฟิลด์: ข้อความในไฟล์, _row: เลขแถวในไฟล์ }] · ช่องว่างของแถวเดิม = ไม่แก้ */
@@ -4536,6 +4549,7 @@ function createRepo(store) {
     } else {
       const inWh_ = r => !(E ? E.wh : ent === 'asset') || r.wh_id === ctx.wh_id, kOf = r => keys.map(k => norm(r[k])).join('|'), have = new Map(), seen = new Set(), moved = [], shut = [], aKey = a => norm(a.name) + '|' + (a.asset_type || 'อื่น ๆ'), same = new Set(ent === 'asset' ? db.asset.filter(a => a.wh_id === ctx.wh_id && a.is_active).map(aKey) : []); let twin = 0;
       if (ent === 'pallet') palletsOf(db, ctx, need(db, 'warehouse', 'wh_id', ctx.wh_id, 'คลัง')).forEach(p => { if (p.old_lpn) have.set(norm(p.old_lpn), p); have.set(norm(p.lpn), p); }); else db[ent].forEach(r => { if (inWh_(r)) have.set(kOf(r), r); });
+      let ix;
       rows.forEach((r, i) => { try {
         const v = {}; F.forEach(f => { if (f.n in r) v[f.n] = val(f, txt(r, f.n)); }); const k = kOf(v), name = keys.map(n => txt(r, n)).join(' · ');
         if (E) keys.forEach(n => { if (!txt(r, n)) fail('REQUIRED', `ต้องใส่ ${lbl(n)}`); });
@@ -4547,7 +4561,7 @@ function createRepo(store) {
         if (old) d.uoms = db.product_uom.filter(u => u.product_id === old.product_id && !u.is_base).map(u => ({ ...u })); }
         if (ent === 'app_user' && d.role === 'ADMIN' && (!old || old.role !== 'ADMIN')) fail('FORBIDDEN', 'ตั้งผู้ดูแลระบบได้ที่หน้าผู้ใช้เท่านั้น');
         if (ent === 'app_user') { delete d.perm_extra; if (old) d.wh_ids = db.user_warehouse.filter(x => x.user_id === old.user_id).map(x => x.wh_id); else d.is_active = 0; }   // สิทธิ์และคลังเสริมของผู้ใช้เดิมคงไว้
-        attempt(old, () => { if (ent === 'pallet') palletWrite(db, d, old, ctx, out); else if (ent === 'asset') assetWrite(db, { ...d, asset_type: d.asset_type || 'อื่น ๆ' }, ctx).is_active = 1; else api._writeMaster(db, ent, d, ctx, true); }); old ? out.updated++ : out.added++;
+        attempt(old, () => { if (ent === 'pallet') palletWrite(db, d, old, ctx, out, ix || (ix = palletIndex(db, ctx))); else if (ent === 'asset') assetWrite(db, { ...d, asset_type: d.asset_type || 'อื่น ๆ' }, ctx).is_active = 1; else api._writeMaster(db, ent, d, ctx, true); }); old ? out.updated++ : out.added++;
         if (old && ent === 'app_user' && role !== d.role) moved.push(`${d.username} ${ROLE_TH[role] || role} → ${ROLE_TH[d.role]}`); if (on === 0) shut.push(name); if (ent === 'asset' && !k && same.has(aKey(d))) twin++;
       } catch (e) { bad(i, e); out.left++; } });
       if (moved.length) out.warn.push(`ตำแหน่งจะเปลี่ยน: ${few(moved)}`);
@@ -10367,6 +10381,24 @@ async function runSelfTest() {
     const x = await xlRead([{ name: 'S', rows: [] }], { raw: '<worksheet><sheetData><row r="1"><c r="A1"><f>10*2</f></c><c r="B1" t="str"><f>""</f><v></v></c></row></sheetData></worksheet>' }); const v = x[0][1][0][0]; is([v !== '', x[0][1][0][1] || ''], [true, ''], 'สูตร'); const c = await t.R.importCheck('product', [{ sku: 'NC-1', product_name: 'x', unit_cost: v }], SUP); is(c.errs.map(e => /บันทึก/.test(e.msg)), [true], 'ข้อความ'); });
   await T('Import', 'v453 หัวตารางสองแถว (ไทยแล้วอังกฤษ) แถวที่สองไม่กลายเป็นสินค้า', async () => {
     const tb = [['รหัสสินค้า', 'ชื่อสินค้า', 'หน่วยนับ'], ['Item Code', 'Description', 'Unit'], ['H1', 'ยางลบ', 'ชิ้น']], h = findHead('product', tb, {}); is([h.at, mapRows(tb, h.body, h.map).map(r => r.sku)], [0, ['H1']], 'สองแถว'); const o = [tb[0], tb[2]], g = findHead('product', o, {}); is([g.body, mapRows(o, g.body, g.map).length], [0, 1], 'แถวเดียว'); });
+  await T('Retired', 'v457 ของที่อ้างถูกเลิกใช้แล้ว ยังแก้ช่องอื่นและนำไฟล์กลับเข้าได้ แต่เลือกของเลิกใช้ใหม่ไม่ได้', async t => {
+    const oid = (await t.R.saveMaster('owner', { owner_code: 'OWN9', owner_name: 'เจ้าของเก่า' }, ADM, 'O')).id, pid = (await t.R.saveMaster('product', { sku: 'OWN-9', product_name: 'ของฝาก', base_uom: 'EA', owner_id: oid }, ADM, 'P')).id;
+    const d = t.db(), o = d.owner.find(r => r.owner_id === oid), p = d.product.find(x => x.product_id === pid), other = d.product.find(x => x.is_active && !x.owner_id);
+    const w = (await t.R.saveMaster('warehouse', { wh_code: 'OLD9', wh_name: 'คลังเก่า' }, ADM, 'W')).id, u = (await t.R.saveMaster('app_user', { username: 'keep9', full_name: 'คนเก่า', role: 'OPERATOR', default_wh_id: 1, is_active: 1, pin: '4321', wh_ids: [w] }, ADM, 'U')).id;
+    const l = (await t.R.saveMaster('location', { loc_code: 'Z9-01-01-01' }, ADM, 'L')).id, pl = (await t.R.saveMaster('product_location', { product_id: other.product_id, location_id: l, min_qty: 1, max_qty: 5 }, ADM, 'PL')).id;
+    const x = t.db(); x.owner.find(r => r.owner_id === o.owner_id).is_active = 0; x.warehouse.find(r => r.wh_id === w).is_active = 0; x.location.find(r => r.location_id === l).is_active = 0; t.store.save(x);
+    const form = async (ent, id) => { const f = await t.R.formData(ent, id, ADM); return { f, row: { ...f.row, ...(ent === 'app_user' ? { wh_ids: f.row.wh_ids.filter(i => f.refs.warehouse.some(r => r.wh_id === i)) } : {}) } }; };
+    const a = await form('product', p.product_id); await t.R.saveMaster('product', { ...a.row, product_name: 'ชื่อใหม่', uoms: a.f.uoms }, ADM, 'A');
+    const b = await form('app_user', u); await t.R.saveMaster('app_user', { ...b.row, full_name: 'ชื่อใหม่' }, ADM, 'B');
+    const c = await form('product_location', pl); is(c.f.refs.location.some(r => r.location_id === l), true, 'ฟอร์มยังมีช่องที่ผูกอยู่'); await t.R.saveMaster('product_location', { ...c.row, max_qty: 9 }, ADM, 'C');
+    is([t.db().product.find(r => r.product_id === p.product_id).product_name, t.db().user_warehouse.filter(r => r.user_id === u).map(r => r.wh_id), t.db().product_location.find(r => r[ENT.product_location.pk] === pl).max_qty], ['ชื่อใหม่', [w], 9], 'บันทึกได้และของเดิมอยู่ครบ');
+    await t.R.importMaster('product', [{ sku: p.sku, product_name: 'จากไฟล์', owner_id: o.owner_code }], SUP, 'I'); is(t.db().product.find(r => r.product_id === p.product_id).product_name, 'จากไฟล์', 'นำเข้า');
+    await t.no('INACTIVE', () => t.R.saveMaster('product', { sku: 'NEW-9', product_name: 'x', base_uom: 'EA', owner_id: o.owner_id }, ADM, 'N')); await t.no('INACTIVE', () => t.R.saveMaster('app_user', { ...b.row, user_id: null, username: 'new9', pin: '4321', wh_ids: [w] }, ADM, 'N2')); });
+  await T('Retired', 'v457 นำเข้าพาเลทหลายใบ: เลขซ้ำในไฟล์ยังจับได้ เลขรันต่อกัน และย้ายเลขซัพพลายเออร์ได้', async t => {
+    const im = rows => t.R.importCheck('pallet', rows.map((r, i) => ({ _row: i + 2, ...r })), ADM), msg = c => c.errs.map(e => e.rows.join()).join('|');
+    const c = await im([{ lpn: 'AA1', supplier_code: 'S1' }, { lpn: 'AA2', supplier_code: 'S1' }, { lpn: 'AA1' }, { lpn: 'AA3', supplier_code: 'AA4' }, { lpn: 'AA4' }, { lpn: 'AA5', supplier_code: 'LPN-SRC01-000001' }]); is([c.added, c.left, msg(c).split('|').sort()], [3, 3, ['3', '4', '7']], 'ซ้ำในไฟล์');
+    await t.R.importMaster('pallet', [{ lpn: 'BB1', supplier_code: 'M1' }, { lpn: 'BB2' }, { lpn: 'LPN-SRC01-000050' }, { lpn: 'BB3' }], ADM, 'P1'); is(t.db().pallet.slice(-4).map(p => p.lpn), ['LPN-SRC01-000001', 'LPN-SRC01-000002', 'LPN-SRC01-000050', 'LPN-SRC01-000051'], 'เลขรัน');
+    await t.R.importMaster('pallet', [{ lpn: 'LPN-SRC01-000001', supplier_code: 'M2' }, { lpn: 'LPN-SRC01-000002', supplier_code: 'M1' }], ADM, 'P2'); is(t.db().pallet.slice(-4, -2).map(p => p.supplier_code), ['M2', 'M1'], 'ย้ายเลข'); is(integrity(t.db()).length, 0, 'ข้อมูลครบ'); });
   await T('Report', 'ภาพรวมทุกคลัง: เห็นเฉพาะคลังที่ตัวเองทำงานได้ ตัวเลขแยกคลังถูก', async t => {
     const m = await t.R.report('whs', {}, MGR), s = await t.R.report('whs', {}, { user_id: 24, wh_id: 2 }), w1 = m.rows.find(r => r.wh === t.db().warehouse.find(w => w.wh_id === 1).wh_name);
     const on1 = t.db().inventory.filter(i => i.on_hand_qty > 0 && t.db().location.find(l => l.location_id === i.location_id).wh_id === 1);
