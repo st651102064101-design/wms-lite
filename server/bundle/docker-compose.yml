@@ -1,3 +1,4 @@
+name: wms-lite
 services:
   wms:
     image: wms-lite:latest
@@ -5,4 +6,6 @@ services:
       - "8790:8790"
     volumes:
       - ./data:/data
+    environment:
+      - TZ=Asia/Bangkok
     restart: unless-stopped
