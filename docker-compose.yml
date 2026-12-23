@@ -13,4 +13,7 @@ services:
       - ./server/server.js:/app/server.js:ro
     environment:
       - TZ=Asia/Bangkok
+      # WMS_BLANK=1 ตอนไม่มี wms.sqlite = ฐานว่าง (demo จาก Excel) · WMS_EMPTY=1 = seed() · ว่าง = demoDb()
+      - WMS_BLANK=${WMS_BLANK:-0}
+      - WMS_EMPTY=${WMS_EMPTY:-0}
     restart: unless-stopped

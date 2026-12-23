@@ -38,7 +38,7 @@ function loadCore() {
   const html = fs.readFileSync(HTML, 'utf8'), a = html.indexOf('/* ==core-start=='), b = html.indexOf('/* ==core-end== */');
   if (a < 0 || b < a) throw new Error(`ไม่พบช่วง ==core-start== / ==core-end== ใน ${HTML}`);
   const ctx = vm.createContext({ console, crypto: globalThis.crypto, setTimeout, clearTimeout, TextEncoder, TextDecoder, URL, structuredClone });
-  const core = vm.runInContext(`'use strict';${html.slice(a, b)};({ createRepo, seed, demoDb, migrate, TABLES, RepoError, APP_VER, pinHash })`, ctx, { filename: 'core.js' });
+  const core = vm.runInContext(`'use strict';${html.slice(a, b)};({ createRepo, seed, blankDb, demoDb, migrate, TABLES, RepoError, APP_VER, pinHash })`, ctx, { filename: 'core.js' });
   // pinHash ประกาศเป็น function ระดับบนสุดของ core จึงเป็นค่ากลางใน context: แทนที่ตรงนี้แล้วทุกที่ใน core (login, ตั้ง PIN, setup, ค่าเริ่มต้น) ใช้ scrypt
   ctx.pinHash = serverPinHash;
   if (ctx.pinHash('0000') !== serverPinHash('0000') || vm.runInContext('pinHash', ctx) !== serverPinHash) throw new Error('แทน pinHash ใน core ไม่ได้');
@@ -362,7 +362,12 @@ const server = http.createServer((req, res) => {
 });
 
 (async () => {
-  if (!getDoc.get('db')) { cur = ''; store.save(process.env.WMS_EMPTY === '1' ? core.seed() : await core.demoDb()); console.log('เริ่มฐานข้อมูลใหม่'); }
+  if (!getDoc.get('db')) {
+    cur = '';
+    const db = process.env.WMS_BLANK === '1' ? core.blankDb() : process.env.WMS_EMPTY === '1' ? core.seed() : await core.demoDb();
+    store.save(db);
+    console.log('เริ่มฐานข้อมูลใหม่' + (process.env.WMS_BLANK === '1' ? ' (ว่าง · รอตั้งค่าเริ่มต้น)' : process.env.WMS_EMPTY === '1' ? ' (seed)' : ' (demo)'));
+  }
   else { store.load(); readIdle(JSON.parse(text)); }
   backup(); setInterval(backup, 3600e3);
   server.listen(PORT, '0.0.0.0', () => console.log(`WMS Lite ${core.APP_VER} ที่พอร์ต ${PORT}`));

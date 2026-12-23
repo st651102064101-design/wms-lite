@@ -1527,6 +1527,10 @@ function seed() {
   return db;
 }
 
+/** ฐานว่าง (เหมือน Repo.clear): ใช้ demo จาก Excel หรือ WMS_BLANK=1 ตอนสตาร์ตเซิร์ฟเวอร์ครั้งแรก */
+function blankDb() {
+  return { ...Object.fromEntries(TABLES.map(t => [t, []])), _draft_serial: [], _idem: {}, _session: { user_id: null, wh_id: null } };
+}
 /** ข้อมูลตัวอย่างสำหรับลองใช้: seed() + ทำงานจริงผ่าน Repo ให้ทุกรายงานมีข้อมูล (ledger ตรงกับสต็อกเพราะผ่านกฎเดียวกัน)
     แก้ตรงเฉพาะวันที่ ค่าตั้ง และวันหมดอายุ ซึ่งไม่กระทบยอด; self-test ใช้ seed() ล้วน ไม่ใช้ตัวนี้ */
 async function demoDb() {
