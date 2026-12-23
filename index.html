@@ -254,7 +254,7 @@ body[data-flash=ok]::after{border:10px solid var(--ok)}body[data-flash=bad]::aft
 #devVer{position:fixed;left:6px;bottom:calc(var(--nav,64px) + 6px + var(--sab,0px));z-index:30;padding:4px 7px;border-radius:8px;background:rgba(17,24,32,.72);color:#fff;font:11px/1.2 var(--mono);pointer-events:none}
 body.gate #devVer{bottom:calc(6px + var(--sab,0px))}
 
-@media (max-width:767px){nav a[data-k=master]{display:none}}
+@media (max-width:767px){nav a[data-k=master]{display:none}.split.mmenu>.list{margin-top:14px}}
 @media (max-width:360px){.btns.two .btn>svg.i,.btns.more .btn>svg.i{display:none}.btns.more>[data-act=more]{padding:8px 12px}}
 @media (max-width:420px){#btnWh>svg.i:first-child{display:none}.btns.two .btn{padding:8px;font-size:18px;gap:8px}#btnUser span{display:none}.stepper{grid-template-columns:72px minmax(0,1fr) 72px}.stats .mid{font-size:28px}nav a{font-size:12px;gap:0}nav a svg.i{width:22px;height:22px}}
 /* จอเตี้ย (TC52 ใน Chrome เหลือ 512px): ลดช่องว่าง/ตัวใหญ่ แต่เป้าแตะยังไม่ต่ำกว่า 56px */
@@ -1174,7 +1174,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.459';
+const APP_VER = '2026.12.10.460';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -8154,7 +8154,7 @@ async function masterScreen(p) {
   if (ent === 'location' && mode === 'rack' && zone && rack) { if (!App.can('master')) fail('FORBIDDEN', 'ไม่มีสิทธิ์จัดช่องแร็ค'); return rackEditScreen(decodeURIComponent(zone), decodeURIComponent(rack)); }
   if (ent === 'extra') return masterExtra();
   const E = ENT[ent], S = { parent: E ? '#/master' : App.home() };
-  if (!E) { S.html = () => split(masterMenuHtml(ent), empty('gear', 'เลือกหมวด'), false); S.act = {}; return S; }
+  if (!E) { S.html = () => split(masterMenuHtml(ent), empty('gear', 'เลือกหมวด'), false, 'mmenu'); S.act = {}; return S; }
   const can = App.can(IMPORT_PERM[ent] || 'master'), form = id => openForm(ent, id, () => S.redo()), doc = !!E.doc;
   masterTable(S, ent, { can, add: () => form(null), addLabel: `เพิ่ม${E.title}`, edit: id => form(id), sub: r => `${E.wh ? nm(App.wh, 'wh_name') + ' · ' : ''}${fmt(r.count)} รายการ`, canDel: r => !doc || r.c._st === 'OPEN',
     del: doc ? { label: 'ยกเลิกใบ', icon: 'x', done: 'ยกเลิกแล้ว', fail: 'ยกเลิกไม่ได้', no: 'ยกเลิกได้เฉพาะใบที่ยังไม่เริ่มทำ', note: 'ใบที่ยกเลิกแล้วเปิดใช้อีกไม่ได้', run: (r, k) => Repo.cancelDoc(ent, r.id, App.ctx, k) } : { label: 'ลบ', done: 'ลบแล้ว', fail: 'ลบไม่ได้', no: '', note: 'ลบแล้วกู้คืนไม่ได้ รายการที่เคยใช้แล้วจะไม่ถูกลบ', run: (r, k) => Repo.deleteMaster(ent, r.id, App.ctx, k) },
