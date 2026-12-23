@@ -909,8 +909,10 @@ const pad = (n, w = 2) => String(n).padStart(w, '0');
 const dt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 const now = () => dt(new Date());
 const toDate = s => new Date(String(s).replace(' ', 'T'));
-const norm = s => String(s == null ? '' : s).trim().toUpperCase();   // SQL Server collation ปกติไม่สนตัวพิมพ์
-const eq = (a, b) => norm(a) !== '' && norm(a) === norm(b);
+/* SQL Server collation ปกติไม่สนตัวพิมพ์ · จำผลไว้: นำเข้าหลายพันแถวเรียกหลายล้านครั้งกับข้อความเดิม ๆ */
+const NORMS = new Map();
+const norm = s => { if (typeof s !== 'string') return s == null ? '' : String(s).trim().toUpperCase(); let x = NORMS.get(s); if (x === undefined) { x = s.trim().toUpperCase(); if (NORMS.size >= 100000) NORMS.clear(); NORMS.set(s, x); } return x; };
+const eq = (a, b) => { if (typeof a === 'number' && typeof b === 'number') return a === b; const x = norm(a); return x !== '' && x === norm(b); };
 const sum = (a, f) => r3(a.reduce((t, x) => t + f(x), 0));
 const isAscii = s => /^[\x20-\x7E]+$/.test(s);
 /** สร้าง idempotency_key ฝั่ง client (ไม่ใช้ crypto.randomUUID เพราะใช้ไม่ได้บน http://) */
@@ -1164,7 +1166,7 @@ function pinHash(pin) { let h = 0x811c9dc5; for (const c of 'wmslite:' + pin) { 
 /** สิทธิ์ราย role (แก้ได้ที่หน้าตั้งค่า) ADMIN ทำได้ทุกอย่างเสมอ กันล็อกตัวเองออก */
 /** ตำแหน่ง: ADMIN ผู้ดูแลระบบ, MANAGER ผู้จัดการ, SUPERVISOR เจ้าหน้าที่ควบคุมสต็อก, OPERATOR พนักงานคลัง, VIEWER ผู้ดูข้อมูล (ขาย/บัญชี) */
 /** ขึ้นที่หน้าเข้าระบบและหน้าฉัน ใช้เช็กว่าเครื่องยิงโหลดเวอร์ชันล่าสุดแล้ว; เปลี่ยนทุกครั้งที่ push และตรงกับ git tag */
-const APP_VER = '2026.12.10.457';
+const APP_VER = '2026.12.10.458';
 const ROLES = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'OPERATOR', 'VIEWER'];
 const ROLE_TH = { ADMIN: 'ผู้ดูแลระบบ', MANAGER: 'ผู้จัดการ', SUPERVISOR: 'เจ้าหน้าที่ควบคุมสต็อก', OPERATOR: 'พนักงานคลัง', VIEWER: 'ผู้ดูข้อมูล (ขาย/บัญชี)' };
 const ROLE_EN = { ADMIN: 'Admin', MANAGER: 'Manager', SUPERVISOR: 'Inventory Controller', OPERATOR: 'Warehouse Operator', VIEWER: 'Viewer (Sales/Accounting)' };
@@ -1731,7 +1733,7 @@ function createRepo(store) {
   const read = () => store.load();
   const get = (db, t, col, v) => db[t].find(r => r[col] === v);
   const need = (db, t, col, v, label) => get(db, t, col, v) || fail('NOT_FOUND', `ไม่พบ${label}`);
-  const nextId = (db, t, col) => db[t].reduce((m, r) => Math.max(m, r[col]), 0) + 1;
+  const nextId = (db, t, col) => { let m = 0; for (const r of db[t]) if (r[col] > m) m = r[col]; return m + 1; };
   const nextNo = (db, t, col, prefix) => {
     const head = `${prefix}-${new Date().getFullYear()}-`;
     const m = db[t].reduce((x, r) => r[col].startsWith(head) ? Math.max(x, parseInt(r[col].slice(head.length), 10) || 0) : x, 0);
@@ -4461,15 +4463,24 @@ function createRepo(store) {
   function loanView(db, kind, id) { const l = openLoan(db, kind, id); return l ? { borrower: l.borrower, out_at: l.out_at, due_date: l.due_date || '', note: l.note || '' } : null; }
   /** พาเลทของคลังนี้: ผูกคลังผ่านช่องที่วาง หรือ prefix ของเลขถ้ายังไม่ได้วาง */
   function palletsOf(db, ctx, wh) { const head = `LPN-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`; return db.pallet.filter(p => { const loc = p.location_id ? get(db, 'location', 'location_id', p.location_id) : null; return loc ? loc.wh_id === ctx.wh_id : norm(p.lpn).startsWith(head); }); }
-  function assetWrite(db, d, ctx) {
+  /** ดัชนีรหัสทรัพย์สินของคลังนี้ สร้างครั้งเดียวต่อการนำเข้า (เหตุผลเดียวกับ palletIndex) */
+  function assetIndex(db, ctx, wh) {
+    const head = `AST-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`, codes = new Map(); let seq = 0;
+    db.asset.forEach(x => { if (x.wh_id !== ctx.wh_id) return; const c = norm(x.code); if (c) codes.set(c, x); if (c.startsWith(head)) seq = Math.max(seq, lpnNo(x.code, head)); });
+    return { head, codes, seq, id: nextId(db, 'asset', 'asset_id') };
+  }
+  function assetWrite(db, d, ctx, ix) {
     const wh = need(db, 'warehouse', 'wh_id', ctx.wh_id, 'คลัง'), type = String(d.asset_type || ''), name = String(d.name || '').trim().slice(0, 100), note = String(d.note || '').trim().slice(0, 200);
     if (!ASSET_TYPES.includes(type)) fail('BAD_TYPE', 'เลือกประเภททรัพย์สิน'); if (!name) fail('NO_NAME', 'ใส่ชื่อทรัพย์สิน');
     let a = d.asset_id ? need(db, 'asset', 'asset_id', d.asset_id, ' ทรัพย์สิน') : null; if (a && a.wh_id !== ctx.wh_id) fail('WRONG_WH', 'ทรัพย์สินนี้ไม่ใช่ของคลังนี้');
     let code = String(d.code || '').trim().toUpperCase().slice(0, 40);
     if (!code && a) code = a.code;
-    if (!code) { const head = `AST-${norm(wh.wh_code).replace(/[^A-Z0-9]/g, '')}-`; let seq = db.asset.reduce((m, x) => x.wh_id === ctx.wh_id && norm(x.code).startsWith(head) ? Math.max(m, lpnNo(x.code, head)) : m, 0); do { code = head + pad(++seq, 4); } while (db.asset.some(x => x.wh_id === ctx.wh_id && eq(x.code, code))); }
-    if (db.asset.some(x => x.wh_id === ctx.wh_id && eq(x.code, code) && (!a || x.asset_id !== a.asset_id))) fail('DUP', `รหัส ${code} ซ้ำ`);
-    if (a) Object.assign(a, { code, asset_type: type, name, note }); else { a = { asset_id: nextId(db, 'asset', 'asset_id'), wh_id: ctx.wh_id, code, asset_type: type, name, note, is_active: 1, created_at: now() }; db.asset.push(a); }
+    ix = ix || assetIndex(db, ctx, wh);
+    if (!code) { do { code = ix.head + pad(++ix.seq, 4); } while (ix.codes.has(norm(code))); }
+    const hit = ix.codes.get(norm(code)); if (hit && hit !== a) fail('DUP', `รหัส ${code} ซ้ำ`);
+    const was = a && norm(a.code);
+    if (a) Object.assign(a, { code, asset_type: type, name, note }); else { a = { asset_id: ix.id++, wh_id: ctx.wh_id, code, asset_type: type, name, note, is_active: 1, created_at: now() }; db.asset.push(a); }
+    if (was && ix.codes.get(was) === a) ix.codes.delete(was); ix.codes.set(norm(code), a); if (norm(code).startsWith(ix.head)) ix.seq = Math.max(ix.seq, lpnNo(code, ix.head));
     return a;
   }
   /** ดัชนีรหัสสำหรับนำเข้าพาเลท สร้างครั้งเดียวต่อไฟล์ เดิมไล่ทุกพาเลทใหม่ทุกแถว 2,500 ใบใช้หลายวินาที */
@@ -4549,7 +4560,7 @@ function createRepo(store) {
     } else {
       const inWh_ = r => !(E ? E.wh : ent === 'asset') || r.wh_id === ctx.wh_id, kOf = r => keys.map(k => norm(r[k])).join('|'), have = new Map(), seen = new Set(), moved = [], shut = [], aKey = a => norm(a.name) + '|' + (a.asset_type || 'อื่น ๆ'), same = new Set(ent === 'asset' ? db.asset.filter(a => a.wh_id === ctx.wh_id && a.is_active).map(aKey) : []); let twin = 0;
       if (ent === 'pallet') palletsOf(db, ctx, need(db, 'warehouse', 'wh_id', ctx.wh_id, 'คลัง')).forEach(p => { if (p.old_lpn) have.set(norm(p.old_lpn), p); have.set(norm(p.lpn), p); }); else db[ent].forEach(r => { if (inWh_(r)) have.set(kOf(r), r); });
-      let ix;
+      let ix, ax;
       rows.forEach((r, i) => { try {
         const v = {}; F.forEach(f => { if (f.n in r) v[f.n] = val(f, txt(r, f.n)); }); const k = kOf(v), name = keys.map(n => txt(r, n)).join(' · ');
         if (E) keys.forEach(n => { if (!txt(r, n)) fail('REQUIRED', `ต้องใส่ ${lbl(n)}`); });
@@ -4561,7 +4572,7 @@ function createRepo(store) {
         if (old) d.uoms = db.product_uom.filter(u => u.product_id === old.product_id && !u.is_base).map(u => ({ ...u })); }
         if (ent === 'app_user' && d.role === 'ADMIN' && (!old || old.role !== 'ADMIN')) fail('FORBIDDEN', 'ตั้งผู้ดูแลระบบได้ที่หน้าผู้ใช้เท่านั้น');
         if (ent === 'app_user') { delete d.perm_extra; if (old) d.wh_ids = db.user_warehouse.filter(x => x.user_id === old.user_id).map(x => x.wh_id); else d.is_active = 0; }   // สิทธิ์และคลังเสริมของผู้ใช้เดิมคงไว้
-        attempt(old, () => { if (ent === 'pallet') palletWrite(db, d, old, ctx, out, ix || (ix = palletIndex(db, ctx))); else if (ent === 'asset') assetWrite(db, { ...d, asset_type: d.asset_type || 'อื่น ๆ' }, ctx).is_active = 1; else api._writeMaster(db, ent, d, ctx, true); }); old ? out.updated++ : out.added++;
+        attempt(old, () => { if (ent === 'pallet') palletWrite(db, d, old, ctx, out, ix || (ix = palletIndex(db, ctx))); else if (ent === 'asset') assetWrite(db, { ...d, asset_type: d.asset_type || 'อื่น ๆ' }, ctx, ax || (ax = assetIndex(db, ctx, need(db, 'warehouse', 'wh_id', ctx.wh_id, 'คลัง')))).is_active = 1; else api._writeMaster(db, ent, d, ctx, true); }); old ? out.updated++ : out.added++;
         if (old && ent === 'app_user' && role !== d.role) moved.push(`${d.username} ${ROLE_TH[role] || role} → ${ROLE_TH[d.role]}`); if (on === 0) shut.push(name); if (ent === 'asset' && !k && same.has(aKey(d))) twin++;
       } catch (e) { bad(i, e); out.left++; } });
       if (moved.length) out.warn.push(`ตำแหน่งจะเปลี่ยน: ${few(moved)}`);
@@ -10399,6 +10410,10 @@ async function runSelfTest() {
     const c = await im([{ lpn: 'AA1', supplier_code: 'S1' }, { lpn: 'AA2', supplier_code: 'S1' }, { lpn: 'AA1' }, { lpn: 'AA3', supplier_code: 'AA4' }, { lpn: 'AA4' }, { lpn: 'AA5', supplier_code: 'LPN-SRC01-000001' }]); is([c.added, c.left, msg(c).split('|').sort()], [3, 3, ['3', '4', '7']], 'ซ้ำในไฟล์');
     await t.R.importMaster('pallet', [{ lpn: 'BB1', supplier_code: 'M1' }, { lpn: 'BB2' }, { lpn: 'LPN-SRC01-000050' }, { lpn: 'BB3' }], ADM, 'P1'); is(t.db().pallet.slice(-4).map(p => p.lpn), ['LPN-SRC01-000001', 'LPN-SRC01-000002', 'LPN-SRC01-000050', 'LPN-SRC01-000051'], 'เลขรัน');
     await t.R.importMaster('pallet', [{ lpn: 'LPN-SRC01-000001', supplier_code: 'M2' }, { lpn: 'LPN-SRC01-000002', supplier_code: 'M1' }], ADM, 'P2'); is(t.db().pallet.slice(-4, -2).map(p => p.supplier_code), ['M2', 'M1'], 'ย้ายเลข'); is(integrity(t.db()).length, 0, 'ข้อมูลครบ'); });
+  await T('Import', 'v458 เทียบรหัสไม่สนตัวพิมพ์และช่องว่าง ค่าว่างไม่เท่ากัน · นำเข้าทรัพย์สินหลายแถว: รหัสซ้ำยังจับได้และเลขรันต่อกัน', async t => {
+    is([norm('  ab1 '), norm('  ab1 '), norm(5), norm(null), norm(undefined), norm(0)], ['AB1', 'AB1', '5', '', '', '0'], 'norm'); is([eq('a ', 'A'), eq('', ''), eq(null, ''), eq(5, '5'), eq('a', 'b')], [true, false, false, true, false], 'eq');
+    const im = rows => t.R.importCheck('asset', rows.map((r, i) => ({ _row: i + 2, asset_type: ASSET_TYPES[0], ...r })), ADM), c = await im([{ name: 'ก', code: 'X-1' }, { name: 'ข', code: 'x-1' }, { name: 'ค' }]); is([c.added, c.left], [2, 1], 'ซ้ำในไฟล์');
+    await t.R.importMaster('asset', [{ name: 'หนึ่ง', asset_type: ASSET_TYPES[0] }, { name: 'ยี่', asset_type: ASSET_TYPES[0], code: 'AST-SRC01-0040' }, { name: 'สาม', asset_type: ASSET_TYPES[0] }], ADM, 'A1'); is(t.db().asset.slice(-3).map(a => a.code), ['AST-SRC01-0001', 'AST-SRC01-0040', 'AST-SRC01-0041'], 'เลขรัน'); });
   await T('Report', 'ภาพรวมทุกคลัง: เห็นเฉพาะคลังที่ตัวเองทำงานได้ ตัวเลขแยกคลังถูก', async t => {
     const m = await t.R.report('whs', {}, MGR), s = await t.R.report('whs', {}, { user_id: 24, wh_id: 2 }), w1 = m.rows.find(r => r.wh === t.db().warehouse.find(w => w.wh_id === 1).wh_name);
     const on1 = t.db().inventory.filter(i => i.on_hand_qty > 0 && t.db().location.find(l => l.location_id === i.location_id).wh_id === 1);
